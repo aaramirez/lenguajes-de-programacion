@@ -1,0 +1,1634 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tipos algebraicos y subtipos · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="tipos-algebraicos-y-subtipos">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 11 DE 14</span><h1>Tipos algebraicos, coincidencia de patrones y subtipos</h1><p class="lede">Con enteros, booleanos y funciones no se modela casi nada: una forma geométrica puede ser un círculo o un rectángulo, y un resultado puede ser un valor o un fallo. Este capítulo agrega a Ceiba las dos maneras de combinar tipos, el «y» y el «o», la coincidencia de patrones con una prueba de que no se olvidó ningún caso, y la teoría de los subtipos: cuándo un tipo puede usarse donde se pide otro, y por qué una función de perros no es una función de animales.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>Hasta el <a href="10-polimorfismo-e-inferencia.html">capítulo 10</a> los datos de Ceiba eran enteros, booleanos, listas y funciones, y el verificador de tipos sabía inferir el tipo más general de cualquier programa. Falta poder describir datos propios. Este capítulo sube Ceiba a la <b>versión 0.7</b>: declaraciones <code>type</code>, constructores, tuplas, <code>match</code> y registros. A cambio de esa sintaxis, el verificador gana una capacidad nueva y valiosa: demostrar que un <code>match</code> cubre todos los casos posibles.</p></div></section>
+<section><h2>Productos y sumas: por qué se llaman algebraicos</h2><div class="analogia"><b>Imagínalo así</b><p>Imagina dos maneras de empacar. La primera es una <b>bandeja con compartimientos</b>: un tornillo, una tuerca y una arandela, los tres a la vez. Para describir el contenido hay que decir qué hay en cada compartimiento. La segunda es una <b>caja con etiqueta</b>: dentro hay un solo objeto, y la etiqueta dice de qué clase es («paquete recogido en tienda» o «paquete enviado a domicilio»). Para describir el contenido hay que mirar la etiqueta primero y después el objeto. La bandeja es un <b>producto</b> (el «y») y la caja con etiqueta es una <b>suma</b> (el «o»). Con esas dos piezas se arma casi cualquier estructura de datos.</p></div><div class="prose"><p>Un <b>tipo producto</b> (<i>product type</i>) agrupa varios valores a la vez. En Ceiba, el producto básico es la <b>tupla</b> (<i>tuple</i>): <code>(3, true)</code> tiene tipo <code>int * bool</code>, y una tupla de tres elementos tiene tipo <code>int * bool * string</code>. Un <b>registro</b> (<i>record</i>) es un producto con nombres en vez de posiciones. Un <b>tipo suma</b> (<i>sum type</i>; también <i>variant</i>, <i>tagged union</i> o «unión etiquetada») ofrece alternativas, y cada alternativa lleva una etiqueta que se llama <b>constructor</b> (<i>constructor</i>). Se declara con <code>type</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type forma = Circulo of int | Rect of int * int</span>
+<span class="ln">type color = Rojo | Verde | Azul</span>
+<span class="ln">type 'a opcion = Nada | Algo of 'a</span>
+<span class="ln">type punto = { x : int, y : int }</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La primera línea dice: un valor de tipo <code>forma</code> es o bien <code>Circulo</code> con un entero (el radio), o bien <code>Rect</code> con un par de enteros (ancho y alto). Cada constructor lleva a lo sumo <b>una</b> carga útil (<i>payload</i>); si hay varios datos, la carga es una tupla, y <code>Rect of int * int</code> significa que <code>Rect</code> se aplica a un par: <code>Rect (3, 5)</code>. <code>Rojo</code>, <code>Verde</code> y <code>Azul</code> no llevan nada: son constantes. <code>'a opcion</code> es una suma <b>paramétrica</b>, con una variable de tipo como en el capítulo 10: puede llevar cualquier cosa o nada. El nombre de los constructores empieza con mayúscula, y el de los campos y variables con minúscula.</p><p>¿Por qué «algebraicos»? Porque los tipos se pueden <b>contar</b>, y el conteo se comporta como la aritmética. Un tipo con <span class="math">n</span> valores posibles tiene <b>cardinalidad</b> (<i>cardinality</i>) <span class="math">n</span>, y se cumple lo siguiente.</p></div><div class="enunciado enunciado-definicion" id="c11-def-algebra"><p class="enunciado-t"><b>Definición 11.1</b> <span class="nombre">(cardinalidad de los tipos compuestos)</span></p><p>Escribimos <span class="math">|\tau|</span> para el número de valores de un tipo <span class="math">\tau</span>. Entonces <span class="math">|\texttt{unit}| = 1</span>, <span class="math">|\texttt{bool}| = 2</span>, y para tipos <span class="math">A</span> y <span class="math">B</span>:</p><ul><li>el producto <span class="math">A \times B</span> (la tupla <code>A * B</code>) tiene <span class="math">|A| \cdot |B|</span> valores: hay que elegir un valor de <span class="math">A</span> <b>y</b> uno de <span class="math">B</span>;</li><li>la suma <span class="math">A + B</span> (dos constructores, uno con carga <span class="math">A</span> y otro con carga <span class="math">B</span>) tiene <span class="math">|A| + |B|</span> valores: hay que elegir <b>uno u otro</b>;</li><li>el tipo de las funciones <span class="math">A \to B</span> tiene <span class="math">|B|^{|A|}</span> valores observables: cada valor de <span class="math">A</span> puede ir a cualquiera de los de <span class="math">B</span>.</li></ul></div><div class="prose"><p>Por ejemplo, <code>bool * bool</code> tiene <span class="math">2 \cdot 2 = 4</span> valores, <code>color</code> tiene 3, y <code>color * bool</code> tiene 6. Un tipo con dos constructores, <code>A of bool | B of bool * color</code>, tiene <span class="math">2 + 6 = 8</span>. La función <code>bool -&gt; bool</code> tiene <span class="math">2^2 = 4</span> posibilidades: la identidad, <code>not</code>, la que devuelve siempre <code>true</code> y la que devuelve siempre <code>false</code>. Y <code>color -&gt; bool</code> tiene <span class="math">2^3 = 8</span>. Un tipo <b>sin constructores</b> tiene 0 valores: no se puede construir ninguno, y por eso sirve para marcar lo imposible. <code>unit</code> hace de 1 en el producto: <code>A * unit</code> tiene los mismos <span class="math">|A|</span> valores que <code>A</code>, y la suma con el tipo vacío tampoco cambia nada. Son las leyes de la aritmética, y valen como <b>isomorfismos de tipos</b>: hay una conversión en cada dirección que no pierde información. Por ejemplo, <span class="math">(A + B) \times C</span> y <span class="math">A \times C + B \times C</span> son isomorfos, es la distributividad.</p></div><figure class="fig fig-esquema" id="11-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:760px" role="img" aria-label="Una suma de productos. El tipo forma es una suma de dos cajas con etiqueta, Circulo y Rect, de las que existe una sola a la vez. Circulo guarda un entero, el radio. Rect es un producto: dos compartimientos, ancho y alto, que existen juntos. Debajo, si el entero fuera un booleano, Circulo tendría 2 valores, Rect tendría 2 por 2, es decir 4, y la suma tendría 2 más 4, es decir 6 valores.">
+<defs><marker id="c11d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11d1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c11d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c11d1-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c11d1-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c11d1-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="430" y="28" class="t t-b t-mono" text-anchor="middle" >type forma = Circulo of int | Rect of int * int</text>
+<text x="430" y="56" class="t t-xs t-b k-red" text-anchor="middle" >SUMA: UNA CAJA CON ETIQUETA, SOLO EXISTE UNA A LA VEZ</text>
+<rect x="60" y="74" width="300" height="150" rx="8" class="c-red" />
+<text x="210" y="102" class="t t-b t-mono k-red" text-anchor="middle" >Circulo</text>
+<rect x="125" y="124" width="170" height="64" rx="8" class="c-fis" />
+<text x="210" y="160.5" class="t t-b t-mono" text-anchor="middle" ></text>
+<text x="210" y="152" class="t t-b t-mono" text-anchor="middle" >int</text>
+<text x="210" y="172" class="t t-s t-m" text-anchor="middle" >el radio</text>
+<rect x="480" y="74" width="320" height="150" rx="8" class="c-red" />
+<text x="640" y="102" class="t t-b t-mono k-red" text-anchor="middle" >Rect</text>
+<rect x="496" y="116" width="288" height="96" rx="8" class="caja" style="stroke-dasharray:4 4"/>
+<rect x="508" y="128" width="112" height="64" rx="8" class="c-fis" />
+<text x="564" y="164.5" class="t t-b t-mono" text-anchor="middle" ></text>
+<text x="564" y="156" class="t t-b t-mono" text-anchor="middle" >int</text>
+<text x="564" y="176" class="t t-s t-m" text-anchor="middle" >ancho</text>
+<rect x="660" y="128" width="112" height="64" rx="8" class="c-fis" />
+<text x="716" y="164.5" class="t t-b t-mono" text-anchor="middle" ></text>
+<text x="716" y="156" class="t t-b t-mono" text-anchor="middle" >int</text>
+<text x="716" y="176" class="t t-s t-m" text-anchor="middle" >alto</text>
+<text x="640" y="166" class="t t-b" text-anchor="middle" style="font-size:24px">×</text>
+<text x="640" y="206" class="t t-xs t-b k-fis" text-anchor="middle" >PRODUCTO</text>
+<text x="420" y="160" class="t t-b k-red" text-anchor="middle" style="font-size:28px">o</text>
+<text x="210" y="246" class="t t-s t-m" text-anchor="middle" >2 valores si int fuera bool</text>
+<text x="640" y="246" class="t t-s t-m" text-anchor="middle" >2 × 2 = 4 valores</text>
+<path d="M30 268L830 268" class="ln ln-d" />
+<text x="30" y="296" class="t t-b" text-anchor="start" >Si el entero fuera un bool, estos son todos los valores del tipo:</text>
+<rect x="30" y="316" width="130" height="34" rx="6" class="c-red" />
+<text x="95" y="337.5" class="t t-s t-mono" text-anchor="middle" >Circulo true</text>
+<rect x="174" y="316" width="130" height="34" rx="6" class="c-red" />
+<text x="239" y="337.5" class="t t-s t-mono" text-anchor="middle" >Circulo false</text>
+<rect x="30" y="366" width="170" height="34" rx="6" class="c-red" />
+<text x="115" y="387.5" class="t t-s t-mono" text-anchor="middle" >Rect (true, true)</text>
+<rect x="214" y="366" width="170" height="34" rx="6" class="c-red" />
+<text x="299" y="387.5" class="t t-s t-mono" text-anchor="middle" >Rect (true, false)</text>
+<rect x="398" y="366" width="170" height="34" rx="6" class="c-red" />
+<text x="483" y="387.5" class="t t-s t-mono" text-anchor="middle" >Rect (false, true)</text>
+<rect x="582" y="366" width="170" height="34" rx="6" class="c-red" />
+<text x="667" y="387.5" class="t t-s t-mono" text-anchor="middle" >Rect (false, false)</text>
+<text x="326" y="338" class="t t-b" text-anchor="start" >= 2</text>
+<text x="766" y="388" class="t t-b" text-anchor="start" >= 4</text>
+<text x="430" y="428" class="t t-b k-red" text-anchor="middle" >Total: 2 + 2 × 2 = 6 valores</text>
+</svg></div><figcaption><b>Una suma de productos.</b> El tipo <code>forma</code> es una suma: dos cajas con etiqueta (<code>Circulo</code> y <code>Rect</code>) de las que existe una sola a la vez. La caja <code>Circulo</code> guarda un entero. La caja <code>Rect</code> es un producto: una bandeja con dos compartimientos, ancho y alto, que existen juntos. Debajo, el conteo con un tipo pequeño: si el entero fuera un <code>bool</code>, <code>Circulo</code> tendría 2 valores, <code>Rect</code> tendría <span class="math">2 \cdot 2 = 4</span> y la suma tendría <span class="math">2 + 4 = 6</span>.</figcaption></figure><div class="prose"><p>La lista de Ceiba es la suma más famosa. <code>'a list</code> es <code>[]</code> <b>o</b> <code>x :: resto</code>, es decir, <span class="math">L(a) = 1 + a \cdot L(a)</span>. Si se resuelve esa ecuación como si fuera álgebra, <span class="math">L = 1/(1 - a) = 1 + a + a^2 + a^3 + \cdots</span>, que se lee: una lista es vacía, o tiene un elemento, o dos, o tres... Con un resultado serio: la <b>derivada</b> de un tipo (McBride) describe un recorrido con «cursor», y está en las preguntas para investigar.</p><p>Las reglas de tipos de la versión 0.7 para tuplas y constructores son las que la intuición pide. Para cada constructor <span class="math">K</span> declarado en <code>type ... T = ... | K of τ | ...</code>, el entorno de declaraciones <span class="math">\Sigma</span> recuerda que <span class="math">K</span> toma un <span class="math">\tau</span> y produce un <span class="math">T</span>:</p><div class="math-display">\dfrac{\Gamma \vdash e_1 : \tau_1 \qquad \cdots \qquad \Gamma \vdash e_n : \tau_n}{\Gamma \vdash (e_1, \dots, e_n) : \tau_1 * \cdots * \tau_n}\;\textsf{T-Tupla} \qquad\qquad \dfrac{\Sigma(K) = \forall \bar\alpha.\ \tau \to T\,\bar\alpha \qquad \Gamma \vdash e : \tau[\bar\alpha := \bar\sigma]}{\Gamma \vdash K\ e : T\,\bar\sigma}\;\textsf{T-Con}</div><p>La semántica de paso grande no cambia de forma: se evalúa la carga y se envuelve en el constructor, tal como se evalúan los elementos de una tupla.</p><div class="math-display">\dfrac{\rho \vdash e_1 \Downarrow v_1 \qquad \cdots \qquad \rho \vdash e_n \Downarrow v_n}{\rho \vdash (e_1, \dots, e_n) \Downarrow (v_1, \dots, v_n)}\;\textsf{E-Tupla} \qquad\qquad \dfrac{\rho \vdash e \Downarrow v}{\rho \vdash K\ e \Downarrow K\ v}\;\textsf{E-Con}</div><p>Un valor <code>K v</code> es un valor y no se reduce más: el constructor no es una función que calcula, es una <b>marca</b>. En la sintaxis abstracta del capítulo 2 se agregan los nodos <code>Tupla</code> y <code>Con</code>, y el intérprete de TypeScript los evalúa en dos líneas (el fragmento completo está en la sección siguiente).</p><p>Un detalle de diseño: la declaración <code>type</code> es <b>generativa</b>. Si se escriben dos declaraciones con la misma forma, <code>type a = P | Q</code> y <code>type b = P | Q</code>, resultan dos tipos distintos, y el segundo oculta los constructores del primero. Un valor <code>P</code> creado después de la segunda declaración tiene tipo <code>b</code>, y pasarlo a una función que pide un <code>a</code> es un error de tipo.</p></div></section>
+<section><h2>Coincidencia de patrones y la verificación de exhaustividad</h2><div class="prose"><p>Un valor de un tipo suma solo se usa <b>mirando su etiqueta</b>. La herramienta para eso es el <b><code>match</code></b>, la <b>coincidencia de patrones</b> (<i>pattern matching</i>): se compara un valor con una lista de <b>patrones</b>, el primero que encaja gana, y las variables del patrón quedan ligadas a las partes del valor.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type forma = Circulo of int | Rect of int * int</span>
+<span class="ln"></span>
+<span class="ln">let area f =</span>
+<span class="ln">  match f with</span>
+<span class="ln">  | Circulo r -&gt; 3 * r * r</span>
+<span class="ln">  | Rect (a, b) -&gt; a * b</span>
+<span class="ln"></span>
+<span class="ln">area (Rect (3, 5))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Como Ceiba solo tiene enteros, el área del círculo usa 3 en vez de <span class="math">\pi</span>. <code>area (Rect (3, 5))</code> da 15. Los patrones de la versión 0.7 son estos:</p><div class="math-display">p \;::=\; \_ \;\mid\; x \;\mid\; n \;\mid\; \texttt{true} \;\mid\; \texttt{false} \;\mid\; \texttt{()} \;\mid\; (p, \dots, p) \;\mid\; K \;\mid\; K\ p \;\mid\; \texttt{[]} \;\mid\; p\ \texttt{::}\ p</div><p>El comodín <code>_</code> encaja con todo y no liga nada; una variable <span class="math">x</span> encaja con todo y se liga; un literal solo encaja consigo mismo; un patrón con constructor encaja si el valor tiene ese constructor <b>y</b> la carga encaja con el subpatrón. Los patrones se anidan a la profundidad que se quiera: <code>Nodo (Hoja, x, Hoja)</code> reconoce un árbol con un solo elemento.</p><p>La semántica separa dos cosas. La primera es el juicio <span class="math">v \triangleright p \rightsquigarrow \rho'</span>, «el valor <span class="math">v</span> encaja con el patrón <span class="math">p</span> y produce las ligaduras <span class="math">\rho'</span>»:</p><div class="math-display">\dfrac{}{v \triangleright x \rightsquigarrow [x \mapsto v]}\;\textsf{M-Var} \qquad \dfrac{}{v \triangleright \_ \rightsquigarrow \emptyset}\;\textsf{M-Comodín} \qquad \dfrac{v \triangleright p \rightsquigarrow \rho'}{K\ v \triangleright K\ p \rightsquigarrow \rho'}\;\textsf{M-Con} \qquad \dfrac{v_1 \triangleright p_1 \rightsquigarrow \rho_1 \quad \cdots \quad v_n \triangleright p_n \rightsquigarrow \rho_n}{(v_1, \dots, v_n) \triangleright (p_1, \dots, p_n) \rightsquigarrow \rho_1 \cup \cdots \cup \rho_n}\;\textsf{M-Tupla}</div><p>La segunda es la regla del <code>match</code>, que prueba los casos <b>en orden</b>:</p><div class="math-display">\dfrac{\rho \vdash e \Downarrow v \qquad v \triangleright p_i \rightsquigarrow \rho_i \qquad \forall j &lt; i.\ v \not\triangleright p_j \qquad \rho, \rho_i \vdash e_i \Downarrow v'}{\rho \vdash \texttt{match}\ e\ \texttt{with}\ |\ p_1 \to e_1 \ |\ \cdots\ |\ p_n \to e_n \Downarrow v'}\;\textsf{E-Match}</div><p>Si ningún patrón encaja, ninguna regla aplica: el programa se <b>atasca</b>, igual que <code>1 + true</code> en el capítulo 9. Los intérpretes lo muestran como un error en ejecución (en Ceiba, <code>Error: ningún caso del match acepta el valor …</code>). El fragmento de TypeScript que implementa lo anterior es corto. Hay un detalle de ingeniería: el entorno vacío es <code>null</code>, así que el fallo de la coincidencia no puede ser <code>null</code>, y se usa <code>undefined</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Ceiba 0.7 agrega dos clases de valor a las del capítulo 3</span>
+<span class="ln">type Valor = number | boolean | Clausura | Lista</span>
+<span class="ln">  | { clase: "tupla"; elems: Valor[] }</span>
+<span class="ln">  | { clase: "con"; k: string; arg: Valor | null };</span>
+<span class="ln"></span>
+<span class="ln">// Patrones de Ceiba 0.7</span>
+<span class="ln">type Pat =</span>
+<span class="ln">  | { p: "Comodin" }</span>
+<span class="ln">  | { p: "Var"; nombre: string }</span>
+<span class="ln">  | { p: "Num"; n: number }</span>
+<span class="ln">  | { p: "Nil" }</span>
+<span class="ln">  | { p: "Cons"; cabeza: Pat; cola: Pat }</span>
+<span class="ln">  | { p: "Tupla"; elems: Pat[] }</span>
+<span class="ln">  | { p: "Con"; k: string; arg: Pat | null };</span>
+<span class="ln"></span>
+<span class="ln">// v ⊳ p ⇝ ρ': el entorno ampliado con las variables del patrón, o undefined si no coincide</span>
+<span class="ln">// (el entorno vacío es null, así que el fallo no puede ser null)</span>
+<span class="ln">function coincide(p: Pat, v: Valor, entorno: Entorno): Entorno | undefined {</span>
+<span class="ln">  switch (p.p) {</span>
+<span class="ln">    case "Comodin": return entorno;</span>
+<span class="ln">    case "Var": return { nombre: p.nombre, valor: v, padre: entorno };</span>
+<span class="ln">    case "Num": return v === p.n ? entorno : undefined;</span>
+<span class="ln">    case "Nil": return typeof v === "object" &amp;&amp; v.clase === "nil" ? entorno : undefined;</span>
+<span class="ln">    case "Cons": {</span>
+<span class="ln">      if (typeof v !== "object" || v.clase !== "cons") return undefined;</span>
+<span class="ln">      const e1 = coincide(p.cabeza, v.cabeza, entorno);</span>
+<span class="ln">      return e1 === undefined ? undefined : coincide(p.cola, v.cola, e1);</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Tupla": {</span>
+<span class="ln">      if (typeof v !== "object" || v.clase !== "tupla") return undefined;</span>
+<span class="ln">      let e: Entorno | undefined = entorno;</span>
+<span class="ln">      for (let i = 0; i &lt; p.elems.length &amp;&amp; e !== undefined; i++) e = coincide(p.elems[i], v.elems[i], e);</span>
+<span class="ln">      return e;</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Con":</span>
+<span class="ln">      if (typeof v !== "object" || v.clase !== "con" || v.k !== p.k) return undefined;</span>
+<span class="ln">      return p.arg === null ? entorno : coincide(p.arg, v.arg!, entorno);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// en evaluar(e, entorno), los casos nuevos (los demás son los de los capítulos 3 a 5):</span>
+<span class="ln">//   Tupla: { clase: "tupla", elems: e.elems.map(x =&gt; evaluar(x, entorno)) }</span>
+<span class="ln">//   Con:   { clase: "con", k: e.k, arg: e.arg === null ? null : evaluar(e.arg, entorno) }</span>
+<span class="ln">case "Match": {</span>
+<span class="ln">  const v = evaluar(e.escrutinio, entorno);</span>
+<span class="ln">  for (const caso of e.casos) {</span>
+<span class="ln">    const ext = coincide(caso.pat, v, entorno);</span>
+<span class="ln">    if (ext !== undefined) return evaluar(caso.cuerpo, ext);</span>
+<span class="ln">  }</span>
+<span class="ln">  throw new Error("Error: ningún caso del match acepta el valor " + mostrar(v)); // mostrar escribe un valor como texto</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 51 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con <code>match</code>, <code>primos.ceiba</code> llega a su <b>versión 1.0</b>. El único cambio es <code>filter</code>, que deja de preguntar <code>es_vacia</code>, <code>cabeza</code> y <code>cola</code> por separado y lo hace todo con un patrón:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- primos.ceiba, versión 1.0</span>
+<span class="ln">let rec filter p xs =</span>
+<span class="ln">  match xs with</span>
+<span class="ln">  | [] -&gt; []</span>
+<span class="ln">  | x :: resto -&gt; if p x then x :: filter p resto else filter p resto</span>
+<span class="ln"></span>
+<span class="ln">let rec rango a b =</span>
+<span class="ln">  if a &gt; b then [] else a :: rango (a + 1) b</span>
+<span class="ln"></span>
+<span class="ln">let es_primo n =</span>
+<span class="ln">  let rec sin_divisor d =</span>
+<span class="ln">    if d * d &gt; n then true</span>
+<span class="ln">    else if n % d == 0 then false</span>
+<span class="ln">    else sin_divisor (d + 1)</span>
+<span class="ln">  in n &gt;= 2 &amp;&amp; sin_divisor 2</span>
+<span class="ln"></span>
+<span class="ln">filter es_primo (rango 1 30)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado es el mismo, <code>[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]</code>: 10 primos, 31 llamadas a <code>filter</code>, 31 a <code>rango</code>, 30 a <code>es_primo</code> y 55 a <code>sin_divisor</code>. El tipo inferido de <code>filter</code> también es el mismo, <code>('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code>. Lo que cambió es la <b>seguridad</b>: en la versión 0.3, <code>cabeza xs</code> sobre una lista vacía era un error en ejecución que dependía de acordarse de preguntar <code>es_vacia</code> antes. Con el patrón <code>x :: resto</code>, las variables <code>x</code> y <code>resto</code> solo existen en el caso en que la lista <b>no</b> es vacía, así que el error no se puede escribir.</p><p>Queda la pregunta incómoda: ¿y si el programador olvida un caso? Si en <code>filter</code> se borrara la línea <code>| [] -&gt; []</code>, la primera llamada con una lista vacía se atascaría, y solo en esa ejecución. Se quiere un verificador que lo avise <b>antes</b>, y eso es la <b>verificación de exhaustividad</b> (<i>exhaustiveness check</i>): un <code>match</code> es <b>exhaustivo</b> si todo valor posible de su tipo encaja con algún patrón. La versión práctica la publicó Luc Maranget en 2007 («Warnings for pattern matching») y es la que usan OCaml y, con variantes, Rust y muchos otros.</p><p>La idea es la misma que el análisis por casos. Se organizan los patrones de los casos en una <b>matriz</b> <span class="math">P</span>, una fila por caso y una columna por componente del valor (para una tupla, una columna por elemento; para una carga con constructor, las columnas se ensanchan al «abrir» el constructor). Un vector de patrones <span class="math">q</span> es <b>útil</b> respecto a <span class="math">P</span> si existe un valor que encaja con <span class="math">q</span> y con <b>ninguna</b> fila de <span class="math">P</span>. Con eso:</p><ul><li>el <code>match</code> es exhaustivo si y solo si el comodín <span class="math">(\_)</span> <b>no</b> es útil respecto a la matriz de sus casos;</li><li>el caso <span class="math">i</span> es <b>redundante</b> (nunca se ejecuta) si <span class="math">p_i</span> <b>no</b> es útil respecto a las filas anteriores.</li></ul><p>La función <span class="math">\mathrm{util}(P, q)</span> se calcula por casos sobre el primer patrón de <span class="math">q</span>. Se necesita la <b>especialización</b> <span class="math">S(c, P)</span>: las filas de <span class="math">P</span> que aplican cuando el primer valor empieza con el constructor <span class="math">c</span>, con el constructor «abierto» (sus argumentos pasan a ser columnas) y las filas con comodín en el primer lugar expandidas con tantos comodines como argumentos tenga <span class="math">c</span>.</p><ol class="steps"><li><span>Si <span class="math">q</span> no tiene columnas: <span class="math">\mathrm{util}(P, ()) = (P \text{ no tiene filas})</span>. Un vector vacío encaja con el valor vacío, y encaja con alguna fila si hay filas.</span></li><li><span>Si <span class="math">q_1 = c(r_1, \dots, r_a)</span>: <span class="math">\mathrm{util}(P, q) = \mathrm{util}(S(c, P),\ (r_1, \dots, r_a, q_2, \dots))</span>.</span></li><li><span>Si <span class="math">q_1 = \_</span> y los constructores que aparecen en la primera columna de <span class="math">P</span> forman la <b>firma completa</b> del tipo (todos los constructores): <span class="math">\mathrm{util}(P, q) = \bigvee_c \mathrm{util}(S(c, P),\ (\_^a, q_2, \dots))</span>, donde <span class="math">a</span> es la aridad de <span class="math">c</span>.</span></li><li><span>Si <span class="math">q_1 = \_</span> y la firma <b>no</b> está completa: <span class="math">\mathrm{util}(P, q) = \mathrm{util}(D(P),\ (q_2, \dots))</span>, con la <b>matriz por defecto</b> <span class="math">D(P)</span>: las filas con comodín en la primera columna, sin esa columna.</span></li></ol></div><div class="enunciado enunciado-teorema" id="c11-teo-util"><p class="enunciado-t"><b>Teorema 11.2</b> <span class="nombre">(corrección de la prueba de utilidad)</span></p><p>Para toda matriz <span class="math">P</span> y vector <span class="math">q</span> de patrones del mismo tipo, <span class="math">\mathrm{util}(P, q)</span> es verdadero si y solo si existe un vector de valores que encaja con <span class="math">q</span> y con ninguna fila de <span class="math">P</span>. En particular, <span class="math">\mathrm{util}(P, (\_))</span> es falso exactamente cuando el <code>match</code> de matriz <span class="math">P</span> es exhaustivo.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c11-teo-util">Teorema 11.2</a></summary><p>Por inducción sobre la medida <span class="math">\mu(P, q) = (s, n)</span> con el orden lexicográfico, donde <span class="math">s</span> es la suma de los tamaños de todos los patrones de <span class="math">P</span> y de <span class="math">q</span> (el comodín y las variables miden 0, y <span class="math">c(p_1, \dots, p_a)</span> mide <span class="math">1 + \sum_i |p_i|</span>) y <span class="math">n</span> es el número de columnas de <span class="math">q</span>. Es un orden bien fundado, y en cada llamada recursiva la medida decrece, como se comprueba en cada caso.</p><p><i>Caso 1.</i> Sin llamadas recursivas. Con cero columnas hay un único vector de valores, el vacío, que encaja con <span class="math">q = ()</span>. Encaja con alguna fila si y solo si <span class="math">P</span> tiene al menos una, así que existe un valor sin fila si y solo si <span class="math">P</span> no tiene filas.</p><p><i>Caso 2.</i> Un vector de valores <span class="math">(c(w_1, \dots, w_a), v_2, \dots)</span> encaja con <span class="math">q</span> si y solo si <span class="math">(w_1, \dots, w_a, v_2, \dots)</span> encaja con <span class="math">(r_1, \dots, r_a, q_2, \dots)</span>. Encaja con una fila <span class="math">f</span> de <span class="math">P</span> si y solo si <span class="math">f</span> tiene <span class="math">c(s_1, \dots, s_a)</span> en el primer lugar y <span class="math">(w, v_2, \dots)</span> encaja con <span class="math">(s, f_2, \dots)</span>, o <span class="math">f</span> tiene <span class="math">\_</span> en el primer lugar y <span class="math">(v_2, \dots)</span> encaja con <span class="math">(f_2, \dots)</span>, lo que equivale a que <span class="math">(w, v_2, \dots)</span> encaje con <span class="math">(\_^a, f_2, \dots)</span>. Esas son exactamente las filas de <span class="math">S(c, P)</span>. Un valor sin fila para <span class="math">(P, q)</span> es entonces un valor sin fila para <span class="math">(S(c, P), q')</span>. La medida decrece: <span class="math">q</span> pierde el constructor <span class="math">c</span> (1 menos en <span class="math">s</span>), y <span class="math">S(c, P)</span> no tiene patrones de más, porque las filas con comodín se expanden con comodines, que miden 0, y las demás pierden su <span class="math">c</span> o se descartan. Se aplica la hipótesis de inducción.</p><p><i>Caso 3.</i> Un valor que encaja con <span class="math">q = (\_, q_2, \dots)</span> empieza con algún constructor <span class="math">c</span> de la firma. Por el caso 2 aplicado a cada <span class="math">c</span>, existe un valor sin fila si y solo si existe para algún <span class="math">c</span>. La disyunción recorre toda la firma, así que no se pierde ninguno. La medida decrece en cada llamada: <span class="math">q</span> no cambia de tamaño (<span class="math">\_</span> mide 0, igual que los <span class="math">a</span> comodines), pero como la firma está completa, cada constructor <span class="math">c</span> aparece en alguna fila de la primera columna, y esa fila pierde su <span class="math">c</span> al especializar; las demás filas no crecen. Así <span class="math">s</span> baja en 1 como mínimo.</p><p><i>Caso 4.</i> Sea <span class="math">\Sigma</span> el conjunto de constructores de la primera columna de <span class="math">P</span>, que no cubre la firma: hay un constructor <span class="math">c_0 \notin \Sigma</span>. (Si el tipo tiene infinitos valores, como los enteros, la firma nunca está completa.) Una fila de <span class="math">P</span> con constructor en la primera columna no puede encajar con un valor que empiece con <span class="math">c_0</span>; solo encajan las filas con comodín, que son las de <span class="math">D(P)</span>. Si existe un vector <span class="math">(v_2, \dots)</span> sin fila de <span class="math">D(P)</span> que encaje con <span class="math">(q_2, \dots)</span>, entonces <span class="math">(c_0(\dots), v_2, \dots)</span> encaja con <span class="math">q</span> y con ninguna fila de <span class="math">P</span>. Recíprocamente, si existe un valor sin fila para <span class="math">(P, q)</span>, sus componentes <span class="math">(v_2, \dots)</span> no encajan con ninguna fila de <span class="math">D(P)</span> (si encajaran con una, esa fila, con su comodín, habría encajado con el valor completo) y encajan con <span class="math">(q_2, \dots)</span>. La medida decrece: <span class="math">q</span> pierde una columna (que medía 0), y <span class="math">D(P)</span> descarta filas y la primera columna, que solo tenía comodines, así que <span class="math">s</span> no crece y <span class="math">n</span> baja en 1. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Un ejemplo con dos columnas. El <code>match</code> sobre un par de booleanos <code>match (a, b) with | (true, _) -&gt; 1 | (_, true) -&gt; 2</code> tiene la matriz <span class="math">P</span> de dos filas, <span class="math">(\texttt{true}, \_)</span> y <span class="math">(\_, \texttt{true})</span>. Se pregunta si <span class="math">q = (\_, \_)</span> es útil. La primera columna de <span class="math">P</span> menciona solo <span class="math">\texttt{true}</span>, que no cubre la firma <span class="math">\{\texttt{true}, \texttt{false}\}</span>: caso 4. La matriz por defecto <span class="math">D(P)</span> conserva las filas con comodín en la primera columna, quitándola: queda la sola fila <span class="math">(\texttt{true})</span>, la segunda original. Ahora se pregunta <span class="math">\mathrm{util}([(\texttt{true})], (\_))</span>: otra vez la columna menciona solo <span class="math">\texttt{true}</span>, firma incompleta, y la matriz por defecto no tiene filas, porque ninguna empieza con comodín. El caso 1 dice que <span class="math">\mathrm{util}([\,], ())</span> es verdadero: no hay filas. Así que el comodín es útil: existe un valor sin cubrir, y se lee del camino, tomando en cada columna el constructor que faltaba: <span class="math">(\texttt{false}, \texttt{false})</span>. Un verificador real imprime justo eso: «falta <code>(false, false)</code>».</p></div><figure class="fig fig-esquema" id="11-diagrama-2"><div class="lienzo"><svg viewBox="0 0 880 420" style="min-width:760px" role="img" aria-label="La prueba de utilidad sobre el match con las filas (true, comodín) y (comodín, true). A la izquierda, los cuatro valores del par de booleanos y qué fila cubre cada uno: la fila 1 cubre los dos que empiezan con true, la fila 2 los dos que terminan con true, y el valor (false, false) queda sin cubrir. A la derecha, el camino de la recursión: la primera columna solo menciona true, la firma está incompleta, se pasa a la matriz por defecto, que otra vez queda incompleta y sin filas; el vector vacío sin filas es útil, y el valor que falta es (false, false).">
+<defs><marker id="c11d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11d2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c11d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c11d2-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c11d2-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c11d2-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="230" y="26" class="t t-xs t-b k-red" text-anchor="middle" >LOS 4 VALORES DE (bool, bool)</text>
+<text x="170" y="52" class="t t-s t-m" text-anchor="middle" >segundo: true</text>
+<text x="310" y="52" class="t t-s t-m" text-anchor="middle" >segundo: false</text>
+<text x="88" y="112" class="t t-s t-m" text-anchor="end" >primero:</text>
+<text x="88" y="127" class="t t-mono t-b" text-anchor="end" >true</text>
+<text x="88" y="188" class="t t-s t-m" text-anchor="end" >primero:</text>
+<text x="88" y="203" class="t t-mono t-b" text-anchor="end" >false</text>
+<rect x="100" y="66" width="130" height="74" rx="8" class="c-enl" />
+<text x="165" y="92" class="t t-mono t-b t-s" text-anchor="middle" >(true, true)</text>
+<text x="165" y="116" class="t t-s t-m" text-anchor="middle" >fila 1 · fila 2</text>
+<rect x="240" y="66" width="130" height="74" rx="8" class="c-enl" />
+<text x="305" y="92" class="t t-mono t-b t-s" text-anchor="middle" >(true, false)</text>
+<text x="305" y="116" class="t t-s t-m" text-anchor="middle" >fila 1</text>
+<rect x="100" y="150" width="130" height="74" rx="8" class="c-enl" />
+<text x="165" y="176" class="t t-mono t-b t-s" text-anchor="middle" >(false, true)</text>
+<text x="165" y="200" class="t t-s t-m" text-anchor="middle" >fila 2</text>
+<rect x="240" y="150" width="130" height="74" rx="8" class="c-apl" />
+<text x="305" y="176" class="t t-mono t-b t-s" text-anchor="middle" >(false, false)</text>
+<text x="305" y="200" class="t t-s k-apl t-b" text-anchor="middle" >sin cubrir</text>
+<path d="M335 153L349 167" class="ln s-apl" style="stroke-width:3"/>
+<path d="M335 167L349 153" class="ln s-apl" style="stroke-width:3"/>
+<text x="20" y="262" class="t t-mono t-s" text-anchor="start" >fila 1 = (true, _)</text>
+<text x="20" y="282" class="t t-mono t-s" text-anchor="start" >fila 2 = (_, true)</text>
+<text x="20" y="316" class="t t-s t-m" text-anchor="start" >Un valor sin fila que lo cubra es un</text>
+<text x="20" y="332" class="t t-s t-m" text-anchor="start" >testigo: el match no es exhaustivo.</text>
+<rect x="450" y="22" width="420" height="44" rx="8" class="c-red" />
+<text x="660" y="48" class="t t-s t-mono t-b" text-anchor="middle" >P = [ (true, _), (_, true) ],  q = (_, _)</text>
+<path d="M660 66L660 88" class="ln s-red"  marker-end="url(#c11d2-b)"/>
+<rect x="450" y="88" width="420" height="44" rx="8" class="caja" />
+<text x="660" y="114" class="t t-s t-mono" text-anchor="middle" >1.ª columna: solo {true}; firma incompleta</text>
+<path d="M660 132L660 154" class="ln s-red"  marker-end="url(#c11d2-b)"/>
+<rect x="450" y="154" width="420" height="44" rx="8" class="c-red" />
+<text x="660" y="180" class="t t-s t-mono t-b" text-anchor="middle" >D(P) = [ (true) ],  q = (_)</text>
+<path d="M660 198L660 220" class="ln s-red"  marker-end="url(#c11d2-b)"/>
+<rect x="450" y="220" width="420" height="44" rx="8" class="caja" />
+<text x="660" y="246" class="t t-s t-mono" text-anchor="middle" >1.ª columna: solo {true}; ninguna fila con _</text>
+<path d="M660 264L660 286" class="ln s-red"  marker-end="url(#c11d2-b)"/>
+<rect x="450" y="286" width="420" height="44" rx="8" class="c-red" />
+<text x="660" y="312" class="t t-s t-mono t-b" text-anchor="middle" >util([ ], ()) = verdadero: no quedan filas</text>
+<path d="M660 330L660 352" class="ln s-red"  marker-end="url(#c11d2-b)"/>
+<rect x="450" y="352" width="420" height="44" rx="8" class="c-apl" />
+<text x="660" y="378" class="t t-s t-mono t-b" text-anchor="middle" >testigo: (false, false), el que faltaba en cada columna</text>
+</svg></div><figcaption><b>La prueba de utilidad sobre <code>(true, _)</code> y <code>(_, true)</code>.</b> A la izquierda, los cuatro valores posibles del par (<code>true,true</code>, <code>true,false</code>, <code>false,true</code>, <code>false,false</code>) y qué fila cubre cada uno: la primera fila cubre los dos que empiezan con <code>true</code>, la segunda cubre los dos que terminan con <code>true</code>, y el valor <code>false,false</code> queda sin cubrir (en rojo). A la derecha, el camino de la recursión: la primera columna solo menciona <code>true</code> (firma incompleta), se pasa a la matriz por defecto, que otra vez deja el caso <code>false</code> sin filas, y el vector vacío sin filas es útil.</figcaption></figure><div class="prose"><p>La implementación es corta; los patrones llevan, junto a cada constructor, la <b>firma</b> de su tipo (la lista de todos los constructores con su aridad).</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Firma = { nombre: string; aridad: number }[]; // todos los constructores del tipo</span>
+<span class="ln">type P = "_" | { con: string; args: P[]; firma: Firma };</span>
+<span class="ln"></span>
+<span class="ln">const comodines = (n: number): P[] =&gt; Array.from({ length: n }, () =&gt; "_" as P);</span>
+<span class="ln"></span>
+<span class="ln">// S(c, filas): las filas que aplican cuando el primer valor empieza con el constructor c</span>
+<span class="ln">function especializar(filas: P[][], c: string, aridad: number): P[][] {</span>
+<span class="ln">  const salida: P[][] = [];</span>
+<span class="ln">  for (const [cabeza, ...resto] of filas) {</span>
+<span class="ln">    if (cabeza === "_") salida.push([...comodines(aridad), ...resto]);</span>
+<span class="ln">    else if (cabeza.con === c) salida.push([...cabeza.args, ...resto]);</span>
+<span class="ln">  }</span>
+<span class="ln">  return salida;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// ¿existe un valor que encaje con q y con ninguna fila?</span>
+<span class="ln">function util(filas: P[][], q: P[]): boolean {</span>
+<span class="ln">  if (q.length === 0) return filas.length === 0;</span>
+<span class="ln">  const [cabeza, ...resto] = q;</span>
+<span class="ln">  if (cabeza !== "_") return util(especializar(filas, cabeza.con, cabeza.args.length), [...cabeza.args, ...resto]);</span>
+<span class="ln">  const vistos = filas.map(f =&gt; f[0]).filter((p): p is Exclude&lt;P, "_"&gt; =&gt; p !== "_");</span>
+<span class="ln">  const firma = vistos.length &gt; 0 ? vistos[0].firma : null;</span>
+<span class="ln">  if (firma !== null &amp;&amp; firma.every(s =&gt; vistos.some(p =&gt; p.con === s.nombre)))</span>
+<span class="ln">    return firma.some(s =&gt; util(especializar(filas, s.nombre, s.aridad), [...comodines(s.aridad), ...resto]));</span>
+<span class="ln">  const sinCabeza = filas.filter(f =&gt; f[0] === "_").map(f =&gt; f.slice(1)); // matriz por defecto</span>
+<span class="ln">  return util(sinCabeza, resto);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">const exhaustivo = (filas: P[][]): boolean =&gt; !util(filas, filas[0].map(() =&gt; "_" as P)); // un comodín por columna</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 29 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con la firma <code>forma</code> de tres constructores, un <code>match</code> que solo menciona <code>Circulo</code> y <code>Rect</code> da <code>exhaustivo(...) === false</code>, y al agregar <code>Triangulo</code> da <code>true</code>. En el peor caso es exponencial en el número de columnas, porque la rama 3 abre un camino por constructor, pero los programas reales no lo provocan.</p></div><div class="lab" id="11-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Agrega un caso a un tipo suma de Ceiba y mira qué <code>match</code> el verificador marca como incompletos</h3></div><p class="hint">Elige un programa de ejemplo o escribe el tuyo: el laboratorio aplica la prueba de utilidad a cada <code>match</code> y dibuja los constructores del tipo, en verde si los casos los cubren, en ámbar si solo los cubren con una condición más fina en la carga y en rojo si faltan. Abajo salen los casos redundantes y un valor que ningún caso cubre. Empieza con <code>forma</code>, agrega un constructor <code>Triangulo of int * int * int</code> a la declaración y mira cómo <code>area</code> se marca como incompleto; después agrega el caso y vuelve a verde. Al final se ejecuta la expresión: con un caso faltante, el programa se atasca con el valor que nadie previó.</p><style>
+[id="11-lab-1"] .l111-src{width:100%;box-sizing:border-box;min-height:230px;font:500 .84rem/1.45 var(--f-mono);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical;tab-size:2}
+[id="11-lab-1"] .l111-tarj{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;display:grid;gap:8px;min-width:0}
+[id="11-lab-1"] .l111-tarj h4{margin:0;font:700 .86rem var(--f-display)}
+[id="11-lab-1"] .l111-tarj.mal{border-color:var(--c-apl)}
+[id="11-lab-1"] .l111-tarj.bien{border-color:var(--c-enl)}
+[id="11-lab-1"] .l111-svg{overflow-x:auto}
+[id="11-lab-1"] .l111-svg svg{display:block;margin:0 auto}
+[id="11-lab-1"] .l111-casos{margin:0;padding-left:1.2em;font:500 .82rem/1.6 var(--f-mono)}
+[id="11-lab-1"] .l111-casos .red{color:var(--c-apl);font-family:var(--f-display);font-weight:700}
+[id="11-lab-1"] .l111-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="11-lab-1"] .l111-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+[id="11-lab-1"] .l111-lista{display:grid;gap:10px}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="l111-sel">
+      <option value="forma">forma: círculo y rectángulo</option>
+      <option value="lista">listas: [] y [x]</option>
+      <option value="par">el par de booleanos</option>
+      <option value="arbol">árbol con un caso de sobra</option>
+      <option value="opcion">opción y par</option>
+      <option value="primos">primos.ceiba 1.0</option>
+    </select>
+  </label>
+</div>
+<textarea class="l111-src" id="l111-src" spellcheck="false" aria-label="Programa de Ceiba 0.7"></textarea>
+<div class="btns">
+  <button type="button" id="l111-add">Agregar un constructor al tipo</button>
+  <button type="button" id="l111-fix">Cubrir el caso que falta</button>
+  <button type="button" id="l111-rei">Volver al ejemplo</button>
+</div>
+<div class="l111-ley"><span><i style="background:var(--c-enl-s);border-color:var(--c-enl)"></i>cubierto por los casos</span><span><i style="background:var(--c-fis-s);border-color:var(--c-fis)"></i>cubierto solo en parte (depende de la carga)</span><span><i style="background:var(--c-apl-s);border-color:var(--c-apl)"></i>falta</span></div>
+<div class="l111-lista" id="l111-m"></div>
+<div class="readout texto" id="l111-out" aria-live="polite"><span></span></div>
+<p class="hint">El verificador aplica la prueba de utilidad de Maranget a cada <code>match</code>: si existe un valor que ningún caso cubre, el <code>match</code> es incompleto y se muestra uno. Los casos marcados «de sobra» nunca se ejecutan. Al final se ejecuta el programa de verdad: un caso que falta se convierte en un error cuando llega el valor que nadie previó.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Un <code>match</code> incompleto, en OCaml y en Rust</h3></div><p>Vas a ver dos compiladores reales detectar el caso que falta, sin instalar nada.</p><ol class="steps"><li><span>Abre el <i>playground</i> de OCaml, <a href="https://ocaml.org/play" target="_blank" rel="noopener">ocaml.org/play</a>, y pega este programa:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type forma = Circulo of int | Rect of int * int | Triangulo of int * int * int</span>
+<span class="ln"></span>
+<span class="ln">let area f =</span>
+<span class="ln">  match f with</span>
+<span class="ln">  | Circulo r -&gt; 3 * r * r</span>
+<span class="ln">  | Rect (a, b) -&gt; a * b</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo y lee el mensaje que aparece en la consola. Agrega la línea <code>| Triangulo (a, b, c) -&gt; a + b + c</code> y vuelve a ejecutarlo.</span></li><li><span>Abre el <i>playground</i> de Rust, <a href="https://play.rust-lang.org/" target="_blank" rel="noopener">play.rust-lang.org</a>, y pega el programa equivalente:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">enum Forma { Circulo(i32), Rect(i32, i32), Triangulo(i32, i32, i32) }</span>
+<span class="ln"></span>
+<span class="ln">fn area(f: Forma) -&gt; i32 {</span>
+<span class="ln">    match f {</span>
+<span class="ln">        Forma::Circulo(r) =&gt; 3 * r * r,</span>
+<span class="ln">        Forma::Rect(a, b) =&gt; a * b,</span>
+<span class="ln">    }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">fn main() {</span>
+<span class="ln">    println!("{}", area(Forma::Rect(3, 5)));</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Pulsa «Run», lee el error y agrega el caso <code>Forma::Triangulo(a, b, c) =&gt; a + b + c,</code>.</span></li></ol><p><b>Qué observar:</b> OCaml no rechaza el programa: lo acepta con una advertencia (<i>warning 8</i>, «este patrón no es exhaustivo») que además muestra un ejemplo de lo que no se cubre, algo como <code>Triangulo (_, _, _)</code>, que es el valor que construye la prueba de utilidad. Rust es más estricto: el <code>match</code> no exhaustivo es un <b>error</b> de compilación (E0004) y el programa no corre hasta cubrir el caso. En los dos, con el caso agregado el mensaje desaparece.</p></div></section>
+<section><h2>Tipos recursivos: listas y árboles en Ceiba</h2><div class="prose"><p>Un tipo suma puede mencionarse a sí mismo en la carga de sus constructores. Es un <b>tipo recursivo</b> (<i>recursive type</i>). La lista es el primero que se vio; los árboles son el siguiente.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type 'a arbol = Hoja | Nodo of 'a arbol * 'a * 'a arbol</span>
+<span class="ln"></span>
+<span class="ln">let maximo a b = if a &gt; b then a else b</span>
+<span class="ln"></span>
+<span class="ln">let rec tamano t =</span>
+<span class="ln">  match t with</span>
+<span class="ln">  | Hoja -&gt; 0</span>
+<span class="ln">  | Nodo (izq, _, der) -&gt; 1 + tamano izq + tamano der</span>
+<span class="ln"></span>
+<span class="ln">let rec altura t =</span>
+<span class="ln">  match t with</span>
+<span class="ln">  | Hoja -&gt; 0</span>
+<span class="ln">  | Nodo (izq, _, der) -&gt; 1 + maximo (altura izq) (altura der)</span>
+<span class="ln"></span>
+<span class="ln">let rec insertar x t =</span>
+<span class="ln">  match t with</span>
+<span class="ln">  | Hoja -&gt; Nodo (Hoja, x, Hoja)</span>
+<span class="ln">  | Nodo (izq, y, der) -&gt;</span>
+<span class="ln">      if x &lt; y then Nodo (insertar x izq, y, der)</span>
+<span class="ln">      else if x &gt; y then Nodo (izq, y, insertar x der)</span>
+<span class="ln">      else t</span>
+<span class="ln"></span>
+<span class="ln">let rec anexar a b =</span>
+<span class="ln">  match a with</span>
+<span class="ln">  | [] -&gt; b</span>
+<span class="ln">  | x :: xs -&gt; x :: anexar xs b</span>
+<span class="ln"></span>
+<span class="ln">let rec en_orden t =</span>
+<span class="ln">  match t with</span>
+<span class="ln">  | Hoja -&gt; []</span>
+<span class="ln">  | Nodo (izq, x, der) -&gt; anexar (en_orden izq) (x :: en_orden der)</span>
+<span class="ln"></span>
+<span class="ln">en_orden (insertar 2 (insertar 3 (insertar 1 Hoja)))</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 33 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El último programa da <code>[1, 2, 3]</code>: <code>insertar</code> mantiene el árbol ordenado (los menores a la izquierda, los mayores a la derecha) y <code>en_orden</code> lo recorre de izquierda a derecha. Fíjate en que cada función tiene <b>un caso por constructor</b>, y que el caso recursivo llama a la función sobre las partes que son del mismo tipo. Es la <b>recursión estructural</b> del capítulo 3: la forma del programa copia la forma del tipo. Los tipos que infiere el capítulo 10 son <code>tamano : 'a arbol -&gt; int</code>, <code>altura : 'a arbol -&gt; int</code>, <code>en_orden : 'a arbol -&gt; 'a list</code> e <code>insertar : int -&gt; int arbol -&gt; int arbol</code>, porque <code>&lt;</code> compara enteros.</p></div><figure class="fig fig-esquema" id="11-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 380" style="min-width:760px" role="img" aria-label="Un árbol de Ceiba y su tipo. A la izquierda, el valor Nodo (Nodo (Hoja, 1, Hoja), 2, Nodo (Hoja, 3, Hoja)) dibujado como árbol: tres nodos con los valores 2, 1 y 3, y cuatro hojas. Su tamaño es 3 y su altura es 2. A la derecha, el tipo como ecuación: T de a es igual a 1 más T de a por a por T de a, con las tres partes del producto de un nodo.">
+<defs><marker id="c11d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11d3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c11d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c11d3-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c11d3-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c11d3-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="230" y="26" class="t t-s t-mono t-b" text-anchor="middle" >Nodo (Nodo (Hoja, 1, Hoja), 2, Nodo (Hoja, 3, Hoja))</text>
+<path d="M230 102L130 152" class="ln s-red" />
+<path d="M230 102L330 152" class="ln s-red" />
+<path d="M115 192L78 236" class="ln s-red" />
+<path d="M115 192L152 236" class="ln s-red" />
+<path d="M345 192L308 236" class="ln s-red" />
+<path d="M345 192L382 236" class="ln s-red" />
+<circle cx="230" cy="80" r="22" class="c-red"/>
+<circle cx="115" cy="170" r="22" class="c-red"/>
+<circle cx="345" cy="170" r="22" class="c-red"/>
+<text x="230" y="85" class="t t-b t-mono" text-anchor="middle" >2</text>
+<text x="115" y="175" class="t t-b t-mono" text-anchor="middle" >1</text>
+<text x="345" y="175" class="t t-b t-mono" text-anchor="middle" >3</text>
+<text x="263" y="70" class="t t-s t-m" text-anchor="start" >Nodo</text>
+<rect x="36" y="240" width="48" height="28" rx="6" class="c-enl" />
+<text x="60" y="260" class="t t-s t-mono" text-anchor="middle" >Hoja</text>
+<rect x="146" y="240" width="48" height="28" rx="6" class="c-enl" />
+<text x="170" y="260" class="t t-s t-mono" text-anchor="middle" >Hoja</text>
+<rect x="266" y="240" width="48" height="28" rx="6" class="c-enl" />
+<text x="290" y="260" class="t t-s t-mono" text-anchor="middle" >Hoja</text>
+<rect x="376" y="240" width="48" height="28" rx="6" class="c-enl" />
+<text x="400" y="260" class="t t-s t-mono" text-anchor="middle" >Hoja</text>
+<path d="M20 296L440 296" class="ln ln-d" />
+<text x="30" y="322" class="t t-b t-mono t-s" text-anchor="start" >tamano = 3  (tres Nodo)</text>
+<text x="30" y="344" class="t t-b t-mono t-s" text-anchor="start" >altura = 2  (dos niveles de Nodo)</text>
+<text x="30" y="366" class="t t-s t-m" text-anchor="start" >círculo = Nodo (izq, valor, der) · cuadro = Hoja</text>
+<text x="660" y="26" class="t t-xs t-b k-red" text-anchor="middle" >EL TIPO COMO ECUACIÓN</text>
+<text x="660" y="56" class="t t-s t-mono t-b" text-anchor="middle" >type 'a arbol =</text>
+<text x="660" y="74" class="t t-s t-mono t-b" text-anchor="middle" >Hoja | Nodo of 'a arbol * 'a * 'a arbol</text>
+<text x="660" y="118" class="t t-b" text-anchor="middle" style="font-size:16px">T(a)  =</text>
+<text x="490" y="160" class="t" text-anchor="middle" ></text>
+<rect x="520" y="140" width="36" height="36" rx="6" class="c-enl" />
+<text x="538" y="163" class="t t-b t-mono" text-anchor="middle" >1</text>
+<text x="538" y="196" class="t t-s t-m" text-anchor="middle" >Hoja</text>
+<text x="568" y="164" class="t t-b" text-anchor="middle" style="font-size:18px">+</text>
+<rect x="580" y="140" width="70" height="36" rx="6" class="c-red" />
+<text x="615" y="163" class="t t-b t-mono" text-anchor="middle" >T(a)</text>
+<text x="615" y="210" class="t t-s t-m" text-anchor="middle" >subárbol izq.</text>
+<text x="662" y="164" class="t t-b" text-anchor="middle" style="font-size:18px">·</text>
+<rect x="674" y="140" width="36" height="36" rx="6" class="c-fis" />
+<text x="692" y="163" class="t t-b t-mono" text-anchor="middle" >a</text>
+<text x="692" y="196" class="t t-s t-m" text-anchor="middle" >valor</text>
+<text x="722" y="164" class="t t-b" text-anchor="middle" style="font-size:18px">·</text>
+<rect x="734" y="140" width="70" height="36" rx="6" class="c-red" />
+<text x="769" y="163" class="t t-b t-mono" text-anchor="middle" >T(a)</text>
+<text x="769" y="210" class="t t-s t-m" text-anchor="middle" >subárbol der.</text>
+<text x="660" y="262" class="t t-s k-red t-b" text-anchor="middle" >suma: Hoja o Nodo</text>
+<text x="660" y="282" class="t t-s k-fis t-b" text-anchor="middle" >producto: los tres campos del Nodo, a la vez</text>
+<text x="660" y="316" class="t t-s t-m" text-anchor="middle" >el tipo se nombra a sí mismo, pero cada vuelta</text>
+<text x="660" y="332" class="t t-s t-m" text-anchor="middle" >pasa por un constructor: eso lo hace finito</text>
+</svg></div><figcaption><b>Un árbol de Ceiba y su tipo.</b> A la izquierda, el valor <code>Nodo (Nodo (Hoja, 1, Hoja), 2, Nodo (Hoja, 3, Hoja))</code> dibujado como árbol: los constructores <code>Nodo</code> son círculos con su valor y las <code>Hoja</code> son cuadritos. Debajo, sus medidas: <code>tamano</code> = 3, <code>altura</code> = 2. A la derecha, el tipo como ecuación: <span class="math">T(a) = 1 + T(a) \cdot a \cdot T(a)</span>, con los tres factores del producto marcados en el mismo color que las tres ramas del nodo.</figcaption></figure><div class="prose"><p>¿Qué hace posible que el tipo se mencione a sí mismo, si en el capítulo 10 el verificador rechazaba <code>'a = 'a list</code> con «tipo infinito»? La diferencia es el <b>constructor</b>. Un tipo sin constructor que fuera igual a una lista de sí mismo sería un tipo infinito: <span class="math">\alpha = \alpha\ \texttt{list}</span> no tiene solución finita, y la comprobación de ocurrencia lo detecta. Pero en <code>type 'a arbol = Hoja | Nodo of ...</code>, la ecuación se resuelve <b>con una marca</b>: un valor de tipo <code>arbol</code> es siempre un <code>Hoja</code> o un <code>Nodo</code>, y para ver su contenido hay que «abrirlo» con <code>match</code>. La teoría llama <b>isorecursivos</b> (<i>iso-recursive</i>) a los tipos en que el paso entre <span class="math">\mu\alpha.\,T</span> y su despliegue <span class="math">T[\alpha := \mu\alpha.\,T]</span> es una operación explícita (el constructor <i>dobla</i> y el <code>match</code> <i>desdobla</i>), y <b>equirrecursivos</b> (<i>equi-recursive</i>) a los que consideran los dos iguales sin marca. ML (<i>Meta Language</i>, la familia de OCaml y Standard ML), Haskell y Rust usan la primera, porque se infiere y se verifica sin complicaciones; los tipos estructurales de TypeScript se acercan más a la segunda.</p><p>Como los valores se construyen por una cantidad finita de constructores, se razona sobre ellos por <b>inducción estructural</b> (el capítulo 3 la usó sobre expresiones, y la <a href="https://aaramirez.github.io/matematicas-discretas/01-induccion-y-recursion.html" target="_blank" rel="noopener">inducción y recursión de Matemáticas discretas</a> la presenta en general): para probar algo de todo árbol, basta probarlo para <code>Hoja</code> y, suponiendo que vale para los dos subárboles, probarlo para <code>Nodo</code>. Con eso se prueba una propiedad útil, la que dice que un árbol de altura <span class="math">h</span> no puede tener más de <span class="math">2^h - 1</span> elementos.</p></div><div class="enunciado enunciado-teorema" id="c11-teo-arbol"><p class="enunciado-t"><b>Teorema 11.3</b> <span class="nombre">(el tamaño de un árbol está acotado por su altura)</span></p><p>Para todo árbol <span class="math">t</span>, <span class="math">\texttt{tamano}(t) \le 2^{\texttt{altura}(t)} - 1</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c11-teo-arbol">Teorema 11.3</a></summary><p>Por inducción estructural sobre <span class="math">t</span>. Para <code>Hoja</code>: <span class="math">\texttt{tamano} = 0</span> y <span class="math">2^0 - 1 = 0</span>, así que <span class="math">0 \le 0</span>. Para <span class="math">t = \texttt{Nodo}(l, x, r)</span> suponemos, por hipótesis de inducción, que <span class="math">\texttt{tamano}(l) \le 2^{h_l} - 1</span> y <span class="math">\texttt{tamano}(r) \le 2^{h_r} - 1</span>, donde <span class="math">h_l</span> y <span class="math">h_r</span> son las alturas. Sea <span class="math">m = \max(h_l, h_r)</span>, de modo que <span class="math">\texttt{altura}(t) = 1 + m</span> y <span class="math">2^{h_l}, 2^{h_r} \le 2^m</span>. Entonces</p><div class="math-display">\texttt{tamano}(t) = 1 + \texttt{tamano}(l) + \texttt{tamano}(r) \le 1 + (2^{h_l} - 1) + (2^{h_r} - 1) \le 1 + 2 \cdot 2^m - 2 = 2^{m+1} - 1 = 2^{\texttt{altura}(t)} - 1. \qquad \blacksquare</div><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>La cota es exacta en un árbol completo, y por eso un árbol de búsqueda balanceado con <span class="math">n</span> elementos tiene altura del orden de <span class="math">\log_2 n</span>.</p></div></section>
+<section><h2>Registros y subtipos por anchura y por profundidad</h2><div class="prose"><p>Un <b>registro</b> es un producto con nombres. En Ceiba 0.7 se declara con <code>type</code> y se usa con llaves y punto:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type punto = { x : int, y : int }</span>
+<span class="ln"></span>
+<span class="ln">let origen = { x = 0, y = 0 }</span>
+<span class="ln">let a = { x = 3, y = 4 }</span>
+<span class="ln"></span>
+<span class="ln">a.x * a.x + a.y * a.y</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Eso da 25, el cuadrado de la distancia de <code>a</code> al origen. Las reglas son las de la tupla con nombres. En Ceiba cada nombre de campo pertenece a <b>un solo</b> tipo registro (como en OCaml), de modo que <code>a.x</code> le dice a la inferencia del capítulo 10 que <code>a</code> es un <code>punto</code>, sin necesidad de más maquinaria. A cambio, Ceiba <b>no tiene subtipos</b>: un registro con un campo <code>z</code> de más no tiene tipo <code>punto</code>, y Ceiba no lo acepta donde se pide uno. Eso es una decisión de diseño, y para entender lo que Ceiba renuncia hay que mirar los lenguajes que sí tienen subtipos: Java, C#, TypeScript, Go, Kotlin o Scala.</p><p>Un tipo <span class="math">S</span> es <b>subtipo</b> (<i>subtype</i>) de <span class="math">T</span>, escrito <span class="math">S &lt;: T</span>, si todo valor de <span class="math">S</span> puede usarse en cualquier lugar donde se espera un <span class="math">T</span>. Es el <b>principio de sustitución de Liskov</b> (Barbara Liskov, 1987): si <span class="math">S</span> es subtipo de <span class="math">T</span>, un programa que funciona con <span class="math">T</span> debe seguir funcionando cuando recibe un <span class="math">S</span>. En las reglas de tipos aparece como una sola regla, la <b>subsunción</b> (<i>subsumption</i>):</p><div class="math-display">\dfrac{\Gamma \vdash e : S \qquad S &lt;: T}{\Gamma \vdash e : T}\;\textsf{T-Sub}</div><p>Esa regla no mira la forma de la expresión: se puede aplicar en cualquier lugar, y por eso la verificación se hace «dirigida por la sintaxis», con la subsunción incorporada en las reglas de aplicación. La relación <span class="math">&lt;:</span> misma se define con sus reglas. Las primeras dos hacen que sea un <b>preorden</b> (<i>preorder</i>: reflexivo y transitivo, con lo que se vio en <a href="https://aaramirez.github.io/matematicas-discretas/07-ordenes-parciales.html" target="_blank" rel="noopener">órdenes parciales</a>):</p><div class="math-display">\dfrac{}{S &lt;: S}\;\textsf{S-Refl} \qquad\qquad \dfrac{S &lt;: U \qquad U &lt;: T}{S &lt;: T}\;\textsf{S-Trans}</div><p>Para los registros hay tres maneras de ser más específico. Con un ejemplo que usa los nombres <code>animal</code>, <code>perro</code> y <code>gato</code> como tipos base, con <code>perro &lt;: animal</code> y <code>gato &lt;: animal</code> declarados de antemano:</p><ul><li><b>Anchura</b> (<i>width</i>): un registro con más campos es subtipo del que tiene menos. <code>{ nombre : string, edad : int, ciudad : string } &lt;: { nombre : string, edad : int }</code>. Quien espera un registro con <code>nombre</code> y <code>edad</code> no se queja de que haya un campo de más.</li><li><b>Profundidad</b> (<i>depth</i>): si cada campo del primero es subtipo del campo correspondiente del segundo, el registro es subtipo. <code>{ mascota : perro } &lt;: { mascota : animal }</code>.</li><li><b>Permutación</b>: el orden de los campos no importa.</li></ul><div class="math-display">\dfrac{\{l_i\}_{i \in 1..n} \subseteq \{k_j\}_{j \in 1..m} \qquad k_j = l_i \Rightarrow S_j &lt;: T_i}{\{k_j : S_j\}_{j \in 1..m} &lt;: \{l_i : T_i\}_{i \in 1..n}}\;\textsf{S-Reg}</div><p>Las tres juntas caben en una sola regla: el supertipo <span class="math">\{l_i : T_i\}</span> pide ciertos campos, el subtipo tiene al menos esos (anchura, en cualquier orden) y cada campo compartido es subtipo del pedido (profundidad). Hay un extremo: el registro <b>vacío</b> <code>{ }</code> es supertipo de todos los registros (es el tipo <code>Top</code> de los registros), y muchos lenguajes tienen un <code>Top</code> general (<code>Object</code> en Java, <code>unknown</code> en TypeScript). Y el extremo opuesto, el tipo <b>vacío</b> <code>Bottom</code>, que es subtipo de todo, tiene su propia historia (está en las preguntas para investigar).</p></div><figure class="fig fig-esquema" id="11-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="Subtipos de registros por anchura y por profundidad. A la izquierda, tres rectángulos anidados: el registro con nombre, edad y ciudad está dentro del registro con nombre y edad, que está dentro del registro con solo nombre; el subtipo es el más interno, el que tiene más campos. A la derecha, la profundidad: un registro con mascota de tipo perro es subtipo del registro con mascota de tipo animal porque perro es subtipo de animal. Abajo, en rojo, lo contrario no vale: un registro con mascota animal no es subtipo del registro con mascota perro.">
+<defs><marker id="c11d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11d4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c11d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c11d4-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c11d4-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c11d4-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="230" y="28" class="t t-xs t-b k-red" text-anchor="middle" >ANCHURA: MÁS CAMPOS ES SUBTIPO</text>
+<rect x="20" y="44" width="420" height="270" rx="12" class="c-red" />
+<text x="36" y="68" class="t t-mono t-b t-s" text-anchor="start" >{ nombre : string }</text>
+<rect x="44" y="84" width="372" height="210" rx="12" class="c-tra" />
+<text x="60" y="108" class="t t-mono t-b t-s" text-anchor="start" >{ nombre, edad : int }</text>
+<rect x="68" y="124" width="324" height="150" rx="12" class="c-enl" />
+<text x="84" y="148" class="t t-mono t-b t-s" text-anchor="start" >{ nombre, edad, ciudad : string }</text>
+<text x="230" y="196" class="t t-s" text-anchor="middle" >un valor con los tres campos sirve</text>
+<text x="230" y="214" class="t t-s" text-anchor="middle" >donde se piden dos, o solo uno</text>
+<path d="M300 334L160 334" class="ln s-enl"  marker-end="url(#c11d4-g)"/>
+<text x="230" y="326" class="t t-b t-mono" text-anchor="middle" >&lt;:</text>
+<text x="230" y="356" class="t t-s t-m" text-anchor="middle" >cada flecha va del tipo con más campos al que pide menos</text>
+<text x="670" y="28" class="t t-xs t-b k-red" text-anchor="middle" >PROFUNDIDAD: CAMPOS QUE SON SUBTIPOS</text>
+<rect x="520" y="52" width="300" height="44" rx="8" class="c-enl" />
+<text x="670" y="78.5" class="t t-b t-mono t-s" text-anchor="middle" >{ mascota : perro }</text>
+<rect x="520" y="152" width="300" height="44" rx="8" class="c-red" />
+<text x="670" y="178.5" class="t t-b t-mono t-s" text-anchor="middle" >{ mascota : animal }</text>
+<path d="M670 98L670 148" class="ln s-enl"  marker-end="url(#c11d4-g)"/>
+<text x="682" y="128" class="t t-b t-mono" text-anchor="start" >&lt;:</text>
+<text x="700" y="128" class="t t-s t-m" text-anchor="start" >porque perro &lt;: animal</text>
+<rect x="520" y="252" width="300" height="44" rx="8" class="c-red" />
+<text x="670" y="278.5" class="t t-b t-mono t-s" text-anchor="middle" >{ mascota : animal }</text>
+<rect x="520" y="330" width="300" height="44" rx="8" class="c-enl" />
+<text x="670" y="356.5" class="t t-b t-mono t-s" text-anchor="middle" >{ mascota : perro }</text>
+<path d="M670 298L670 326" class="ln s-apl"  marker-end="url(#c11d4-p)"/>
+<path d="M692 304L708 320" class="ln s-apl" style="stroke-width:3"/>
+<path d="M692 320L708 304" class="ln s-apl" style="stroke-width:3"/>
+<text x="716" y="316" class="t t-s k-apl t-b" text-anchor="start" >no es subtipo</text>
+<text x="670" y="396" class="t t-s t-m" text-anchor="middle" >un animal cualquiera no es un perro</text>
+<text x="450" y="428" class="t t-s t-b" text-anchor="middle" >La profundidad solo es correcta si los campos no se pueden modificar.</text>
+</svg></div><figcaption><b>Subtipos de registros por anchura y por profundidad.</b> Tres rectángulos anidados como en una muñeca rusa: <code>{nombre, edad, ciudad}</code> dentro de <code>{nombre, edad}</code> dentro de <code>{nombre}</code>; las flechas de subtipo apuntan hacia afuera, hacia el tipo con menos exigencias (anchura). A la derecha, la profundidad: <code>{mascota: perro}</code> es subtipo de <code>{mascota: animal}</code> porque <code>perro &lt;: animal</code>. Abajo, un contraejemplo marcado con una cruz roja: <code>{mascota: animal}</code> <b>no</b> es subtipo de <code>{mascota: perro}</code>, porque un animal cualquiera no es un perro.</figcaption></figure><div class="prose"><p>Todas estas reglas parecen razonables mientras solo se <b>lee</b> de los registros. La profundidad es correcta solo porque los campos son inmutables: si se pudiera escribir en <code>mascota</code>, un registro <code>{ mascota : perro }</code> usado como <code>{ mascota : animal }</code> aceptaría un gato. Es el mismo problema de las referencias de la siguiente sección.</p><p>Las reglas de subtipos se pueden leer también con conjuntos. Si un tipo describe un conjunto de valores, <span class="math">S &lt;: T</span> pide <span class="math">\llbracket S \rrbracket \subseteq \llbracket T \rrbracket</span>, y de esa idea se obtiene la regla para las funciones, la más interesante de todas.</p></div></section>
+<section><h2>Varianza: covarianza, contravarianza y el problema de los arreglos de Java</h2><div class="prose"><p>Si <span class="math">S &lt;: T</span>, ¿qué relación hay entre los tipos construidos con ellos, como <code>S list</code> y <code>T list</code>, o <code>S -&gt; int</code> y <code>T -&gt; int</code>? La <b>varianza</b> (<i>variance</i>) de un constructor de tipos describe cómo se propaga el subtipado:</p><ul><li><span class="math">F</span> es <b>covariante</b> (<i>covariant</i>) si <span class="math">S &lt;: T</span> implica <span class="math">F\,S &lt;: F\,T</span>: el orden se conserva.</li><li><span class="math">F</span> es <b>contravariante</b> (<i>contravariant</i>) si <span class="math">S &lt;: T</span> implica <span class="math">F\,T &lt;: F\,S</span>: el orden se invierte.</li><li><span class="math">F</span> es <b>invariante</b> (<i>invariant</i>) si no implica ninguna de las dos: solo <span class="math">F\,S</span> y <span class="math">F\,T</span> iguales son compatibles.</li></ul><p>Las listas inmutables son covariantes: una lista de perros se puede usar como una lista de animales, porque solo se leen elementos. Las funciones son las que sorprenden. Para que <code>f : S1 -&gt; S2</code> se pueda usar donde se pide <code>T1 -&gt; T2</code>, lo que <code>f</code> <b>recibe</b> debe poder aceptar todo lo que se le va a dar, y lo que <code>f</code> <b>devuelve</b> debe servir para todo lo que se espera:</p><div class="math-display">\dfrac{T_1 &lt;: S_1 \qquad S_2 &lt;: T_2}{S_1 \to S_2 &lt;: T_1 \to T_2}\;\textsf{S-Flecha}</div><p>El tipo del argumento se invierte (contravariante) y el del resultado se conserva (covariante). Por ejemplo, una función <code>animal -&gt; perro</code>, que acepta cualquier animal y siempre devuelve un perro, <b>sirve</b> donde se pide <code>perro -&gt; animal</code>: se le dará un perro (que es un animal, y ella lo acepta) y su resultado, un perro, es un animal. La inversa no funciona: una función <code>perro -&gt; animal</code> no sirve donde se pide <code>animal -&gt; perro</code>, porque se le podría dar un gato y no sabría qué hacer con él, y además devuelve un animal cuando se esperaba un perro.</p></div><div class="enunciado enunciado-teorema" id="c11-teo-flecha"><p class="enunciado-t"><b>Teorema 11.4</b> <span class="nombre">(la regla S-Flecha es correcta)</span></p><p>Si cada tipo denota el conjunto de sus valores, con <span class="math">\llbracket A \to B \rrbracket = \{ f \mid \forall v \in \llbracket A \rrbracket.\ f\,v \in \llbracket B \rrbracket \}</span>, entonces <span class="math">T_1 &lt;: S_1</span> y <span class="math">S_2 &lt;: T_2</span> implican <span class="math">\llbracket S_1 \to S_2 \rrbracket \subseteq \llbracket T_1 \to T_2 \rrbracket</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c11-teo-flecha">Teorema 11.4</a></summary><p>Sea <span class="math">f \in \llbracket S_1 \to S_2 \rrbracket</span> y sea <span class="math">v \in \llbracket T_1 \rrbracket</span>. Como <span class="math">T_1 &lt;: S_1</span>, <span class="math">\llbracket T_1 \rrbracket \subseteq \llbracket S_1 \rrbracket</span>, así que <span class="math">v \in \llbracket S_1 \rrbracket</span>. Por la definición de <span class="math">f</span>, <span class="math">f\,v \in \llbracket S_2 \rrbracket</span>. Como <span class="math">S_2 &lt;: T_2</span>, <span class="math">f\,v \in \llbracket T_2 \rrbracket</span>. Como <span class="math">v</span> era cualquiera, <span class="math">f \in \llbracket T_1 \to T_2 \rrbracket</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Hay una manera mecánica de calcular la varianza: contar <b>polaridades</b> (<i>polarities</i>). Un tipo <span class="math">A</span> aparece en posición positiva (covariante) o negativa (contravariante) dentro de un tipo mayor, y la polaridad se multiplica como los signos: cada vez que <span class="math">A</span> pasa al lado izquierdo de una flecha, la polaridad se invierte. En <code>A -&gt; B</code>, <span class="math">A</span> es negativo. En <code>B -&gt; A</code>, es positivo. En <code>(A -&gt; B) -&gt; C</code>, <span class="math">A</span> está a la izquierda de una flecha que a su vez está a la izquierda de otra: <span class="math">(-)(-) = +</span>, covariante. Es lo que muestra la figura.</p></div><figure class="fig fig-comparacion" id="11-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="La polaridad de A en cinco tipos. A list es covariante, signo más, porque solo se leen elementos. A flecha int es contravariante, signo menos, porque se recibe un A. int flecha A es covariante, signo más. Con A flecha int entre paréntesis y otra flecha int, las dos inversiones se cancelan y es covariante. Una referencia A ref aparece con los dos signos, porque se lee y se escribe, y por eso es invariante.">
+<defs><marker id="c11d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11d5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c11d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c11d5-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c11d5-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c11d5-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="20" y="20" width="200" height="160" rx="8" class="c-enl" />
+<text x="120" y="54" class="t t-b t-mono" text-anchor="middle" style="font-size:14px">A list</text>
+<circle cx="120" cy="102" r="22" class="caja"/>
+<text x="120" y="111" class="t t-b" text-anchor="middle" style="font-size:26px">+</text>
+<text x="120" y="142" class="t t-b t-s k-enl" text-anchor="middle" >covariante</text>
+<text x="120" y="160" class="t t-s t-m" text-anchor="middle" >solo se leen elementos A</text>
+<rect x="240" y="20" width="200" height="160" rx="8" class="c-apl" />
+<text x="340" y="54" class="t t-b t-mono" text-anchor="middle" style="font-size:14px">A -&gt; int</text>
+<circle cx="340" cy="102" r="22" class="caja"/>
+<text x="340" y="111" class="t t-b" text-anchor="middle" style="font-size:26px">−</text>
+<text x="340" y="142" class="t t-b t-s k-apl" text-anchor="middle" >contravariante</text>
+<text x="340" y="160" class="t t-s t-m" text-anchor="middle" >la función recibe un A</text>
+<rect x="460" y="20" width="200" height="160" rx="8" class="c-enl" />
+<text x="560" y="54" class="t t-b t-mono" text-anchor="middle" style="font-size:14px">int -&gt; A</text>
+<circle cx="560" cy="102" r="22" class="caja"/>
+<text x="560" y="111" class="t t-b" text-anchor="middle" style="font-size:26px">+</text>
+<text x="560" y="142" class="t t-b t-s k-enl" text-anchor="middle" >covariante</text>
+<text x="560" y="160" class="t t-s t-m" text-anchor="middle" >la función devuelve un A</text>
+<rect x="680" y="20" width="200" height="160" rx="8" class="c-enl" />
+<text x="780" y="54" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">(A -&gt; int) -&gt; int</text>
+<circle cx="780" cy="102" r="22" class="caja"/>
+<text x="780" y="111" class="t t-b" text-anchor="middle" style="font-size:26px">+</text>
+<text x="780" y="142" class="t t-b t-s k-enl" text-anchor="middle" >covariante</text>
+<text x="780" y="160" class="t t-xs t-m" text-anchor="middle" >(−)(−) = (+): dos inversiones</text>
+<rect x="20" y="204" width="860" height="176" rx="8" class="c-apl" />
+<text x="450" y="232" class="t t-b" text-anchor="middle" >A ref: una celda donde se lee y se escribe un A</text>
+<rect x="380" y="252" width="140" height="84" rx="10" class="caja" />
+<text x="450" y="290" class="t t-b" text-anchor="middle" style="font-size:20px">ℓ</text>
+<text x="450" y="312" class="t t-s t-m" text-anchor="middle" >contiene un A</text>
+<path d="M380 280L190 280" class="ln s-enl" style="stroke-width:2" marker-end="url(#c11d5-g)"/>
+<text x="280" y="270" class="t t-s t-b k-enl" text-anchor="middle" >!r produce un A</text>
+<text x="280" y="300" class="t t-s t-m" text-anchor="middle" >posición positiva (+)</text>
+<path d="M710 280L522 280" class="ln s-apl" style="stroke-width:2" marker-end="url(#c11d5-p)"/>
+<text x="640" y="270" class="t t-s t-b k-apl" text-anchor="middle" >r := a recibe un A</text>
+<text x="640" y="300" class="t t-s t-m" text-anchor="middle" >posición negativa (−)</text>
+<text x="450" y="362" class="t t-b k-apl" text-anchor="middle" >las dos polaridades a la vez: A ref es INVARIANTE</text>
+</svg></div><figcaption><b>La polaridad de <code>A</code> en cuatro tipos.</b> Cuatro tipos en fila con la posición de <code>A</code> resaltada y su signo: <code>A list</code> (+, covariante), <code>A -&gt; int</code> (−, contravariante), <code>int -&gt; A</code> (+, covariante) y <code>(A -&gt; int) -&gt; int</code> (+, porque dos inversiones se cancelan). Debajo, un quinto caso en rojo: <code>A ref</code> (una celda en la que se puede leer y escribir) aparece con los dos signos a la vez, así que es <b>invariante</b>.</figcaption></figure><div class="prose"><p>Ahora el caso de la celda mutable. Una referencia <code>A ref</code> se puede <b>leer</b> (produce un <code>A</code>, posición positiva) y <b>escribir</b> (recibe un <code>A</code>, posición negativa): tiene las dos polaridades y por tanto debe ser <b>invariante</b>. Si no, se rompe la seguridad. Java 1.0 (1996) hizo covariantes sus arreglos, y el costo es este:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">String[] cs = new String[1];</span>
+<span class="ln">Object[] os = cs;     // permitido: String[] &lt;: Object[]</span>
+<span class="ln">os[0] = 42;           // compila; falla al ejecutar con ArrayStoreException</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El verificador acepta todo el programa. La seguridad se recupera con una <b>comprobación en ejecución</b> en cada escritura en un arreglo: el arreglo recuerda su tipo real (<code>String</code>) y rechaza el entero. En vez de un error de tipos antes de correr, hay una excepción durante la ejecución, y un costo constante en cada escritura. Los genéricos de Java (versión 5, 2004) son <b>invariantes</b>: una <code>List&lt;String&gt;</code> no es una <code>List&lt;Object&gt;</code>, y se recupera algo de flexibilidad con comodines (<i>wildcards</i>): <code>List&lt;? extends Animal&gt;</code> es covariante en el sitio de uso (se puede leer, no escribir) y <code>List&lt;? super Perro&gt;</code> es contravariante (se puede escribir, no leer). C#, Kotlin y Scala prefieren declarar la varianza en el <b>sitio de definición</b>: <code>out T</code> y <code>in T</code> en C# y Kotlin, <code>+T</code> y <code>-T</code> en Scala. TypeScript hace covariantes sus arreglos como Java (el mismo hueco, que se ve en la práctica) y desde la versión 4.7 permite escribir <code>in</code> y <code>out</code> en un tipo genérico; el capítulo de <a href="https://aaramirez.github.io/typescript/06-genericos.html" target="_blank" rel="noopener">genéricos de TypeScript</a> lo muestra en uso.</p></div><div class="lab" id="11-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El juego de la varianza: decide si un tipo de función es subtipo de otro y comprueba la respuesta con un contraejemplo</h3></div><p class="hint">Elige un reto: ¿es <code>S</code> subtipo de <code>T</code>? Contesta sí o no y el laboratorio muestra la derivación con las reglas <code>S-Flecha</code>, <code>S-Reg</code> y las demás, nodo por nodo. También puedes escribir tus propios tipos con <code>animal</code>, <code>perro</code>, <code>gato</code>, <code>cachorro</code>, registros, <code>list</code>, <code>ref</code> y flechas. Con las casillas se prueban reglas equivocadas a propósito (los arreglos covariantes de Java, los parámetros covariantes): cuando una regla falsa dice «sí» donde la correcta dice «no», sale el programa corto que se rompe en ejecución.</p><style>
+[id="11-lab-2"] .l112-par{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:end}
+[id="11-lab-2"] .l112-par label{display:grid;gap:3px;font:600 .8rem var(--f-display);color:var(--muted);min-width:0}
+[id="11-lab-2"] .l112-par b{font:700 1.2rem var(--f-mono);padding-bottom:6px}
+[id="11-lab-2"] .l112-in{font:500 .9rem var(--f-mono);padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%;min-width:0;box-sizing:border-box}
+[id="11-lab-2"] .l112-chk{display:flex;flex-wrap:wrap;gap:6px 18px;font:500 .86rem var(--f-display)}
+[id="11-lab-2"] .l112-chk label{display:flex;gap:6px;align-items:center}
+[id="11-lab-2"] .l112-caja{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;max-height:420px}
+[id="11-lab-2"] .l112-caja svg{display:block;margin:0 auto}
+[id="11-lab-2"] .l112-cx{margin:0;padding:10px 12px;border-radius:8px;background:var(--paper);border:1px dashed var(--c-apl);font:500 .8rem/1.5 var(--f-mono);white-space:pre-wrap;overflow-x:auto}
+[id="11-lab-2"] .l112-cx:empty{display:none}
+[id="11-lab-2"] .l112-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:12px;align-items:center}
+@media (max-width:600px){[id="11-lab-2"] .l112-top{grid-template-columns:1fr}}
+[id="11-lab-2"] .l112-pt{font:600 .85rem var(--f-display);color:var(--muted)}
+</style>
+<div class="l112-top">
+  <div class="opciones">
+    <label>Reto
+      <select id="l112-ret"></select>
+    </label>
+  </div>
+  <svg viewBox="0 0 220 128" style="width:100%;max-width:220px" role="img" aria-label="La jerarquía de los tipos base: perro y gato son subtipos de animal, y cachorro es subtipo de perro. int, string y bool no se relacionan con los demás.">
+    <g style="font:600 12px var(--f-mono);fill:var(--ink)" text-anchor="middle">
+      <path d="M110 40L60 66M110 40L160 66M60 98L60 94" style="fill:none;stroke:var(--muted);stroke-width:1.5"/>
+      <rect x="70" y="8" width="80" height="30" rx="7" style="fill:var(--c-red-s);stroke:var(--c-red)"/><text x="110" y="28">animal</text>
+      <rect x="20" y="64" width="80" height="30" rx="7" style="fill:var(--c-enl-s);stroke:var(--c-enl)"/><text x="60" y="84">perro</text>
+      <rect x="120" y="64" width="80" height="30" rx="7" style="fill:var(--c-fis-s);stroke:var(--c-fis)"/><text x="160" y="84">gato</text>
+      <rect x="20" y="98" width="80" height="28" rx="7" style="fill:var(--c-tra-s);stroke:var(--c-tra)"/><text x="60" y="117">cachorro</text>
+    </g>
+  </svg>
+</div>
+<div class="l112-par">
+  <label>S<input class="l112-in" id="l112-s" type="text" spellcheck="false" autocomplete="off" aria-label="Tipo S"></label>
+  <b>&lt;:</b>
+  <label>T<input class="l112-in" id="l112-t" type="text" spellcheck="false" autocomplete="off" aria-label="Tipo T"></label>
+</div>
+<div class="l112-chk">
+  <label><input type="checkbox" id="l112-ar"> Arreglos covariantes (regla falsa de Java y TypeScript)</label>
+  <label><input type="checkbox" id="l112-pc"> Parámetros covariantes (regla falsa)</label>
+</div>
+<div class="btns">
+  <button type="button" id="l112-si">Sí es subtipo</button>
+  <button type="button" id="l112-no">No es subtipo</button>
+  <button type="button" id="l112-der">Mostrar la derivación</button>
+  <button type="button" id="l112-azar">Reto al azar</button>
+</div>
+<div class="l112-caja" id="l112-arb" aria-label="Derivación del juicio S &lt;: T"></div>
+<pre class="l112-cx" id="l112-cx"></pre>
+<div class="readout texto" id="l112-out" aria-live="polite"><span></span></div>
+<p class="hint">Se escriben tipos con <code>animal</code>, <code>perro</code>, <code>gato</code>, <code>cachorro</code>, <code>int</code>, <code>string</code>, <code>bool</code>, flechas <code>-&gt;</code>, registros <code>{ nombre : string, edad : int }</code>, <code>list</code> y <code>ref</code> (una celda mutable), con paréntesis. La derivación usa las reglas S-Refl, S-Reg, S-Flecha y las de <code>list</code> y <code>ref</code>. Marca una regla falsa y el verificador aceptará programas que se rompen: mira el contraejemplo.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Los arreglos covariantes de TypeScript y el parámetro que sí es contravariante</h3></div><p>Vas a ver en el <i>playground</i> público de TypeScript un hueco de seguridad y una regla que sí se respeta.</p><ol class="steps"><li><span>Abre <a href="https://www.typescriptlang.org/play" target="_blank" rel="noopener">typescriptlang.org/play</a> y pega:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">const textos: string[] = ["hola"];</span>
+<span class="ln">const mezcla: (string | number)[] = textos;</span>
+<span class="ln">mezcla.push(42);</span>
+<span class="ln">console.log(textos[0].toUpperCase());</span>
+<span class="ln">console.log(textos[1].toUpperCase());</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Mira que no haya errores subrayados y pulsa «Run» (o «Ejecutar») para ver la consola.</span></li><li><span>Borra todo y pega este segundo programa, con la opción <code>strict</code> activada (en «TS Config»):</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Animal = { nombre: string };</span>
+<span class="ln">type Perro = { nombre: string; ladra: () =&gt; void };</span>
+<span class="ln"></span>
+<span class="ln">const f: (p: Perro) =&gt; void = (p) =&gt; p.ladra();</span>
+<span class="ln">const g: (a: Animal) =&gt; void = f;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Cambia <code>f</code> y <code>g</code> por una versión con la sintaxis de método, <code>type Caja = { m(a: Animal): void }</code>, y asigna <code>const h: Caja = { m(p: Perro) { p.ladra(); } };</code>.</span></li></ol><p><b>Qué observar:</b> en el primer programa TypeScript no marca ningún error y la segunda línea de salida falla con un <code>TypeError</code>, porque <code>textos[1]</code> es el número 42: el mismo hueco que <code>ArrayStoreException</code> en Java, sin siquiera la comprobación en ejecución. En el segundo programa, con <code>strict</code>, el verificador rechaza la asignación de <code>g</code> («Property 'ladra' is missing in type 'Animal'»): los parámetros de las funciones son contravariantes, como dice <code>S-Flecha</code>. Con la sintaxis de método del paso 4 el error <b>desaparece</b>: TypeScript trata los métodos de forma bivariante, por compatibilidad con código antiguo.</p></div></section>
+<section><h2>Nominal o estructural, en teoría (la práctica está en TypeScript)</h2><div class="prose"><p>Queda por decidir <b>cuándo</b> <span class="math">S &lt;: T</span> es verdadero a partir de los tipos, y hay dos respuestas.</p><p>En el <b>subtipado nominal</b> (<i>nominal subtyping</i>), <span class="math">S &lt;: T</span> es verdadero solo si el programador lo <b>declaró</b>: <code>class Perro extends Animal</code>, <code>impl Trait for Tipo</code>, <code>struct S: Protocolo</code>. La relación es un grafo (normalmente un árbol o un <b>DAG</b>, <i>directed acyclic graph</i>: grafo dirigido sin ciclos) de nombres, y decidir <span class="math">S &lt;: T</span> es buscar un camino en ese grafo. En el <b>subtipado estructural</b> (<i>structural subtyping</i>), <span class="math">S &lt;: T</span> se decide mirando la <b>forma</b> de los dos tipos con reglas como <code>S-Reg</code> y <code>S-Flecha</code>, sin que nadie lo haya declarado. TypeScript, Go (con sus interfaces), OCaml (en sus objetos) y los registros de la teoría de esta sección son estructurales.</p><p>El ejemplo clásico de la desventaja estructural son las unidades: <code>{ valor : number }</code> sirve igual para centímetros que para pulgadas, y si un programa confunde unas con otras, el verificador de tipos no se queja. Nominalmente, <code>Centimetros</code> y <code>Pulgadas</code> son tipos distintos aunque ambos envuelvan un número. Muchos lenguajes estructurales ofrecen una salida, los tipos «de marca» (<i>branded types</i>) de TypeScript, que añaden un campo falso para volver nominal lo que se quiera.</p><p>La declaración <code>type</code> de Ceiba es nominal en la práctica: el programa <code>type a = P | Q</code> seguido de <code>type b = P | Q</code> define dos tipos distintos, aunque tengan los mismos constructores. Lo que Ceiba tiene de estructural son las <b>tuplas</b>: <code>int * bool</code> es el mismo tipo en cualquier parte del programa, sin necesidad de declararlo. La comparación completa, con código, está en el capítulo de <a href="https://aaramirez.github.io/typescript/04-tipado-estructural.html" target="_blank" rel="noopener">tipado estructural de TypeScript</a>.</p></div></section>
+<section><h2>Tipos abstractos y existenciales</h2><div class="prose"><p>En este capítulo «tipo de datos algebraico» y «tipo abstracto de datos» (<i>abstract data type</i>) son cosas distintas, y conviene separarlas bien. El tipo <b>algebraico</b> deja la representación <b>a la vista</b>: quien recibe un <code>forma</code> puede mirar adentro con <code>match</code>. Un <b>tipo abstracto</b> (<i>abstract type</i>) la <b>esconde</b>: quien recibe un contador no sabe si por dentro es un entero, una lista de marcas o una celda mutable, y solo puede usarlo con las operaciones que el autor ofrece.</p><p>Hay una manera de decirlo con tipos: la interfaz de un contador es un registro de operaciones sobre un tipo <span class="math">\alpha</span> que <b>alguien</b> eligió pero que nadie más ve.</p><div class="math-display">\exists \alpha.\ \{\ \texttt{nuevo} : \alpha,\ \ \texttt{incrementar} : \alpha \to \alpha,\ \ \texttt{valor} : \alpha \to \texttt{int}\ \}</div><p>Es un <b>tipo existencial</b> (<i>existential type</i>): «existe un tipo <span class="math">\alpha</span> tal que se tienen estas operaciones sobre él». Se crea un valor del tipo existencial <b>empacando</b> una representación concreta con sus operaciones, y se usa <b>desempacando</b> el paquete, con un nombre fresco para <span class="math">\alpha</span> que no se puede igualar a ningún tipo conocido:</p><div class="math-display">\dfrac{\Gamma \vdash e : \tau[\alpha := \sigma]}{\Gamma \vdash \mathsf{pack}\ \langle \sigma, e \rangle\ \mathsf{as}\ \exists\alpha.\tau\ :\ \exists\alpha.\tau}\;\textsf{T-Empacar} \qquad\quad \dfrac{\Gamma \vdash e_1 : \exists\alpha.\tau \qquad \Gamma,\ \alpha,\ x{:}\tau \vdash e_2 : \rho \qquad \alpha \notin \mathrm{FV}(\rho)}{\Gamma \vdash \mathsf{unpack}\ \langle \alpha, x \rangle = e_1\ \mathsf{in}\ e_2 : \rho}\;\textsf{T-Desempacar}</div><p>La condición <span class="math">\alpha \notin \mathrm{FV}(\rho)</span> es la que <b>impide que la representación se escape</b>: el tipo del resultado no puede mencionar <span class="math">\alpha</span>. Quien desempaca un contador puede incrementarlo tres veces y pedir su <code>valor</code>, que es un <code>int</code>; no puede sacar el <span class="math">\alpha</span> y tratarlo como un entero, porque el verificador no sabe que lo es. La consecuencia es poderosa: se puede cambiar la representación del contador (de un entero a una lista de marcas) y ningún programa cliente deja de funcionar. Es la <b>independencia de la representación</b> (<i>representation independence</i>), formulada por John Reynolds en 1983 con su teorema de parametricidad, y que explica por qué los tipos abstractos son la base de la modularidad. La observación de que los tipos abstractos <b>son</b> tipos existenciales es de John Mitchell y Gordon Plotkin (1988).</p></div><figure class="fig fig-esquema" id="11-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:780px" role="img" aria-label="Un paquete existencial. A la izquierda, el autor del contador con dos implementaciones posibles, una con un entero y otra con una lista de marcas. En el centro, la interfaz que las dos exponen, existe alfa tal que hay nuevo, incrementar y valor, dibujada como una caja opaca. A la derecha, el cliente solo puede usar las tres operaciones: incrementar dos veces y pedir el valor da 2. No puede tratar el tipo alfa como un entero.">
+<defs><marker id="c11d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11d6-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c11d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c11d6-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c11d6-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c11d6-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="130" y="26" class="t t-xs t-b k-fis" text-anchor="middle" >EL AUTOR</text>
+<rect x="20" y="40" width="220" height="120" rx="8" class="c-fis" />
+<text x="130" y="62" class="t t-b t-mono" text-anchor="middle" >α = int</text>
+<text x="130" y="86" class="t t-s t-mono" text-anchor="middle" >nuevo = 0</text>
+<text x="130" y="104" class="t t-s t-mono" text-anchor="middle" >incrementar n = n + 1</text>
+<text x="130" y="122" class="t t-s t-mono" text-anchor="middle" >valor n = n</text>
+<rect x="20" y="190" width="220" height="120" rx="8" class="c-fis" />
+<text x="130" y="212" class="t t-b t-mono" text-anchor="middle" >α = int list</text>
+<text x="130" y="236" class="t t-s t-mono" text-anchor="middle" >nuevo = []</text>
+<text x="130" y="254" class="t t-s t-mono" text-anchor="middle" >incrementar l = 0 :: l</text>
+<text x="130" y="272" class="t t-s t-mono" text-anchor="middle" >valor l = largo l</text>
+<text x="450" y="26" class="t t-xs t-b k-red" text-anchor="middle" >LA INTERFAZ (OPACA)</text>
+<rect x="340" y="40" width="220" height="270" rx="14" class="c-red" />
+<text x="450" y="70" class="t t-b t-mono" text-anchor="middle" style="font-size:18px">∃ α.</text>
+<text x="450" y="98" class="t t-s t-mono t-b" text-anchor="middle" >{ nuevo : α,</text>
+<text x="450" y="116" class="t t-s t-mono t-b" text-anchor="middle" >  incrementar : α → α,</text>
+<text x="450" y="134" class="t t-s t-mono t-b" text-anchor="middle" >  valor : α → int }</text>
+<text x="450" y="186" class="t t-s t-m" text-anchor="middle" >el tipo α existe,</text>
+<text x="450" y="204" class="t t-s t-m" text-anchor="middle" >pero nadie lo ve</text>
+<circle cx="560" cy="246" r="6" class="c-fis"/>
+<text x="548" y="250" class="t t-s t-mono" text-anchor="end" >nuevo</text>
+<circle cx="560" cy="268" r="6" class="c-fis"/>
+<text x="548" y="272" class="t t-s t-mono" text-anchor="end" >incrementar</text>
+<circle cx="560" cy="290" r="6" class="c-fis"/>
+<text x="548" y="294" class="t t-s t-mono" text-anchor="end" >valor</text>
+<path d="M240 100L336 150" class="ln s-fis"  marker-end="url(#c11d6-o)"/>
+<path d="M240 250L336 200" class="ln s-fis"  marker-end="url(#c11d6-o)"/>
+<text x="290" y="188" class="t t-s t-m" text-anchor="middle" >empacar</text>
+<text x="290" y="202" class="t t-s t-m" text-anchor="middle" >(pack)</text>
+<text x="780" y="26" class="t t-xs t-b k-enl" text-anchor="middle" >EL CLIENTE</text>
+<rect x="640" y="40" width="240" height="150" rx="8" class="c-enl" />
+<text x="760" y="66" class="t t-s t-mono" text-anchor="middle" >desempacar c como (α, ops):</text>
+<text x="760" y="84" class="t t-s t-mono" text-anchor="middle" >ops.valor</text>
+<text x="760" y="102" class="t t-s t-mono" text-anchor="middle" >  (ops.incrementar</text>
+<text x="760" y="120" class="t t-s t-mono" text-anchor="middle" >    (ops.incrementar ops.nuevo))</text>
+<text x="760" y="160" class="t t-b t-mono" text-anchor="middle" >= 2</text>
+<path d="M566 246L640 150" class="ln s-red"  marker-end="url(#c11d6-b)"/>
+<text x="760" y="211" class="t t-s t-m" text-anchor="middle" >↑ desempacar (unpack)</text>
+<rect x="640" y="220" width="240" height="90" rx="8" class="c-apl" />
+<text x="760" y="246" class="t t-s t-mono t-b" text-anchor="middle" >ops.nuevo + 1</text>
+<text x="760" y="268" class="t t-s t-b k-apl" text-anchor="middle" >error: α no es int</text>
+<text x="760" y="288" class="t t-s t-m" text-anchor="middle" >el tipo α no se puede nombrar aquí</text>
+<path d="M855 225L869 239" class="ln s-apl" style="stroke-width:3"/>
+<path d="M855 239L869 225" class="ln s-apl" style="stroke-width:3"/>
+<text x="450" y="352" class="t t-b" text-anchor="middle" >Cambiar α de int a int list no rompe a ningún cliente:</text>
+<text x="450" y="374" class="t t-b" text-anchor="middle" >solo ve las tres operaciones, nunca la representación.</text>
+</svg></div><figcaption><b>Un paquete existencial.</b> A la izquierda, el autor del contador: dos implementaciones distintas, una con un <code>int</code> y otra con una lista de marcas, cada una con sus tres operaciones. En el centro, la interfaz que las dos exponen, <span class="math">\exists\alpha.\{\texttt{nuevo}, \texttt{incrementar}, \texttt{valor}\}</span>, dibujada como una caja opaca con tres perillas. A la derecha, el cliente: solo ve las perillas, no el contenido de la caja. Las flechas del cliente hacia la caja son las únicas que existen; la representación interna no se puede nombrar desde afuera.</figcaption></figure><div class="prose"><p>Los existenciales aparecen con otros nombres en todas partes. Los módulos de ML (la familia de OCaml) con tipos abstractos (<code>module type CONTADOR = sig type t ... end</code>), que Ceiba 1.0 tendrá en el <a href="14-objetos-modulos-y-macros.html">capítulo 14</a>, son existenciales: <code>type t</code> sin definición es el <span class="math">\alpha</span>. Los objetos y las interfaces de Java y C# lo son (el tipo de la clase concreta se oculta tras la interfaz), igual que los <code>dyn Trait</code> de Rust y los tipos <code>impl Trait</code> en la posición de retorno. Y, como en la correspondencia de Curry-Howard del capítulo 9, el tipo existencial es el <span class="math">\exists</span> de las proposiciones.</p></div><div class="caso"><b>Un caso real</b><p>Un equipo de una tienda en línea modelaba el estado de un pedido con una cadena de texto: <code>"pendiente"</code>, <code>"pagado"</code>, <code>"enviado"</code>. Cada función que miraba el estado comparaba cadenas, y una errata como <code>"pagdo"</code> pasaba el verificador y solo se descubría cuando un pedido quedaba atascado. Lo reescribieron como una suma, <code>Pendiente | Pagado | Enviado of guia | Cancelado of motivo</code>. La primera vez que se agregó un estado nuevo, <code>Devuelto</code>, el compilador marcó todos los <code>match</code> que no lo cubrían: una lista de lugares que revisar, entregada antes de ejecutar nada.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> Las sumas con exhaustividad están en los <code>enum</code> de Rust y Swift (con carga asociada), en las clases <code>sealed</code> de Kotlin y Scala, en las interfaces <code>sealed</code> con <code>switch</code> por patrones de Java (finalizado en Java 21) y en las uniones discriminadas de TypeScript, donde se logra el mismo efecto con un caso final que asigna el valor a <code>never</code>. Python tiene <code>match</code> desde la 3.10, pero no comprueba la exhaustividad. La varianza se declara en el sitio de definición en C#, Kotlin y Scala, y en el sitio de uso con los comodines de Java.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c11-ejr-1"><p class="enunciado-t"><b>Ejercicio 11.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Cuenta los valores del tipo <code>type t = A | B of bool | C of bool * bool</code>, y los de la función <code>t -&gt; bool</code>.</p></div><details class="pista"><summary>Pista</summary><p>Cada constructor aporta la cardinalidad de su carga: 1 si no lleva carga, 2 si lleva un <code>bool</code>, el producto si lleva una tupla. La función tiene <span class="math">|B|^{|A|}</span> posibilidades.</p></details><details class="solucion"><summary>Solución</summary><p><span class="math">|t| = 1 + 2 + 2 \cdot 2 = 7</span>. La función <code>t -&gt; bool</code> tiene <span class="math">2^7 = 128</span> posibilidades.</p></details><div class="ejercicio" id="c11-ejr-2"><p class="enunciado-t"><b>Ejercicio 11.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Dado <code>type 'a opcion = Nada | Algo of 'a</code>, el programa <code>match (o, b) with | (Algo _, true) -&gt; 1 | (Nada, _) -&gt; 2</code> para <code>o : int opcion</code> y <code>b : bool</code>, ¿es exhaustivo? Si no, da un valor que no cubre.</p></div><details class="pista"><summary>Pista</summary><p>Arma la matriz con dos filas y dos columnas, y aplica la prueba de utilidad empezando por la primera columna.</p></details><details class="solucion"><summary>Solución</summary><p>No lo es. La primera columna menciona <code>Algo</code> y <code>Nada</code>, la firma completa, así que se prueba cada constructor. Con <code>Nada</code> la segunda fila cubre todo. Con <code>Algo</code>, la especialización conserva solo la primera fila, que queda como <span class="math">(\_, \texttt{true})</span>, y a la segunda columna le falta <code>false</code>: no se cubre <code>(Algo 0, false)</code>, ni ningún <code>(Algo _, false)</code>.</p></details><div class="ejercicio" id="c11-ejr-3"><p class="enunciado-t"><b>Ejercicio 11.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra por inducción estructural que <span class="math">\texttt{altura}(t) \le \texttt{tamano}(t)</span> para todo árbol <span class="math">t</span>.</p></div><details class="pista"><summary>Pista</summary><p>En el caso <code>Nodo</code>, la altura usa el máximo de las alturas de los subárboles; compara el máximo con la suma de los tamaños.</p></details><details class="solucion"><summary>Solución</summary><p>Para <code>Hoja</code>: <span class="math">0 \le 0</span>. Para <span class="math">\texttt{Nodo}(l, x, r)</span>, por hipótesis <span class="math">h_l \le \texttt{tamano}(l)</span> y <span class="math">h_r \le \texttt{tamano}(r)</span>. Entonces <span class="math">\max(h_l, h_r) \le \max(\texttt{tamano}(l), \texttt{tamano}(r)) \le \texttt{tamano}(l) + \texttt{tamano}(r)</span>, y por tanto <span class="math">\texttt{altura} = 1 + \max(h_l, h_r) \le 1 + \texttt{tamano}(l) + \texttt{tamano}(r) = \texttt{tamano}</span>.</p></details><div class="ejercicio" id="c11-ejr-4"><p class="enunciado-t"><b>Ejercicio 11.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Con <code>perro &lt;: animal</code>, decide cuáles de estos son verdaderos: (a) <code>animal -&gt; perro &lt;: perro -&gt; animal</code>; (b) <code>perro -&gt; animal &lt;: animal -&gt; perro</code>; (c) <code>{ a : perro, b : int } &lt;: { a : animal }</code>; (d) <code>(perro -&gt; int) -&gt; int &lt;: (animal -&gt; int) -&gt; int</code>.</p></div><details class="pista"><summary>Pista</summary><p>Aplica <code>S-Flecha</code> de afuera hacia adentro, invirtiendo el orden del dominio cada vez que bajes por la izquierda de una flecha.</p></details><details class="solucion"><summary>Solución</summary><p>(a) Verdadero: <code>S-Flecha</code> pide <code>perro &lt;: animal</code> en el dominio (invertido) y <code>perro &lt;: animal</code> en el resultado. (b) Falso: pediría <code>animal &lt;: perro</code>. (c) Verdadero: anchura (sobra <code>b</code>) y profundidad (<code>perro &lt;: animal</code>). (d) Verdadero: <code>S-Flecha</code> pide <code>animal -&gt; int &lt;: perro -&gt; int</code> en el dominio (invertido), y eso a su vez pide <code>perro &lt;: animal</code> (otra inversión). Dos inversiones se cancelan: <code>perro</code> está en posición positiva, y el tipo es covariante en él.</p></details><div class="ejercicio" id="c11-ejr-5"><p class="enunciado-t"><b>Ejercicio 11.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Explica por qué <code>A ref</code> no puede ser covariante: escribe, en Ceiba 0.8 y con una regla <code>S-Ref</code> covariante imaginaria, un programa que el verificador aceptaría y que se atasca.</p></div><details class="pista"><summary>Pista</summary><p>Usa un <code>perro ref</code>, tómalo como un <code>animal ref</code>, escribe un <code>gato</code> y luego lee como si fuera un perro.</p></details><details class="solucion"><summary>Solución</summary><p>Con <code>perro &lt;: animal</code>, <code>gato &lt;: animal</code> y la regla falsa <code>perro ref &lt;: animal ref</code>: <code>let r = ref un_perro in let a = r in a := un_gato; ladrar !r</code>. El verificador acepta <code>a := un_gato</code> porque <code>a : animal ref</code> y <code>un_gato : animal</code>, y acepta <code>ladrar !r</code> porque <code>r : perro ref</code>. En ejecución, <code>!r</code> es ahora un gato y <code>ladrar</code> se atasca. La escritura necesita <span class="math">\text{animal} &lt;: \text{perro}</span> y la lectura necesita <span class="math">\text{perro} &lt;: \text{animal}</span>: solo la igualdad sirve.</p></details><div class="ejercicio" id="c11-ejr-6"><p class="enunciado-t"><b>Ejercicio 11.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Modifica la función <code>util</code> para que, cuando el <code>match</code> no sea exhaustivo, devuelva un valor concreto que no cubre. Muestra el cambio en los casos 1, 3 y 4 del algoritmo.</p></div><details class="pista"><summary>Pista</summary><p>El resultado ya no es un booleano: es un vector de patrones o «ninguno». En el caso 4, el valor que falta empieza con un constructor que no está en la columna.</p></details><details class="solucion"><summary>Solución</summary><p>La función devuelve <code>P[] | null</code>. Caso 1: con <span class="math">q</span> vacío, devuelve <code>[]</code> si no hay filas, y <code>null</code> si las hay. Caso 3: para cada constructor <span class="math">c</span> de la firma, si la llamada sobre <span class="math">S(c, P)</span> devuelve un vector <span class="math">r</span>, el resultado es <span class="math">c(r_1, \dots, r_a)</span> seguido del resto de <span class="math">r</span>; si ninguna devuelve algo, <code>null</code>. Caso 4: si la llamada sobre <span class="math">D(P)</span> devuelve <span class="math">r</span>, el resultado es un constructor que no está en la columna (con comodines en sus argumentos), o el comodín si la columna está vacía, seguido de <span class="math">r</span>. Con eso la prueba de utilidad produce los mensajes de los compiladores («falta <code>Triangulo _</code>»).</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Un tipo algebraico combina datos con dos operaciones: el producto (tuplas y registros, todos los campos a la vez) y la suma (constructores, una alternativa a la vez). Se llaman algebraicos porque sus cardinalidades se suman y se multiplican, y porque los tipos recursivos, como las listas y los árboles, son soluciones de ecuaciones entre ellos. El <code>match</code> los consume, y la prueba de utilidad de Maranget garantiza, antes de ejecutar, que no se olvidó ningún caso. Los subtipos agregan una relación de sustitución: los registros son subtipos por anchura y profundidad, las funciones invierten el orden en el argumento, y las celdas mutables solo toleran la igualdad. La estructura de un tipo dice qué se puede hacer con sus valores, y el verificador la hace valer.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué se llaman «algebraicos» los productos y las sumas?</summary><p>Porque el número de valores de un producto es el producto de los de sus componentes y el de una suma es la suma de los de sus alternativas.</p></details><details><summary>¿Cuándo es exhaustivo un <code>match</code>?</summary><p>Cuando todo valor del tipo encaja con algún caso. Es equivalente a que el patrón comodín no sea útil respecto a la matriz de los casos: no existe un valor que ninguna fila cubra.</p></details><details><summary>¿Qué pasa con un <code>match</code> no exhaustivo cuando llega un valor sin caso?</summary><p>Ninguna regla de la semántica aplica y el programa se atasca (un error en ejecución).</p></details><details><summary>¿Por qué <code>String[]</code> es subtipo de <code>Object[]</code> en Java y por qué es un problema?</summary><p>Por la covarianza de los arreglos. Es un problema porque un arreglo se lee y se escribe: se puede escribir un <code>Integer</code> por una referencia <code>Object[]</code> en un arreglo que en realidad es de <code>String</code>, y Java lo detecta solo en ejecución, con <code>ArrayStoreException</code>.</p></details><details><summary>¿Cómo es la varianza de <code>A -&gt; B</code>?</summary><p>Contravariante en <code>A</code> (el argumento) y covariante en <code>B</code> (el resultado): <code>S1 -&gt; S2 &lt;: T1 -&gt; T2</code> cuando <code>T1 &lt;: S1</code> y <code>S2 &lt;: T2</code>.</p></details><details><summary>¿Cuál es la diferencia entre subtipado nominal y estructural?</summary><p>En el nominal, <span class="math">S &lt;: T</span> vale solo si se declaró; en el estructural, vale si la forma de <span class="math">S</span> cumple la de <span class="math">T</span>, sin declaración.</p></details><details><summary>¿Por qué un tipo existencial garantiza la independencia de la representación?</summary><p>Porque quien lo desempaca recibe un tipo fresco que no puede igualar a ninguno, y el tipo del resultado no puede mencionarlo. La representación se puede cambiar sin romper al cliente.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la derivada de un tipo algebraico y qué tiene que ver con el <i>zipper</i> de Huet?<small>Pista: busca «The Derivative of a Regular Type is its Type of One-Hole Contexts McBride».</small></li><li>¿Qué es un tipo de datos algebraico generalizado (GADT) y qué agrega a las sumas que se vieron aquí?<small>Pista: busca «GADT OCaml Haskell tipos indexados».</small></li><li>¿Qué son los tipos <code>Top</code> y <code>Bottom</code> de un lenguaje y por qué <code>Bottom</code> (<code>never</code> en TypeScript, <code>Nothing</code> en Scala) es subtipo de todos los tipos?<small>Pista: busca «bottom type never TypeScript subtype of every type».</small></li><li>¿Por qué el subtipado con cuantificación acotada (Sistema F-sub) es indecidible?<small>Pista: busca «Bounded quantification is undecidable Pierce 1994».</small></li><li>¿Qué son los tipos unión e intersección y cómo se relacionan con la suma y el producto de este capítulo?<small>Pista: busca «union types intersection types TypeScript Ceylon».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="http://moscova.inria.fr/~maranget/papers/warn/index.html" target="_blank" rel="noopener">Warnings for pattern matching, de Luc Maranget <small>el algoritmo de utilidad, en inglés</small></a><a class="vid" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Types and Programming Languages, de Benjamin Pierce <small>los capítulos de subtipos, tipos recursivos y existenciales, en inglés</small></a><a class="vid" href="https://www.cs.cmu.edu/~rwh/pfpl.html" target="_blank" rel="noopener">Practical Foundations for Programming Languages, de Robert Harper <small>tipos y subtipos, en inglés</small></a><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation, de Shriram Krishnamurthi <small>tipos y subtipos con intérpretes, libro libre en inglés</small></a><a class="vid" href="https://doc.rust-lang.org/book/ch06-00-enums.html" target="_blank" rel="noopener">Enums and Pattern Matching, en The Rust Book <small>sumas, en inglés</small></a><a class="vid" href="https://docs.oracle.com/javase/tutorial/java/generics/subtyping.html" target="_blank" rel="noopener">Subtyping and generics, en el tutorial de Java <small>genéricos y subtipos, en inglés</small></a><a class="vid" href="https://www.typescriptlang.org/docs/handbook/2/generics.html#variance-annotations" target="_blank" rel="noopener">Variance Annotations, en el manual de TypeScript <small><code>in</code> y <code>out</code> en tipos genéricos, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="11-lab-1"]');
+  const q=s=>raiz.querySelector(s);
+  /* Ceiba 0.8: analizador, máquina con almacén y manejadores de efectos, y exhaustividad de patrones.
+   Se inserta tal cual dentro de cada laboratorio (cada uno trae su propia copia). */
+const Ceiba=(function(){
+  class CeibaError extends Error{}
+  const err=m=>{throw new CeibaError(m);};
+  const KW=new Set(['let','rec','in','fun','if','then','else','match','with','type','of','effect','perform','handle','return','true','false','not','ref']);
+
+  /* ---------- analizador léxico ---------- */
+  function lexer(src){
+    const T=[];let i=0,line=1,ls=0;
+    const push=(t,v,pos,end)=>T.push({t,v,pos,end,col:pos-ls,line});
+    while(i<src.length){
+      const c=src[i];
+      if(c==='\n'){i++;line++;ls=i;continue;}
+      if(c===' '||c==='\t'||c==='\r'){i++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      const s=i;
+      if(/[0-9]/.test(c)){while(i<src.length&&/[0-9]/.test(src[i]))i++;push('num',parseInt(src.slice(s,i),10),s,i);continue;}
+      if(c==='"'){
+        i++;let v='';
+        while(i<src.length&&src[i]!=='"'){
+          if(src[i]==='\\'){i++;const e=src[i];v+=e==='n'?'\n':e==='t'?'\t':e;i++;}
+          else{if(src[i]==='\n')err('Error de sintaxis: cadena sin cerrar (línea '+line+')');v+=src[i++];}
+        }
+        if(i>=src.length)err('Error de sintaxis: cadena sin cerrar (línea '+line+')');
+        i++;push('str',v,s,i);continue;
+      }
+      if(c==="'"&&/[a-z_]/.test(src[i+1]||'')){i++;while(i<src.length&&/[A-Za-z0-9_']/.test(src[i]))i++;push('tv',src.slice(s,i),s,i);continue;}
+      if(/[A-Za-z_]/.test(c)){
+        while(i<src.length&&/[A-Za-z0-9_']/.test(src[i]))i++;
+        const w=src.slice(s,i);
+        if(w==='_')push('sym','_',s,i);
+        else if(KW.has(w))push('kw',w,s,i);
+        else if(/[A-Z]/.test(w[0]))push('Con',w,s,i);
+        else push('id',w,s,i);
+        continue;
+      }
+      const dos=src.slice(i,i+2);
+      if(['::',':=','==','!=','<=','>=','&&','||','->'].includes(dos)){i+=2;push('sym',dos,s,i);continue;}
+      if('()[]{},;:=<>+-*/%^|!._'.includes(c)){i++;push('sym',c,s,i);continue;}
+      err('Error de sintaxis: carácter inesperado «'+c+'» (línea '+line+')');
+    }
+    T.push({t:'eof',v:'',pos:src.length,end:src.length,col:0,line});
+    return T;
+  }
+
+  /* ---------- analizador sintáctico ---------- */
+  function parse(src){
+    const T=lexer(src);
+    let i=0,itemStart=0,col0=true,lastEnd=0;
+    const tipos={tipos:{},ctors:{},efectos:{},campos:{}};
+    const inicia=t=>t.t==='id'||t.t==='Con'||t.t==='num'||t.t==='str'||(t.t==='kw'&&['let','type','effect','fun','if','match','handle','perform','ref','not','true','false'].includes(t.v))||(t.t==='sym'&&['(','[','{','!','-'].includes(t.v));
+    const ABIERTO=new Set([';',',','(','[','{','=','->','|',':=','::','+','-','*','/','%','^','==','!=','<','<=','>','>=','&&','||',':','!','.']);
+    const KABIERTO=new Set(['in','then','else','with','of','let','rec','fun','match','if','handle','perform','not','return','type','effect','ref']);
+    const sigue=()=>{const p=T[i-1];return p&&((p.t==='sym'&&ABIERTO.has(p.v))||(p.t==='kw'&&KABIERTO.has(p.v)));};
+    const cur=()=>{const t=T[i];return(col0&&i>itemStart&&t.col===0&&inicia(t)&&!sigue())?{t:'eof',v:'',pos:t.pos,end:t.pos,line:t.line,corte:true}:t;};
+    const nxt=()=>{const t=cur();if(t.t!=='eof'){lastEnd=t.end;i++;}return t;};
+    const es=(t,v)=>{const k=cur();return k.t===t&&(v===undefined||k.v===v);};
+    const esS=v=>es('sym',v), esK=v=>es('kw',v);
+    const donde=t=>t.t==='eof'?'el fin del programa':'«'+(t.t==='str'?'"'+t.v+'"':t.v)+'» (línea '+t.line+')';
+    const exp=(t,v,que)=>{if(!es(t,v))err('Error de sintaxis: se esperaba '+(que||'«'+v+'»')+' y llegó '+donde(cur()));return nxt();};
+    const N=(nodo,p,ini)=>{const n=Object.assign({nodo},p);if(ini!==undefined)n.pos=[ini,lastEnd];return n;};
+
+    /* tipos (se leen y se guardan; el intérprete no los comprueba) */
+    function pTipo(){
+      let t=pTProd();
+      if(esS('->')){nxt();const c=pTipo();return {f:'fun',a:t,b:c};}
+      return t;
+    }
+    function pTProd(){
+      const xs=[pTPost()];
+      while(esS('*')){nxt();xs.push(pTPost());}
+      return xs.length>1?{f:'tup',xs}:xs[0];
+    }
+    function pTPost(){
+      let t=pTAtom();
+      while(es('id')){const c=nxt().v;t={f:'ap',c,args:[t]};}
+      return t;
+    }
+    function pTAtom(){
+      if(es('tv'))return {f:'var',n:nxt().v};
+      if(es('id'))return {f:'ap',c:nxt().v,args:[]};
+      if(esS('(')){
+        nxt();const a=pTipo();
+        if(esS(',')){
+          const as=[a];while(esS(',')){nxt();as.push(pTipo());}
+          exp('sym',')');
+          const c=exp('id',undefined,'el nombre de un tipo').v;return {f:'ap',c,args:as};
+        }
+        exp('sym',')');return a;
+      }
+      err('Error de sintaxis: se esperaba un tipo y llegó '+donde(cur()));
+    }
+    function tipoTxt(t){
+      if(!t)return '';
+      if(t.f==='var')return t.n;
+      if(t.f==='fun')return '('+tipoTxt(t.a)+' -> '+tipoTxt(t.b)+')';
+      if(t.f==='tup')return t.xs.map(tipoTxt).join(' * ');
+      if(t.f==='ap'){if(!t.args.length)return t.c;if(t.args.length===1)return tipoTxt(t.args[0])+' '+t.c;return '('+t.args.map(tipoTxt).join(', ')+') '+t.c;}
+      return '?';
+    }
+
+    function pTypeDecl(){
+      exp('kw','type');
+      let params=[];
+      if(es('tv'))params=[nxt().v];
+      else if(esS('(')&&T[i+1].t==='tv'){nxt();params.push(nxt().v);while(esS(',')){nxt();params.push(exp('tv',undefined,'una variable de tipo').v);}exp('sym',')');}
+      const nombre=exp('id',undefined,'el nombre del tipo').v;
+      exp('sym','=');
+      if(esS('{')){
+        nxt();const campos=[];
+        while(!esS('}')){
+          const f=exp('id',undefined,'el nombre de un campo').v;exp('sym',':');const t=pTipo();
+          campos.push({n:f,t});
+          if(esS(',')||esS(';'))nxt();else break;
+        }
+        exp('sym','}');
+        tipos.tipos[nombre]={nombre,params,registro:campos};
+        campos.forEach(c=>tipos.campos[c.n]=nombre);
+        return;
+      }
+      if(esS('|'))nxt();
+      const cs=[];
+      for(;;){
+        const k=exp('Con',undefined,'el nombre de un constructor').v;
+        let carga=null;
+        if(esK('of')){nxt();carga=pTipo();}
+        if(tipos.ctors[k]&&tipos.ctors[k].tipo!==nombre){/* el último nombre gana, como en ML */}
+        cs.push({n:k,carga});
+        if(esS('|'))nxt();else break;
+      }
+      tipos.tipos[nombre]={nombre,params,ctors:cs};
+      cs.forEach(c=>tipos.ctors[c.n]={tipo:nombre,carga:c.carga,aridad:c.carga?1:0,params});
+    }
+    function pEffectDecl(){
+      exp('kw','effect');
+      const op=exp('Con',undefined,'el nombre del efecto').v;
+      exp('sym',':');const ft=pTipo();
+      if(ft.f!=='fun')err('Error de sintaxis: un efecto se declara con un tipo de función, por ejemplo «effect '+op+' : unit -> int»');
+      tipos.efectos[op]={arg:ft.a,res:ft.b};
+    }
+
+    /* patrones */
+    function pPat(){
+      const ini=cur().pos;
+      const h=pPatApp();
+      if(esS('::')){nxt();const t=pPat();return {p:'cons',h,t,pos:[ini,lastEnd]};}
+      return h;
+    }
+    function pPatApp(){
+      const ini=cur().pos;
+      if(es('Con')){
+        const k=nxt().v;let arg=null;
+        if(empiezaPatAtom())arg=pPatAtom();
+        return {p:'con',k,arg,pos:[ini,lastEnd]};
+      }
+      return pPatAtom();
+    }
+    function empiezaPatAtom(){const t=cur();return t.t==='num'||t.t==='str'||t.t==='id'||t.t==='Con'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&['(','[','_','-'].includes(t.v));}
+    function pPatAtom(){
+      const ini=cur().pos;const t=cur();
+      const R=o=>Object.assign(o,{pos:[ini,lastEnd]});
+      if(t.t==='sym'&&t.v==='_'){nxt();return R({p:'wild'});}
+      if(t.t==='id'){nxt();return R({p:'var',n:t.v});}
+      if(t.t==='num'){nxt();return R({p:'num',n:t.v});}
+      if(t.t==='sym'&&t.v==='-'&&T[i+1].t==='num'){nxt();const n=nxt().v;return R({p:'num',n:-n});}
+      if(t.t==='str'){nxt();return R({p:'str',s:t.v});}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){nxt();return R({p:'bool',b:t.v==='true'});}
+      if(t.t==='Con'){nxt();return R({p:'con',k:t.v,arg:null});}
+      if(t.t==='sym'&&t.v==='('){
+        nxt();
+        if(esS(')')){nxt();return R({p:'unit'});}
+        const a=pPat();
+        if(esS(',')){const xs=[a];while(esS(',')){nxt();xs.push(pPat());}exp('sym',')');return R({p:'tup',xs});}
+        exp('sym',')');a.pos=[ini,lastEnd];return a;
+      }
+      if(t.t==='sym'&&t.v==='['){
+        nxt();
+        if(esS(']')){nxt();return R({p:'nil'});}
+        const xs=[pPat()];while(esS(',')){nxt();xs.push(pPat());}exp('sym',']');
+        let r={p:'nil',pos:[lastEnd-1,lastEnd]};
+        for(let j=xs.length-1;j>=0;j--)r={p:'cons',h:xs[j],t:r,pos:[ini,lastEnd]};
+        return r;
+      }
+      err('Error de sintaxis: se esperaba un patrón y llegó '+donde(t));
+    }
+
+    /* expresiones */
+    const empiezaAtom=()=>{const t=cur();return t.t==='num'||t.t==='str'||t.t==='id'||t.t==='Con'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&['(','[','{','!'].includes(t.v));};
+    const empiezaExpr=()=>{const t=cur();return empiezaAtom()||(t.t==='kw'&&['let','fun','if','match','handle','not','ref','perform'].includes(t.v))||(t.t==='sym'&&t.v==='-');};
+    function pExpr(){return pSeq();}
+    function pSeq(){
+      const ini=cur().pos;
+      const a=pAsig();
+      if(esS(';')){nxt();if(!empiezaExpr())return a;const b=pSeq();return N('Seq',{a,b},ini);}
+      return a;
+    }
+    function pAsig(){
+      const ini=cur().pos;const l=pOr();
+      if(esS(':=')){nxt();const r=pOr();return N('Asig',{ref:l,valor:r},ini);}
+      return l;
+    }
+    function pOr(){const l=pAnd();if(esS('||')){nxt();return N('Op',{op:'||',izq:l,der:pOr()});}return l;}
+    function pAnd(){const l=pCmp();if(esS('&&')){nxt();return N('Op',{op:'&&',izq:l,der:pAnd()});}return l;}
+    function pCmp(){
+      const l=pCons();const t=cur();
+      if(t.t==='sym'&&['==','!=','<','<=','>','>='].includes(t.v)){nxt();const r=pCons();return N('Op',{op:t.v,izq:l,der:r});}
+      return l;
+    }
+    function pCons(){const l=pAdd();if(esS('::')){nxt();return N('Cons',{cabeza:l,cola:pCons()});}return l;}
+    function pAdd(){
+      let l=pMul();
+      for(;;){const t=cur();if(t.t==='sym'&&(t.v==='+'||t.v==='-'||t.v==='^')){nxt();l=N('Op',{op:t.v,izq:l,der:pMul()});}else return l;}
+    }
+    function pMul(){
+      let l=pUna();
+      for(;;){const t=cur();if(t.t==='sym'&&(t.v==='*'||t.v==='/'||t.v==='%')){nxt();l=N('Op',{op:t.v,izq:l,der:pUna()});}else return l;}
+    }
+    function pUna(){
+      if(esK('not')){nxt();return N('Not',{e:pUna()});}
+      if(esS('-')){nxt();return N('Neg',{e:pUna()});}
+      return pApp();
+    }
+    function pApp(){
+      const ini=cur().pos;
+      if(esK('perform')){
+        nxt();const op=exp('Con',undefined,'el nombre del efecto').v;
+        if(!empiezaAtom())err('Error de sintaxis: «perform '+op+'» necesita un argumento, por ejemplo perform '+op+' ()');
+        const arg=pPostAtom();return N('Perform',{op,arg},ini);
+      }
+      if(esK('ref')){nxt();if(!empiezaAtom())err('Error de sintaxis: «ref» necesita un valor inicial');const e=pPostAtom();return N('Ref',{e},ini);}
+      let f;
+      if(es('Con')){
+        const k=nxt().v;let arg=null;
+        if(empiezaAtom())arg=pPostAtom();
+        f=N('Con',{k,arg},ini);
+        return f;
+      }
+      f=pPostAtom();
+      while(empiezaAtom()){const a=pPostAtom();f=N('App',{fn:f,arg:a},ini);}
+      return f;
+    }
+    function pPostAtom(){
+      const ini=cur().pos;
+      let a=pAtom();
+      while(esS('.')&&T[i+1].t==='id'){nxt();const c=nxt().v;a=N('Campo',{e:a,campo:c},ini);}
+      return a;
+    }
+    function pParam(){
+      if(es('id'))return {n:nxt().v};
+      if(esS('_')){nxt();return {n:'_'};}
+      if(esS('(')){
+        nxt();
+        if(esS(')')){nxt();return {n:'_u'};}
+        const n=exp('id',undefined,'un parámetro').v;
+        if(esS(':')){nxt();pTipo();}
+        exp('sym',')');return {n};
+      }
+      err('Error de sintaxis: se esperaba un parámetro y llegó '+donde(cur()));
+    }
+    const empiezaParam=()=>es('id')||esS('_')||esS('(');
+    function funDe(params,cuerpo){let r=cuerpo;for(let j=params.length-1;j>=0;j--)r=N('Fun',{param:params[j].n,cuerpo:r});return r;}
+    function pAtom(){
+      const ini=cur().pos;const t=cur();
+      if(t.t==='num'){nxt();return N('Num',{n:t.v});}
+      if(t.t==='str'){nxt();return N('Str',{s:t.v});}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){nxt();return N('Bool',{b:t.v==='true'});}
+      if(t.t==='id'){nxt();return N('Var',{nombre:t.v},ini);}
+      if(t.t==='Con'){nxt();return N('Con',{k:t.v,arg:null},ini);}
+      if(t.t==='sym'&&t.v==='!'){nxt();const e=pPostAtom();return N('Deref',{e},ini);}
+      if(t.t==='sym'&&t.v==='('){
+        nxt();
+        if(esS(')')){nxt();return N('Unit',{});}
+        const e=pExpr();
+        if(esS(':')){nxt();pTipo();}
+        if(esS(',')){const es_=[e];while(esS(',')){nxt();es_.push(pExpr());}exp('sym',')');return N('Tupla',{es:es_},ini);}
+        exp('sym',')');return e;
+      }
+      if(t.t==='sym'&&t.v==='['){
+        nxt();
+        if(esS(']')){nxt();return N('Nil',{});}
+        const xs=[pExpr()];while(esS(',')){nxt();xs.push(pExpr());}exp('sym',']');
+        let r=N('Nil',{});for(let j=xs.length-1;j>=0;j--)r=N('Cons',{cabeza:xs[j],cola:r});
+        return r;
+      }
+      if(t.t==='sym'&&t.v==='{'){
+        nxt();const campos=[];
+        while(!esS('}')){
+          const f=exp('id',undefined,'el nombre de un campo').v;exp('sym','=');const e=pExpr();campos.push({n:f,e});
+          if(esS(','))nxt();else break;
+        }
+        exp('sym','}');return N('Reg',{campos},ini);
+      }
+      if(t.t==='kw'){
+        if(t.v==='let'){
+          nxt();const rec=esK('rec');if(rec)nxt();
+          const nombre=exp('id',undefined,'el nombre que se liga').v;
+          const ps=[];while(empiezaParam())ps.push(pParam());
+          if(esS(':')){nxt();pTipo();}
+          exp('sym','=');const v0=pExpr();exp('kw','in');const cuerpo=pExpr();
+          const valor=funDe(ps,v0);
+          return rec?N('LetRec',{nombre,valor,cuerpo},ini):N('Let',{nombre,valor,cuerpo},ini);
+        }
+        if(t.v==='fun'){
+          nxt();const ps=[];while(empiezaParam())ps.push(pParam());
+          if(!ps.length)err('Error de sintaxis: «fun» necesita al menos un parámetro');
+          exp('sym','->');return funDe(ps,pExpr());
+        }
+        if(t.v==='if'){
+          nxt();const cond=pExpr();exp('kw','then');const entonces=pExpr();
+          if(!esK('else'))err('Error de sintaxis: en Ceiba el «if» siempre lleva «else» (se esperaba «else» y llegó '+donde(cur())+')');
+          nxt();const sino=pExpr();return N('If',{cond,entonces,sino},ini);
+        }
+        if(t.v==='match'){
+          nxt();const escrutinio=pExpr();exp('kw','with');if(esS('|'))nxt();
+          const casos=[];
+          for(;;){const pat=pPat();exp('sym','->');const cuerpo=pExpr();casos.push({pat,cuerpo});if(esS('|'))nxt();else break;}
+          return N('Match',{escrutinio,casos},ini);
+        }
+        if(t.v==='handle'){
+          nxt();const cuerpo=pExpr();exp('kw','with');if(esS('|'))nxt();
+          let ret=null;const ops=[];
+          for(;;){
+            if(esK('return')){nxt();const p=pParam();exp('sym','->');ret={x:p.n,e:pExpr()};}
+            else{
+              const op=exp('Con',undefined,'«return» o el nombre de un efecto').v;
+              const pat=pPatAtom();const k=pParam().n;exp('sym','->');
+              ops.push({op,pat,k,e:pExpr()});
+            }
+            if(esS('|'))nxt();else break;
+          }
+          return N('Handle',{cuerpo,ret,ops},ini);
+        }
+        if(t.v==='not'||t.v==='ref'||t.v==='perform')return pApp();
+      }
+      err('Error de sintaxis: llegó '+donde(t)+' donde se esperaba una expresión');
+    }
+
+    /* programa: declaraciones sin «in» y una expresión final; una línea en la primera columna empieza una pieza nueva */
+    const items=[];let final=null;
+    while(T[i].t!=='eof'){
+      itemStart=i;
+      if(esK('type')){pTypeDecl();continue;}
+      if(esK('effect')){pEffectDecl();continue;}
+      if(esK('let')){
+        const ini=cur().pos;nxt();const rec=esK('rec');if(rec)nxt();
+        const nombre=exp('id',undefined,'el nombre que se liga').v;
+        const ps=[];while(empiezaParam())ps.push(pParam());
+        if(esS(':')){nxt();pTipo();}
+        exp('sym','=');const v0=pExpr();
+        const valor=funDe(ps,v0);
+        if(esK('in')){nxt();col0=false;const cuerpo=pExpr();final=rec?N('LetRec',{nombre,valor,cuerpo},ini):N('Let',{nombre,valor,cuerpo},ini);break;}
+        items.push({rec,nombre,valor});continue;
+      }
+      final=pExpr();
+      if(!es('eof'))err('Error de sintaxis: sobra '+donde(cur())+' después de la expresión final');
+      break;
+    }
+    col0=false;
+    if(T[i].t!=='eof')err('Error de sintaxis: sobra '+donde(T[i])+' después de la expresión final');
+    if(!final)final=N('Unit',{});
+    let ast=final;
+    for(let j=items.length-1;j>=0;j--){const it=items[j];ast=it.rec?N('LetRec',{nombre:it.nombre,valor:it.valor,cuerpo:ast}):N('Let',{nombre:it.nombre,valor:it.valor,cuerpo:ast});}
+    verificarCtors(ast,tipos);
+    return {ast,tipos,src,tipoTxt};
+  }
+
+  /* comprobaciones estáticas de constructores y efectos */
+  function recorrer(e,f){
+    if(!e||typeof e!=='object')return;
+    if(Array.isArray(e)){e.forEach(x=>recorrer(x,f));return;}
+    if(e.nodo)f(e);
+    for(const k in e){if(k==='pos')continue;const v=e[k];if(v&&typeof v==='object')recorrer(v,f);}
+  }
+  function verificarCtors(ast,tp){
+    const pat=p=>{
+      if(!p)return;
+      if(p.p==='con'){
+        const c=tp.ctors[p.k];
+        if(!c)err('Error: constructor desconocido: '+p.k);
+        if(c.aridad===0&&p.arg)err('Error: el constructor '+p.k+' no lleva argumentos');
+        if(c.aridad===1&&!p.arg)err('Error: el constructor '+p.k+' espera un argumento (use «'+p.k+' _» si no importa)');
+        pat(p.arg);
+      }
+      if(p.p==='cons'){pat(p.h);pat(p.t);}
+      if(p.p==='tup')p.xs.forEach(pat);
+    };
+    recorrer(ast,n=>{
+      if(n.nodo==='Con'){
+        const c=tp.ctors[n.k];
+        if(!c)err('Error: constructor desconocido: '+n.k);
+        if(c.aridad===0&&n.arg)err('Error: el constructor '+n.k+' no lleva argumentos');
+        if(c.aridad===1&&!n.arg)err('Error: el constructor '+n.k+' espera un argumento');
+      }
+      if(n.nodo==='Match')n.casos.forEach(c=>pat(c.pat));
+      if(n.nodo==='Perform'&&!tp.efectos[n.op])err('Error: efecto no declarado: '+n.op+' (declárelo con «effect '+n.op+' : … -> …»)');
+      if(n.nodo==='Handle')n.ops.forEach(o=>{if(!tp.efectos[o.op])err('Error: efecto no declarado: '+o.op);});
+    });
+  }
+
+  /* ---------- valores y presentación ---------- */
+  const UNIT={t:'unit'},NIL={t:'nil'};
+  function mostrar(v,fl){
+    switch(v&&v.t||typeof v){
+      case 'number':return String(v);
+      case 'boolean':return String(v);
+      case 'string':return JSON.stringify(v);
+      case 'unit':return '()';
+      case 'nil':return '[]';
+      case 'cons':{const xs=[];let c=v;while(c.t==='cons'){xs.push(mostrar(c.h));c=c.tl;}return '['+xs.join(', ')+']';}
+      case 'tup':return '('+v.es.map(x=>mostrar(x)).join(', ')+')';
+      case 'con':{if(v.arg===null||v.arg===undefined)return v.k;const a=mostrar(v.arg);return v.k+' '+((v.arg.t==='con'&&v.arg.arg!==null&&v.arg.arg!==undefined)||v.arg.t==='tup'?(v.arg.t==='tup'?a:'('+a+')'):a);}
+      case 'reg':return '{ '+Object.keys(v.campos).map(k=>k+' = '+mostrar(v.campos[k])).join(', ')+' }';
+      case 'loc':return 'ℓ'+v.l;
+      case 'clo':return '<fun>';
+      case 'prim':return '<primitiva '+v.nombre+'>';
+      case 'cont':return '<continuación>';
+      default:return String(v);
+    }
+  }
+  function igual(a,b){
+    if(a&&b&&typeof a==='object'&&typeof b==='object'){
+      if(a.t!==b.t)return false;
+      switch(a.t){
+        case 'unit':case 'nil':return true;
+        case 'cons':return igual(a.h,b.h)&&igual(a.tl,b.tl);
+        case 'tup':return a.es.length===b.es.length&&a.es.every((x,k)=>igual(x,b.es[k]));
+        case 'con':return a.k===b.k&&((!a.arg&&!b.arg)||(a.arg&&b.arg&&igual(a.arg,b.arg)));
+        case 'reg':return Object.keys(a.campos).every(k=>igual(a.campos[k],b.campos[k]));
+        case 'loc':return a.l===b.l;
+        default:return false;
+      }
+    }
+    return a===b;
+  }
+  const tipoDe=v=>typeof v==='number'?'int':typeof v==='boolean'?'bool':typeof v==='string'?'string':v&&v.t==='clo'?'una función':v&&v.t==='unit'?'unit':v&&v.t==='cons'||v&&v.t==='nil'?'una lista':v&&v.t==='tup'?'una tupla':v&&v.t==='loc'?'una referencia':'otro valor';
+
+  function lookup(env,n){for(let e=env;e;e=e.p)if(e.n===n)return e;return null;}
+  function vars(env){const vistos=new Set(),out=[];for(let e=env;e;e=e.p){if(!vistos.has(e.n)){vistos.add(e.n);out.push(e);}}return out.reverse();}
+
+  /* variables libres de una expresión (para dibujar lo que captura una clausura) */
+  function libres(e,lig,out){
+    if(!e||typeof e!=='object')return;
+    switch(e.nodo){
+      case 'Var':if(!lig.has(e.nombre))out.add(e.nombre);return;
+      case 'Fun':{const l=new Set(lig);l.add(e.param);libres(e.cuerpo,l,out);return;}
+      case 'Let':{libres(e.valor,lig,out);const l=new Set(lig);l.add(e.nombre);libres(e.cuerpo,l,out);return;}
+      case 'LetRec':{const l=new Set(lig);l.add(e.nombre);libres(e.valor,l,out);libres(e.cuerpo,l,out);return;}
+      case 'Match':{libres(e.escrutinio,lig,out);e.casos.forEach(c=>{const l=new Set(lig);ligaPat(c.pat,l);libres(c.cuerpo,l,out);});return;}
+      case 'Handle':{libres(e.cuerpo,lig,out);if(e.ret){const l=new Set(lig);l.add(e.ret.x);libres(e.ret.e,l,out);}e.ops.forEach(o=>{const l=new Set(lig);ligaPat(o.pat,l);l.add(o.k);libres(o.e,l,out);});return;}
+      default:for(const k in e){if(k==='pos'||k==='nodo')continue;const v=e[k];if(Array.isArray(v))v.forEach(x=>libres(x&&x.e?x.e:x,lig,out));else if(v&&typeof v==='object')libres(v,lig,out);}
+    }
+  }
+  function ligaPat(p,s){
+    if(!p)return;
+    if(p.p==='var')s.add(p.n);
+    else if(p.p==='con')ligaPat(p.arg,s);
+    else if(p.p==='cons'){ligaPat(p.h,s);ligaPat(p.t,s);}
+    else if(p.p==='tup')p.xs.forEach(x=>ligaPat(x,s));
+  }
+  function coincide(p,v,env){
+    switch(p.p){
+      case 'wild':return env;
+      case 'var':return {n:p.n,v,p:env};
+      case 'num':return v===p.n?env:undefined;
+      case 'str':return v===p.s?env:undefined;
+      case 'bool':return v===p.b?env:undefined;
+      case 'unit':return v&&v.t==='unit'?env:undefined;
+      case 'nil':return v&&v.t==='nil'?env:undefined;
+      case 'cons':{if(!v||v.t!=='cons')return undefined;const e1=coincide(p.h,v.h,env);return e1!==undefined?coincide(p.t,v.tl,e1):undefined;}
+      case 'tup':{if(!v||v.t!=='tup'||v.es.length!==p.xs.length)return undefined;let e=env;for(let j=0;j<p.xs.length;j++){e=coincide(p.xs[j],v.es[j],e);if(e===undefined)return undefined;}return e;}
+      case 'con':{if(!v||v.t!=='con'||v.k!==p.k)return undefined;return p.arg?coincide(p.arg,v.arg,env):env;}
+    }
+    return undefined;
+  }
+
+  /* ---------- la máquina: control, entorno, continuación y almacén ---------- */
+  function ejecutar(prog,opts){
+    opts=opts||{};
+    const limite=opts.limite||400000;
+    const sigma=new Map();let sigLoc=0;
+    const eventos=[],salida=[];let pasos=0,idHandle=0,ultimaPos=null;
+    const prims={
+      cabeza:{t:'prim',nombre:'cabeza',f:v=>{if(!v||v.t!=='cons')err('Error: cabeza de una lista vacía');return v.h;}},
+      cola:{t:'prim',nombre:'cola',f:v=>{if(!v||v.t!=='cons')err('Error: cola de una lista vacía');return v.tl;}},
+      es_vacia:{t:'prim',nombre:'es_vacia',f:v=>v&&v.t==='nil'},
+      imprimir:{t:'prim',nombre:'imprimir',f:v=>{salida.push(typeof v==='string'?v:mostrar(v));eventos.push({tipo:'imprimir',texto:mostrar(v),i:eventos.length,almacen:copiarAlmacen(),pos:ultimaPos});return UNIT;}}
+    };
+    function copiarAlmacen(){const a=[];sigma.forEach((v,l)=>a.push({l,v}));return a;}
+    const snapEnv=env=>vars(env).map(e=>({n:e.n,v:e.v}));
+    function evento(tipo,extra){
+      if(!opts.registrar)return;
+      eventos.push(Object.assign({tipo,i:eventos.length,almacen:copiarAlmacen()},extra));
+    }
+    function binop(op,a,b){
+      const num=()=>{if(typeof a!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(a));if(typeof b!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(b));};
+      switch(op){
+        case '+':num();return a+b;case '-':num();return a-b;case '*':num();return a*b;
+        case '/':num();if(b===0)err('Error: división por cero');return Math.trunc(a/b);
+        case '%':num();if(b===0)err('Error: división por cero');return a%b;
+        case '<':num();return a<b;case '<=':num();return a<=b;case '>':num();return a>b;case '>=':num();return a>=b;
+        case '==':return igual(a,b);case '!=':return !igual(a,b);
+        case '^':if(typeof a!=='string')err('Error de tipo: se esperaba string y llegó '+tipoDe(a));if(typeof b!=='string')err('Error de tipo: se esperaba string y llegó '+tipoDe(b));return a+b;
+      }
+      err('Error: operador desconocido '+op);
+    }
+    const exigeBool=v=>{if(typeof v!=='boolean')err('Error de tipo: se esperaba bool y llegó '+tipoDe(v));};
+
+    let c=prog.ast,env=null,kont=null,v,modo='ev';
+    try{
+    for(;;){
+      if(++pasos>limite)err('Error: el programa no termina (se superó el límite de '+limite+' pasos)');
+      if(modo==='ev'){
+        if(c.pos)ultimaPos=c.pos;
+        switch(c.nodo){
+          case 'Num':v=c.n;modo='ap';break;
+          case 'Bool':v=c.b;modo='ap';break;
+          case 'Str':v=c.s;modo='ap';break;
+          case 'Unit':v=UNIT;modo='ap';break;
+          case 'Nil':v=NIL;modo='ap';break;
+          case 'Var':{const b=lookup(env,c.nombre);if(b)v=b.v;else if(prims[c.nombre])v=prims[c.nombre];else err('Error: variable no ligada: '+c.nombre);modo='ap';break;}
+          case 'Op':
+            if(c.op==='&&'||c.op==='||'){kont={f:'logico',c,env,next:kont};c=c.izq;}
+            else{kont={f:'opL',c,env,next:kont};c=c.izq;}
+            break;
+          case 'Not':kont={f:'not',next:kont};c=c.e;break;
+          case 'Neg':kont={f:'neg',next:kont};c=c.e;break;
+          case 'If':kont={f:'if',c,env,next:kont};c=c.cond;break;
+          case 'Let':kont={f:'let',c,env,next:kont};c=c.valor;break;
+          case 'LetRec':{
+            if(c.valor.nodo!=='Fun')err('Error: «let rec» necesita una función a la derecha del «=»');
+            const nodo={n:c.nombre,v:null,p:env};
+            nodo.v={t:'clo',param:c.valor.param,cuerpo:c.valor.cuerpo,env:nodo};
+            env=nodo;c=c.cuerpo;break;
+          }
+          case 'Fun':v={t:'clo',param:c.param,cuerpo:c.cuerpo,env};modo='ap';break;
+          case 'App':kont={f:'appF',c,env,next:kont};c=c.fn;break;
+          case 'Cons':kont={f:'consH',c,env,next:kont};c=c.cabeza;break;
+          case 'Tupla':kont={f:'tup',c,env,vals:[],next:kont};c=c.es[0];break;
+          case 'Con':if(c.arg){kont={f:'con',c,next:kont};c=c.arg;}else{v={t:'con',k:c.k,arg:null};modo='ap';}break;
+          case 'Match':kont={f:'match',c,env,next:kont};c=c.escrutinio;break;
+          case 'Reg':if(!c.campos.length){v={t:'reg',campos:{}};modo='ap';}else{kont={f:'reg',c,env,vals:[],next:kont};c=c.campos[0].e;}break;
+          case 'Campo':kont={f:'campo',c,next:kont};c=c.e;break;
+          case 'Ref':kont={f:'ref',c,env,next:kont};c=c.e;break;
+          case 'Deref':kont={f:'deref',c,env,next:kont};c=c.e;break;
+          case 'Asig':kont={f:'asigL',c,env,next:kont};c=c.ref;break;
+          case 'Seq':kont={f:'seq',c,env,next:kont};c=c.a;break;
+          case 'Perform':kont={f:'perform',c,env,next:kont};c=c.arg;break;
+          case 'Handle':kont={f:'handle',h:c,env,id:++idHandle,linea:lineaDe(prog.src,c.pos[0]),next:kont};c=c.cuerpo;break;
+          default:err('Error: expresión desconocida '+c.nodo);
+        }
+        continue;
+      }
+      /* modo «ap»: el valor v se entrega a la continuación */
+      if(!kont)return {valor:v,sigma,eventos,salida,pasos};
+      const fr=kont;kont=fr.next;
+      switch(fr.f){
+        case 'logico':
+          exigeBool(v);
+          if(fr.c.op==='&&'?v===false:v===true){/* cortocircuito: v ya es el resultado */}
+          else{c=fr.c.der;env=fr.env;modo='ev';}
+          break;
+        case 'opL':kont={f:'opR',op:fr.c.op,izq:v,next:kont};c=fr.c.der;env=fr.env;modo='ev';break;
+        case 'opR':v=binop(fr.op,fr.izq,v);break;
+        case 'not':exigeBool(v);v=!v;break;
+        case 'neg':if(typeof v!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(v));v=-v;break;
+        case 'if':exigeBool(v);c=v?fr.c.entonces:fr.c.sino;env=fr.env;modo='ev';break;
+        case 'let':env={n:fr.c.nombre,v,p:fr.env};c=fr.c.cuerpo;modo='ev';break;
+        case 'appF':kont={f:'appA',fn:v,pos:fr.c.pos,next:kont};c=fr.c.arg;env=fr.env;modo='ev';break;
+        case 'appA':{
+          const fn=fr.fn,a=v;
+          if(fn&&fn.t==='clo'){env={n:fn.param,v:a,p:fn.env};c=fn.cuerpo;modo='ev';}
+          else if(fn&&fn.t==='prim'){v=fn.f(a);}
+          else if(fn&&fn.t==='cont'){
+            evento('reanudar',{valor:a,pos:fr.pos,handle:fn.hfr.id,linea:fn.hfr.linea});
+            let nk={...fn.hfr,next:kont};
+            for(let j=fn.seg.length-1;j>=0;j--)nk={...fn.seg[j],next:nk};
+            kont=nk;v=a;
+          }
+          else err('Error de tipo: se esperaba una función y llegó '+tipoDe(fn));
+          break;
+        }
+        case 'consH':kont={f:'consT',h:v,next:kont};c=fr.c.cola;env=fr.env;modo='ev';break;
+        case 'consT':if(!v||(v.t!=='cons'&&v.t!=='nil'))err('Error de tipo: se esperaba una lista y llegó '+tipoDe(v));v={t:'cons',h:fr.h,tl:v};break;
+        case 'tup':{
+          const vals=fr.vals.concat([v]);
+          if(vals.length<fr.c.es.length){kont={...fr,vals,next:kont};c=fr.c.es[vals.length];env=fr.env;modo='ev';}
+          else v={t:'tup',es:vals};
+          break;
+        }
+        case 'con':v={t:'con',k:fr.c.k,arg:v};break;
+        case 'match':{
+          let hallado=null;
+          for(const caso of fr.c.casos){const e2=coincide(caso.pat,v,fr.env);if(e2!==undefined){hallado={e2,caso};break;}}
+          if(!hallado)err('Error: ningún caso del match acepta el valor '+mostrar(v));
+          env=hallado.e2;c=hallado.caso.cuerpo;modo='ev';
+          break;
+        }
+        case 'reg':{
+          const vals=fr.vals.concat([v]);
+          if(vals.length<fr.c.campos.length){kont={...fr,vals,next:kont};c=fr.c.campos[vals.length].e;env=fr.env;modo='ev';}
+          else{const o={};fr.c.campos.forEach((f,j)=>o[f.n]=vals[j]);v={t:'reg',campos:o};}
+          break;
+        }
+        case 'campo':if(!v||v.t!=='reg')err('Error de tipo: se esperaba un registro y llegó '+tipoDe(v));if(!(fr.c.campo in v.campos))err('Error: el registro no tiene el campo '+fr.c.campo);v=v.campos[fr.c.campo];break;
+        case 'ref':{
+          const l=sigLoc++;sigma.set(l,v);const r={t:'loc',l};
+          evento('ref',{loc:l,valor:v,env:snapEnv(fr.env),pos:fr.c.pos});
+          v=r;break;
+        }
+        case 'deref':
+          if(!v||v.t!=='loc')err('Error de tipo: se esperaba una referencia y llegó '+tipoDe(v));
+          {const l=v.l;v=sigma.get(l);evento('deref',{loc:l,valor:v,env:snapEnv(fr.env),pos:fr.c.pos});}
+          break;
+        case 'asigL':
+          if(!v||v.t!=='loc')err('Error de tipo: se esperaba una referencia y llegó '+tipoDe(v));
+          kont={f:'asigR',loc:v.l,c:fr.c,env:fr.env,next:kont};c=fr.c.valor;env=fr.env;modo='ev';break;
+        case 'asigR':{
+          const antes=sigma.get(fr.loc);sigma.set(fr.loc,v);
+          evento('asig',{loc:fr.loc,valor:v,antes,env:snapEnv(fr.env),pos:fr.c.pos});
+          v=UNIT;break;
+        }
+        case 'seq':c=fr.c.b;env=fr.env;modo='ev';break;
+        case 'perform':{
+          const op=fr.c.op;
+          const seg=[];let k=kont,hfr=null;
+          while(k){if(k.f==='handle'&&k.h.ops.some(o=>o.op===op)){hfr=k;break;}seg.push(k);k=k.next;}
+          if(!hfr)err('Error: efecto sin manejador: '+op);
+          const clausula=hfr.h.ops.find(o=>o.op===op);
+          evento('perform',{op,valor:v,handle:hfr.id,linea:hfr.linea,pos:fr.c.pos,profundidad:seg.filter(f=>f.f==='handle').length});
+          const kv={t:'cont',seg,hfr};
+          let e2=coincide(clausula.pat,v,hfr.env);
+          if(e2===undefined)err('Error: el argumento del efecto '+op+' no coincide con el patrón');
+          env={n:clausula.k,v:kv,p:e2};
+          kont=hfr.next;c=clausula.e;modo='ev';
+          break;
+        }
+        case 'handle':{
+          const r=fr.h.ret;
+          evento('retorno',{valor:v,handle:fr.id,linea:fr.linea});
+          if(r){env={n:r.x,v,p:fr.env};c=r.e;modo='ev';}
+          break;
+        }
+        default:err('Error interno: marco desconocido '+fr.f);
+      }
+    }
+    }catch(e){if(e instanceof CeibaError)e.parcial={sigma,eventos,salida,pasos};throw e;}
+  }
+  function lineaDe(src,pos){let n=1;for(let j=0;j<pos&&j<src.length;j++)if(src[j]==='\n')n++;return n;}
+
+  /* ---------- exhaustividad y redundancia (Maranget, 2007) ---------- */
+  const SBOOL=[{n:'true',ar:0},{n:'false',ar:0}],SUNIT=[{n:'()',ar:0}],SLISTA=[{n:'[]',ar:0},{n:'::',ar:2}];
+  const W={w:true};
+  const C=(n,args,sig)=>({n,args,sig});
+  function aPat(p,tp){
+    switch(p.p){
+      case 'var':case 'wild':return W;
+      case 'num':return C(String(p.n),[],null);
+      case 'str':return C(JSON.stringify(p.s),[],null);
+      case 'bool':return C(String(p.b),[],SBOOL);
+      case 'unit':return C('()',[],SUNIT);
+      case 'nil':return C('[]',[],SLISTA);
+      case 'cons':return C('::',[aPat(p.h,tp),aPat(p.t,tp)],SLISTA);
+      case 'tup':return C('(,)',p.xs.map(x=>aPat(x,tp)),[{n:'(,)',ar:p.xs.length}]);
+      case 'con':{
+        const info=tp.ctors[p.k],t=tp.tipos[info.tipo];
+        const sig=t.ctors.map(c=>({n:c.n,ar:c.carga?1:0}));
+        return C(p.k,p.arg?[aPat(p.arg,tp)]:[],sig);
+      }
+    }
+    return W;
+  }
+  const comodines=n=>Array.from({length:n},()=>W);
+  function especializar(filas,c,ar){
+    const out=[];
+    for(const f of filas){
+      const h=f[0];
+      if(h.w)out.push(comodines(ar).concat(f.slice(1)));
+      else if(h.n===c)out.push(h.args.concat(f.slice(1)));
+    }
+    return out;
+  }
+  const porDefecto=filas=>filas.filter(f=>f[0].w).map(f=>f.slice(1));
+  function cabezas(filas){const m=new Map();for(const f of filas)if(!f[0].w&&!m.has(f[0].n))m.set(f[0].n,f[0]);return m;}
+  function util(filas,q){
+    if(!q.length)return filas.length===0;
+    const h=q[0];
+    if(!h.w){const ar=h.args.length;return util(especializar(filas,h.n,ar),h.args.concat(q.slice(1)));}
+    const hs=cabezas(filas);
+    let sig=null;for(const x of hs.values())if(x.sig){sig=x.sig;break;}
+    if(sig&&sig.every(s=>hs.has(s.n)))return sig.some(s=>util(especializar(filas,s.n,s.ar),comodines(s.ar).concat(q.slice(1))));
+    return util(porDefecto(filas),q.slice(1));
+  }
+  /* un vector de patrones que ningún caso cubre, o null si todo está cubierto */
+  function testigo(filas,n){
+    if(n===0)return filas.length===0?[]:null;
+    const hs=cabezas(filas);
+    let sig=null;for(const x of hs.values())if(x.sig){sig=x.sig;break;}
+    if(sig&&sig.every(s=>hs.has(s.n))){
+      for(const s of sig){
+        const r=testigo(especializar(filas,s.n,s.ar),s.ar+n-1);
+        if(r)return [C(s.n,r.slice(0,s.ar),sig)].concat(r.slice(s.ar));
+      }
+      return null;
+    }
+    const r=testigo(porDefecto(filas),n-1);
+    if(!r)return null;
+    let p=W;
+    if(sig){const falta=sig.find(s=>!hs.has(s.n));p=C(falta.n,comodines(falta.ar),sig);}
+    return [p].concat(r);
+  }
+  function patTxt(p,prec){
+    if(p.w)return '_';
+    const a=p.args;
+    if(p.n==='::'){const s=patTxt(a[0],1)+' :: '+patTxt(a[1],0);return prec>0?'('+s+')':s;}
+    if(p.n==='(,)')return '('+a.map(x=>patTxt(x,0)).join(', ')+')';
+    if(!a.length)return p.n;
+    const s=p.n+' '+(a[0].w||!a[0].args.length||a[0].n==='(,)'?patTxt(a[0],2):'('+patTxt(a[0],0)+')');
+    return prec>1?'('+s+')':s;
+  }
+  /* analiza todos los «match» de un programa: caso por caso, qué falta y qué sobra */
+  function analizar(prog){
+    const res=[];
+    recorrer(prog.ast,n=>{
+      if(n.nodo!=='Match')return;
+      const pats=n.casos.map(c=>aPat(c.pat,prog.tipos));
+      const redundantes=[];
+      pats.forEach((p,j)=>{if(!util(pats.slice(0,j).map(x=>[x]),[p]))redundantes.push(j);});
+      const t=testigo(pats.map(x=>[x]),1);
+      /* firma de la cabeza, para dibujar qué constructores cubre cada caso */
+      let sig=null;for(const p of pats)if(!p.w&&p.sig){sig=p.sig;break;}
+      const cubre=sig?sig.map(s=>{
+        const filas=pats.map((p,j)=>({p,j})).filter(x=>x.p.w||x.p.n===s.n);
+        const completo=!testigo(especializar(pats.map(x=>[x]),s.n,s.ar),s.ar);
+        return {n:s.n,ar:s.ar,estado:completo?'completo':(filas.some(x=>!x.p.w)?'parcial':'falta'),casos:filas.map(x=>x.j)};
+      }):null;
+      res.push({linea:lineaDe(prog.src,n.pos[0]),pos:n.pos,casos:n.casos.map((c,j)=>({texto:prog.src.slice(c.pat.pos[0],c.pat.pos[1]),redundante:redundantes.includes(j)})),exhaustivo:!t,faltante:t?patTxt(t[0],0):null,sig:cubre});
+    });
+    return res;
+  }
+
+  return {CeibaError,parse,ejecutar,mostrar,analizar,lexer,libres,vars,lookup,tipoTxt:null,KW};
+})();
+
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const EJ={
+forma:`type forma = Circulo of int | Rect of int * int
+
+let area f =
+  match f with
+  | Circulo r -> 3 * r * r
+  | Rect (a, b) -> a * b
+
+area (Rect (3, 5))`,
+lista:`let describir xs =
+  match xs with
+  | [] -> 0
+  | [x] -> 1
+
+describir [4, 5]`,
+par:`let probar p =
+  match p with
+  | (true, _) -> 1
+  | (_, true) -> 2
+
+probar (false, false)`,
+arbol:`type 'a arbol = Hoja | Nodo of 'a arbol * 'a * 'a arbol
+
+let rec tamano t =
+  match t with
+  | Hoja -> 0
+  | Nodo (Hoja, _, _) -> 1
+  | Nodo (izq, _, der) -> 1 + tamano izq + tamano der
+  | Hoja -> 99
+
+tamano (Nodo (Nodo (Hoja, 1, Hoja), 2, Hoja))`,
+opcion:`type 'a opcion = Nada | Algo of 'a
+
+let combinar o b =
+  match (o, b) with
+  | (Algo x, true) -> x
+  | (Nada, _) -> 0
+
+combinar (Algo 7) false`,
+primos:`let rec filter p xs =
+  match xs with
+  | [] -> []
+  | x :: resto -> if p x then x :: filter p resto else filter p resto
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)`};
+  const COL={completo:['var(--c-enl-s)','var(--c-enl)'],parcial:['var(--c-fis-s)','var(--c-fis)'],falta:['var(--c-apl-s)','var(--c-apl)']};
+  const NOMBRE={completo:'cubierto',parcial:'en parte',falta:'falta'};
+  let ultimo=null;
+  function dibujar(m){
+    const n=m.sig.length,w=Math.max(120,Math.min(170,Math.floor(640/n))),W=n*(w+12)+12,H=92;
+    let h=`<svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,520)}px;max-width:${W*1.3}px" role="img" aria-label="Constructores del tipo y qué casos del match los cubren: ${ESC(m.sig.map(s=>s.n+' '+NOMBRE[s.estado]).join(', '))}">`;
+    m.sig.forEach((s,i)=>{
+      const x=12+i*(w+12),c=COL[s.estado];
+      h+=`<rect x="${x}" y="10" width="${w}" height="52" rx="8" style="fill:${c[0]};stroke:${c[1]};stroke-width:1.6"/>`;
+      h+=`<text x="${x+w/2}" y="33" text-anchor="middle" style="font:700 13px var(--f-mono);fill:var(--ink)">${ESC(s.n)}</text>`;
+      h+=`<text x="${x+w/2}" y="51" text-anchor="middle" style="font:600 11px var(--f-display);fill:${c[1]}">${NOMBRE[s.estado]}</text>`;
+      const cs=s.casos.length?'caso '+s.casos.map(j=>j+1).join(', '):'ningún caso';
+      h+=`<text x="${x+w/2}" y="80" text-anchor="middle" style="font:500 11px var(--f-display);fill:var(--muted)">${cs}</text>`;
+    });
+    return h+'</svg>';
+  }
+  function actualizar(){
+    const src=q('#l111-src').value,cont=q('#l111-m'),out=q('#l111-out span');
+    ultimo=null;
+    let prog;
+    try{prog=Ceiba.parse(src);}catch(e){
+      cont.innerHTML='';
+      out.innerHTML='<b class="warn">'+ESC(e.message)+'</b> Corrige el programa para que se pueda analizar.';return;
+    }
+    const an=Ceiba.analizar(prog);ultimo={prog,an};
+    cont.innerHTML=an.map((m,i)=>{
+      const casos=m.casos.map((c,j)=>`<li>${ESC(c.texto)}${c.redundante?' <span class="red">de sobra: nunca se ejecuta</span>':''}</li>`).join('');
+      const estado=m.exhaustivo?'<span class="ok">exhaustivo</span>':`<span class="warn">incompleto: no cubre <code>${ESC(m.faltante)}</code></span>`;
+      return `<div class="l111-tarj ${m.exhaustivo?'bien':'mal'}"><h4>match de la línea ${m.linea}: ${estado}</h4>${m.sig?`<div class="l111-svg">${dibujar(m)}</div>`:''}<ol class="l111-casos">${casos}</ol></div>`;
+    }).join('')||'<div class="l111-tarj"><h4>Este programa no tiene ningún <code>match</code>.</h4></div>';
+    const inc=an.filter(m=>!m.exhaustivo),sob=an.reduce((s,m)=>s+m.casos.filter(c=>c.redundante).length,0);
+    let r='';
+    try{const res=Ceiba.ejecutar(prog,{});r=`Al ejecutar, el programa vale <b>${ESC(Ceiba.mostrar(res.valor))}</b>.`;}
+    catch(e){r=`Al ejecutar, el programa se atasca: <b class="warn">${ESC(e.message)}</b>`;}
+    out.innerHTML=`${an.length} <code>match</code>: ${an.length-inc.length} exhaustivo${an.length-inc.length===1?'':'s'}, ${inc.length} incompleto${inc.length===1?'':'s'}${inc.length?` (falta <code>${ESC(inc[0].faltante)}</code>)`:''}${sob?`, ${sob} caso${sob===1?'':'s'} de sobra`:''}. ${r}`;
+  }
+  function cargar(){q('#l111-src').value=EJ[q('#l111-sel').value];actualizar();}
+  function agregar(){
+    const ta=q('#l111-src'),s=ta.value;
+    const re=/^type\b[^\n=]*=[^\n]*(\n[ \t]+\|[^\n]*)*/gm;
+    const tipos=[];let m;
+    while((m=re.exec(s))!==null){if(!/\{/.test(m[0].split('=')[1]||''))tipos.push({m:m[0],i:m.index});}
+    if(!tipos.length)return;
+    /* el tipo al que se agrega: el primero cuyo constructor aparece como patrón de un match */
+    const usado=t=>{const cs=(t.m.split('=')[1]||'').split('|').map(x=>x.trim().split(/\s/)[0]).filter(Boolean);
+      return cs.some(c=>new RegExp('\\|\\s*\\(?'+c+'\\b[^\\n]*->').test(s));};
+    const t=tipos.find(usado)||tipos[0];
+    const nom=(/^type\s+(?:'\w+\s+)?(\w+)/.exec(t.m)||[])[1];
+    const PROPIOS={forma:['Triangulo of int * int * int','Elipse of int * int','Punto','Cuadrado of int'],
+      opcion:["Dos of 'a * 'a","Tres of 'a * 'a * 'a"],arbol:["Doble of 'a * 'a arbol","Rama of 'a arbol * 'a arbol * 'a arbol"]};
+    const nombres=PROPIOS[nom]||[];
+    let nuevo=nombres.find(n=>!s.includes(n.split(' ')[0]));
+    if(!nuevo)nuevo='Extra'+(s.split('Extra').length)+' of int';
+    const fin=t.i+t.m.length;
+    ta.value=s.slice(0,fin)+' | '+nuevo+s.slice(fin);
+    actualizar();
+  }
+  function cubrir(){
+    if(!ultimo)return;
+    const m=ultimo.an.find(x=>!x.exhaustivo);if(!m)return;
+    const ta=q('#l111-src'),s=ta.value;
+    ta.value=s.slice(0,m.pos[1])+'\n  | '+m.faltante+' -> 0'+s.slice(m.pos[1]);
+    actualizar();
+  }
+  q('#l111-sel').addEventListener('change',cargar);
+  q('#l111-rei').addEventListener('click',cargar);
+  q('#l111-add').addEventListener('click',agregar);
+  q('#l111-fix').addEventListener('click',cubrir);
+  let t=null;q('#l111-src').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(actualizar,250);});
+  cargar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="11-lab-2"]');
+  const q=s=>raiz.querySelector(s);
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  /* ---------- tipos ---------- */
+  const BASE={animal:null,perro:'animal',gato:'animal',cachorro:'perro',int:undefined,string:undefined,bool:undefined};
+  function toks(s){
+    const t=[];let i=0;
+    while(i<s.length){
+      const c=s[i];
+      if(/\s/.test(c)){i++;continue;}
+      if(c==='-'&&s[i+1]==='>'){t.push('->');i+=2;continue;}
+      if('{},:()'.includes(c)){t.push(c);i++;continue;}
+      if(/[a-z_]/i.test(c)){let j=i;while(j<s.length&&/[A-Za-z0-9_]/.test(s[j]))j++;t.push(s.slice(i,j));i=j;continue;}
+      throw new Error('carácter inesperado «'+c+'»');
+    }
+    return t;
+  }
+  function parseT(src){
+    const t=toks(src);let i=0;
+    const ver=()=>t[i];
+    function T(){const a=P();if(ver()==='->'){i++;return {k:'fun',a,b:T()};}return a;}
+    function P(){let x=A();while(ver()==='list'||ver()==='ref'){x={k:t[i++],a:x};}return x;}
+    function A(){
+      const v=ver();
+      if(v===undefined)throw new Error('el tipo está incompleto');
+      if(v==='('){i++;const x=T();if(ver()!==')')throw new Error('falta «)»');i++;return x;}
+      if(v==='{'){
+        i++;const campos=[];
+        while(ver()!=='}'){
+          const n=t[i++];if(!/^[a-z_]\w*$/i.test(n||''))throw new Error('se esperaba el nombre de un campo');
+          if(t[i++]!==':')throw new Error('falta «:» después de '+n);
+          campos.push([n,T()]);
+          if(ver()===',')i++;else if(ver()!=='}')throw new Error('falta «,» o «}»');
+        }
+        i++;return {k:'reg',campos};
+      }
+      if(v in BASE){i++;return {k:'base',n:v};}
+      throw new Error('tipo desconocido: «'+v+'»');
+    }
+    const r=T();if(i<t.length)throw new Error('sobra «'+t[i]+'»');return r;
+  }
+  function txt(x){
+    switch(x.k){
+      case 'base':return x.n;
+      case 'fun':return (x.a.k==='fun'?'('+txt(x.a)+')':txt(x.a))+' -> '+txt(x.b);
+      case 'list':case 'ref':return (x.a.k==='fun'?'('+txt(x.a)+')':txt(x.a))+' '+x.k;
+      case 'reg':return '{ '+x.campos.map(c=>c[0]+' : '+txt(c[1])).join(', ')+' }';
+    }
+  }
+  function camino(a,b){const r=[a];let c=a;while(c&&c!==b){c=BASE[c];r.push(c);}return c===b?r:null;}
+  /* ---------- subtipos (reglas dirigidas por la sintaxis) ---------- */
+  function sub(S,T,cfg){
+    const nd=(r,ok,h,nota)=>({S,T,r,ok,h:h||[],nota:nota||''});
+    if(txt(S)===txt(T))return nd('S-Refl',true);
+    if(S.k==='base'&&T.k==='base'){
+      const c=camino(S.n,T.n);
+      return c?nd('S-Decl',true,[],c.join(' <: ')):nd('S-Decl',false,[],S.n+' no es subtipo de '+T.n);
+    }
+    if(S.k==='fun'&&T.k==='fun'){
+      const d=cfg.paramCov?['parámetro (covariante, falso)',sub(S.a,T.a,cfg)]:['parámetro (se invierte)',sub(T.a,S.a,cfg)];
+      const r=['resultado',sub(S.b,T.b,cfg)];
+      return nd(cfg.paramCov?'S-Flecha falsa':'S-Flecha',d[1].ok&&r[1].ok,[d,r]);
+    }
+    if(S.k==='reg'&&T.k==='reg'){
+      const h=[];let falta=null;
+      for(const [n,tt] of T.campos){
+        const c=S.campos.find(x=>x[0]===n);
+        if(!c){falta=falta||n;continue;}
+        h.push(['campo '+n,sub(c[1],tt,cfg)]);
+      }
+      return nd('S-Reg',!falta&&h.every(x=>x[1].ok),h,falta?'falta el campo '+falta:'');
+    }
+    if(S.k==='list'&&T.k==='list'){const d=sub(S.a,T.a,cfg);return nd('S-Lista',d.ok,[['elementos (covariante)',d]]);}
+    if(S.k==='ref'&&T.k==='ref'){
+      if(cfg.refCov){const d=sub(S.a,T.a,cfg);return nd('S-Ref falsa',d.ok,[['contenido (covariante, falso)',d]]);}
+      const a=sub(S.a,T.a,cfg),b=sub(T.a,S.a,cfg);
+      return nd('S-Ref',a.ok&&b.ok,[['lectura',a],['escritura',b]],'invariante: pide los dos sentidos');
+    }
+    return nd('sin regla',false,[],'las formas son distintas');
+  }
+  /* ---------- dibujo de la derivación ---------- */
+  function medir(n){
+    n.txt=txt(n.S)+' <: '+txt(n.T);
+    n.w=Math.max(n.txt.length*7.2+20,(n.r.length*6.4)+20,60);
+    n.h.forEach(c=>medir(c[1]));
+    const sw=n.h.reduce((s,c)=>s+c[1].tw,0)+Math.max(0,n.h.length-1)*16;
+    n.tw=Math.max(n.w,sw);
+  }
+  function colocar(n,x,y,out){
+    n.x=x+n.tw/2;n.y=y;
+    let cx=x+(n.tw-(n.h.reduce((s,c)=>s+c[1].tw,0)+Math.max(0,n.h.length-1)*16))/2;
+    n.h.forEach(c=>{colocar(c[1],cx,y+96,out);cx+=c[1].tw+16;});
+    out.push(n);
+  }
+  function arbol(raizN){
+    medir(raizN);const nodos=[];colocar(raizN,10,34,nodos);
+    const W=raizN.tw+20,H=Math.max(...nodos.map(n=>n.y))+70;
+    let s=`<svg viewBox="0 0 ${W.toFixed(0)} ${H}" style="min-width:${Math.min(W,640).toFixed(0)}px;max-width:${W.toFixed(0)}px" role="img" aria-label="Árbol de derivación de ${ESC(raizN.txt)}: ${raizN.ok?'se puede derivar':'no se puede derivar'}">`;
+    nodos.forEach(n=>n.h.forEach(([etq,c])=>{
+      s+=`<path d="M${n.x.toFixed(1)} ${n.y+22} L${c.x.toFixed(1)} ${c.y-22}" style="fill:none;stroke:var(--muted);stroke-width:1.4"/>`;
+      s+=`<text x="${((n.x+c.x)/2).toFixed(1)}" y="${((n.y+c.y)/2).toFixed(1)}" text-anchor="middle" style="font:500 10px var(--f-display);fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:4px">${ESC(etq)}</text>`;
+    }));
+    nodos.forEach(n=>{
+      const cl=n.ok?['var(--c-enl-s)','var(--c-enl)']:['var(--c-apl-s)','var(--c-apl)'];
+      s+=`<rect x="${(n.x-n.w/2).toFixed(1)}" y="${n.y-22}" width="${n.w.toFixed(1)}" height="44" rx="7" style="fill:${cl[0]};stroke:${cl[1]};stroke-width:1.5"/>`;
+      s+=`<text x="${n.x.toFixed(1)}" y="${n.y-3}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(n.txt)}</text>`;
+      s+=`<text x="${n.x.toFixed(1)}" y="${n.y+14}" text-anchor="middle" style="font:700 10.5px var(--f-display);fill:${cl[1]}">${ESC(n.r)}${n.ok?'':' ✗'}${n.nota&&n.h.length===0?' · '+ESC(n.nota):''}</text>`;
+    });
+    return s+'</svg>';
+  }
+  /* ---------- contraejemplos ---------- */
+  function primerFalso(ds,cfg){
+    // el primer nodo de ref o de flecha que la regla verdadera rechaza y la regla en uso acepta
+    let r=null;
+    (function rec(n){
+      if(r)return;
+      if(!n.ok&&(n.S.k==='ref'||n.S.k==='fun')&&n.S.k===n.T.k&&sub(n.S,n.T,cfg).ok){r=n;return;}
+      n.h.forEach(c=>rec(c[1]));
+    })(ds);
+    return r;
+  }
+  function contraejemplo(n){
+    const S=txt(n.S),T=txt(n.T);
+    if(n.S.k==='ref'){
+      const A=txt(n.S.a),B=txt(n.T.a);
+      return `-- el verificador aceptaría ${S} <: ${T}\nlet r = ref (v : ${A}) in       -- r : ${S}\nlet q = r in                   -- q : ${T}, el mismo objeto\nq := (w : ${B});               -- w es un ${B} que no es un ${A}\n(!r : ${A})                    -- !r no es un ${A}: el programa se rompe aquí`;
+    }
+    const A=txt(n.S.a),B=txt(n.T.a);
+    return `-- el verificador aceptaría ${S} <: ${T}\nlet f = fun (x : ${A}) -> … in -- f : ${S}, usa x como un ${A}\nlet g = f in                   -- g : ${T}\ng (w : ${B})                   -- w es un ${B} que no es un ${A}: f se atasca`;
+  }
+  /* ---------- retos ---------- */
+  const RETOS=[
+    ['animal -> perro','perro -> animal'],
+    ['perro -> animal','animal -> perro'],
+    ['{ nombre : string, edad : int }','{ nombre : string }'],
+    ['{ mascota : perro }','{ mascota : animal }'],
+    ['perro list','animal list'],
+    ['perro ref','animal ref'],
+    ['(animal -> int) -> int','(perro -> int) -> int'],
+    ['(perro -> int) -> int','(animal -> int) -> int'],
+    ['animal -> (perro -> int)','gato -> (animal -> int)'],
+    ['{ a : perro -> animal }','{ a : cachorro -> animal }'],
+    ['cachorro -> int','animal -> int'],
+    ['{ x : int, y : int }','{ x : int, y : int, z : int }'],
+    ['animal ref','animal ref'],
+    ['cachorro list','perro list']
+  ];
+  const sel=q('#l112-ret');
+  sel.innerHTML=RETOS.map((r,i)=>`<option value="${i}">${ESC(r[0])}  <:  ${ESC(r[1])}</option>`).join('');
+  const cfgDe=()=>({refCov:q('#l112-ar').checked,paramCov:q('#l112-pc').checked});
+  let aciertos=0,intentos=0;
+  function evaluar(){
+    let S,T;
+    try{S=parseT(q('#l112-s').value);T=parseT(q('#l112-t').value);}
+    catch(e){q('#l112-arb').innerHTML='';q('#l112-cx').textContent='';q('#l112-out span').innerHTML='<b class="warn">Error: '+ESC(e.message)+'</b>';return null;}
+    const verdad=sub(S,T,{refCov:false,paramCov:false}),uso=sub(S,T,cfgDe());
+    return {S,T,verdad,uso};
+  }
+  function mostrar(r,respuesta){
+    const cfg=cfgDe(),falsa=cfg.refCov||cfg.paramCov;
+    q('#l112-arb').innerHTML=arbol(r.uso);
+    let m=`<b>${ESC(txt(r.S))} &lt;: ${ESC(txt(r.T))}</b>: con las reglas ${falsa?'marcadas (algunas son falsas)':'correctas'} ${r.uso.ok?'se <b class="ok">puede derivar</b>':'<b class="warn">no se puede derivar</b>'}.`;
+    let cx='';
+    if(r.uso.ok&&!r.verdad.ok){
+      const f=primerFalso(r.verdad,cfg);
+      m+=` Pero con las reglas correctas <b class="warn">no es subtipo</b>: la regla falsa deja pasar un programa que se rompe.`;
+      cx=f?contraejemplo(f):'';
+    }else if(!r.uso.ok){
+      const f=(function rec(n){const h=n.h.find(c=>!c[1].ok);return h?rec(h[1]):n;})(r.uso);
+      m+=` Falla en <code>${ESC(txt(f.S))} &lt;: ${ESC(txt(f.T))}</code>${f.nota?' ('+ESC(f.nota)+')':''}.`;
+    }
+    if(respuesta!==undefined){
+      intentos++;const bien=respuesta===r.verdad.ok;if(bien)aciertos++;
+      m=`${bien?'<b class="ok">Correcto.</b>':'<b class="warn">No.</b>'} La respuesta es «${r.verdad.ok?'sí':'no'}». `+m+` Aciertos: ${aciertos} de ${intentos}.`;
+    }
+    q('#l112-out span').innerHTML=m;
+    q('#l112-cx').textContent=cx;
+  }
+  function cargar(i){
+    q('#l112-s').value=RETOS[i][0];q('#l112-t').value=RETOS[i][1];sel.value=String(i);
+    q('#l112-arb').innerHTML='';q('#l112-cx').textContent='';
+    q('#l112-out span').innerHTML='Decide si <code>'+ESC(RETOS[i][0])+' &lt;: '+ESC(RETOS[i][1])+'</code>: un valor del primer tipo ¿sirve en cualquier lugar donde se pide el segundo? Contesta con los botones, o pide la derivación.';
+  }
+  sel.addEventListener('change',()=>cargar(+sel.value));
+  q('#l112-azar').addEventListener('click',()=>{let i;do{i=Math.floor(Math.random()*RETOS.length);}while(i===+sel.value);cargar(i);});
+  q('#l112-si').addEventListener('click',()=>{const r=evaluar();if(r)mostrar(r,true);});
+  q('#l112-no').addEventListener('click',()=>{const r=evaluar();if(r)mostrar(r,false);});
+  q('#l112-der').addEventListener('click',()=>{const r=evaluar();if(r)mostrar(r);});
+  ['#l112-ar','#l112-pc'].forEach(id=>q(id).addEventListener('change',()=>{const r=evaluar();if(r)mostrar(r);}));
+  cargar(0);
+})();
+</script>
+</body>
+</html>

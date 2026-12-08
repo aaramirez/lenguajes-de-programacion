@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cálculo lambda · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="calculo-lambda">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 06 DE 14</span><h1>El cálculo lambda</h1><p class="lede">En el capítulo anterior Ceiba ganó funciones, clausuras y recursión. ¿Cuántas de esas piezas hacen falta de verdad? Casi ninguna: con variables, funciones de un parámetro y aplicación se puede escribir todo lo que una computadora calcula. Este capítulo presenta ese núcleo, el cálculo lambda de Alonzo Church, demuestra con todo detalle que el orden en que se reduce no cambia el resultado (el teorema de Church y Rosser) y termina mostrando que Ceiba es cálculo lambda con azúcar.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Alonzo Church (1936): variables, abstracción y aplicación</h2><div class="prose"><p>En el <a href="05-funciones-y-clausuras.html">capítulo 5</a> las funciones se volvieron valores: se pasan, se devuelven y recuerdan su entorno. Ahora hacemos la pregunta contraria: ¿cuál es la <b>menor</b> cantidad de ideas con la que todavía se puede programar? Sin números, sin <code>if</code>, sin <code>let</code>, sin listas, sin siquiera nombres para las funciones.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una función es una <b>plantilla con un hueco</b>. «Saluda a ______» es una plantilla; aplicarla a «Ana» rellena el hueco y da «Saluda a Ana». El cálculo lambda es el estudio de las plantillas con huecos y nada más: cómo se escriben, cómo se rellenan y qué pasa cuando lo que rellena el hueco es otra plantilla.</p></div><div class="prose"><p><b>Alonzo Church</b> (1903-1995) inventó el <b>cálculo lambda</b> (<i>lambda calculus</i>, escrito λ-cálculo) en los años treinta para estudiar las funciones como reglas de cálculo, no como conjuntos de pares. En 1936 lo usó para demostrar que el <i>Entscheidungsproblem</i> (el problema de decisión de Hilbert) no tiene solución algorítmica (su artículo <i>An Unsolvable Problem of Elementary Number Theory</i>), casi al mismo tiempo que Alan Turing llegaba a lo mismo con sus máquinas. Las dos formas de calcular resultan equivalentes, y el capítulo <a href="https://aaramirez.github.io/teoria-de-la-computacion/08-maquinas-de-turing.html" target="_blank" rel="noopener">8 de Teoría de la computación</a> cuenta esa historia. Veinte años después, Lisp (1958) tomó la notación de Church, y desde entonces todo lenguaje funcional, y hoy casi todo lenguaje con funciones anónimas, la lleva por dentro.</p><p>El cálculo tiene <b>tres piezas</b> y solo tres:</p></div><div class="enunciado enunciado-definicion" id="c6-def-terminos"><p class="enunciado-t"><b>Definición 6.1</b> <span class="nombre">(términos del cálculo lambda)</span></p><p>Sea <span class="math">\mathcal{V}</span> un conjunto infinito de nombres de variables. Los <b>términos</b> (<i>terms</i>) son los que se obtienen con estas reglas, y solo con ellas:</p><div class="math-display">M, N \;::=\; x \;\mid\; \lambda x.\,M \;\mid\; M\,N \qquad (x \in \mathcal{V}).</div><p><span class="math">x</span> es una <b>variable</b>; <span class="math">\lambda x.\,M</span> es una <b>abstracción</b> (<i>abstraction</i>), la función de parámetro <span class="math">x</span> y cuerpo <span class="math">M</span>; <span class="math">M\,N</span> es una <b>aplicación</b> (<i>application</i>), el uso de la función <span class="math">M</span> sobre el argumento <span class="math">N</span>.</p></div><div class="prose"><p>Se escribe menos con tres convenciones: la aplicación asocia <b>a la izquierda</b> (<span class="math">M\,N\,P</span> es <span class="math">(M\,N)\,P</span>), el cuerpo de una <span class="math">\lambda</span> llega <b>lo más lejos posible a la derecha</b> (<span class="math">\lambda x.\,x\,y</span> es <span class="math">\lambda x.\,(x\,y)</span>), y <span class="math">\lambda x\,y.\,M</span> abrevia <span class="math">\lambda x.\,\lambda y.\,M</span>. En Ceiba, <span class="math">\lambda x.\,M</span> es <code>fun x -&gt; M</code> y <span class="math">M\,N</span> es <code>M N</code>, con las mismas reglas de agrupación que ya conoces. Un término es, como siempre en este curso, un árbol:</p></div><figure class="fig fig-esquema" id="06-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 370" style="min-width:760px" role="img" aria-label="Las tres piezas del cálculo lambda y el árbol del término (lambda x. x x) (lambda y. y). La raíz es una aplicación cuyo hijo izquierdo es la abstracción lambda x, con cuerpo la aplicación de x a x, y cuyo hijo derecho es la abstracción lambda y, con cuerpo y. Las dos x del cuerpo apuntan con flechas punteadas a lambda x, que las liga, y la y apunta a lambda y. A la derecha, las tres piezas: variable, abstracción y aplicación.">
+<defs><marker id="c6d1-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<path d="M190 70L100 110" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M190 70L290 110" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M100 150L100 190" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M100 230L50 270" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M100 230L150 270" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M290 150L290 190" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<circle cx="190" cy="50" r="20" class="c-red"/>
+<text x="190" y="55" class="t t-b t-mono" text-anchor="middle">@</text>
+<circle cx="100" cy="130" r="20" class="c-tra"/>
+<text x="100" y="135" class="t t-b t-mono" text-anchor="middle">λx</text>
+<circle cx="290" cy="130" r="20" class="c-tra"/>
+<text x="290" y="135" class="t t-b t-mono" text-anchor="middle">λy</text>
+<circle cx="100" cy="210" r="20" class="c-red"/>
+<text x="100" y="215" class="t t-b t-mono" text-anchor="middle">@</text>
+<circle cx="50" cy="290" r="20" class="c-enl"/>
+<text x="50" y="295" class="t t-b t-mono" text-anchor="middle">x</text>
+<circle cx="150" cy="290" r="20" class="c-enl"/>
+<text x="150" y="295" class="t t-b t-mono" text-anchor="middle">x</text>
+<circle cx="290" cy="210" r="20" class="c-enl"/>
+<text x="290" y="215" class="t t-b t-mono" text-anchor="middle">y</text>
+<path d="M32 280C-6 250 -2 160 80 138" class="ln" style="stroke:var(--c-tra);stroke-width:1.5;fill:none" stroke-dasharray="4 3" marker-end="url(#c6d1-t)"/>
+<path d="M168 282C214 262 190 170 120 144" class="ln" style="stroke:var(--c-tra);stroke-width:1.5;fill:none" stroke-dasharray="4 3" marker-end="url(#c6d1-t)"/>
+<path d="M310 218C340 190 330 150 308 138" class="ln" style="stroke:var(--c-tra);stroke-width:1.5;fill:none" stroke-dasharray="4 3" marker-end="url(#c6d1-t)"/>
+<text x="190" y="20" class="t t-m" text-anchor="middle">árbol de (λx. x x) (λy. y)</text>
+<text x="190" y="345" class="t t-m" text-anchor="middle">las flechas punteadas: cada variable apunta a su λ</text>
+<rect x="430" y="40" width="450" height="76" rx="10" class="c-enl"/>
+<text x="448" y="66" class="t t-b" text-anchor="start">Variable</text>
+<text x="862" y="66" class="t t-b t-mono" text-anchor="end">x</text>
+<text x="448" y="92" class="t" text-anchor="start">un nombre: usa lo que otra pieza definió</text>
+<rect x="430" y="132" width="450" height="76" rx="10" class="c-tra"/>
+<text x="448" y="158" class="t t-b" text-anchor="start">Abstracción</text>
+<text x="862" y="158" class="t t-b t-mono" text-anchor="end">λx. M</text>
+<text x="448" y="184" class="t" text-anchor="start">una función: parámetro x y cuerpo M (en Ceiba, fun x -&gt; M)</text>
+<rect x="430" y="224" width="450" height="76" rx="10" class="c-red"/>
+<text x="448" y="250" class="t t-b" text-anchor="start">Aplicación</text>
+<text x="862" y="250" class="t t-b t-mono" text-anchor="end">M N</text>
+<text x="448" y="276" class="t" text-anchor="start">usar una función: aplicar M al argumento N (en Ceiba, M N)</text>
+<text x="430" y="330" class="t t-m" text-anchor="start">Con solo estas tres piezas se escribe todo lo demás:</text>
+<text x="430" y="350" class="t t-m" text-anchor="start">números, booleanos, listas y recursión.</text>
+</svg></div><figcaption><b>Las tres piezas y el árbol de <span class="math">(\lambda x.\,x\,x)\,(\lambda y.\,y)</span>.</b> A la izquierda, el árbol: la raíz es una aplicación (<code>@</code>) de la abstracción <span class="math">\lambda x</span> a la abstracción <span class="math">\lambda y</span>. Dentro de <span class="math">\lambda x</span> hay otra aplicación, de <span class="math">x</span> a <span class="math">x</span>. Las flechas punteadas unen cada variable con la <span class="math">\lambda</span> que la liga. A la derecha, las tres piezas del cálculo con su equivalente en Ceiba.</figcaption></figure><div class="prose"><p>No todas las variables significan lo mismo. En <span class="math">\lambda x.\,x\,y</span> la <span class="math">x</span> es un hueco de la plantilla; la <span class="math">y</span>, en cambio, viene de afuera. Es la distinción de <a href="04-ligaduras-y-alcance.html">ligadas y libres</a> del capítulo 4, ahora definida para el cálculo:</p></div><div class="enunciado enunciado-definicion" id="c6-def-fv"><p class="enunciado-t"><b>Definición 6.2</b> <span class="nombre">(variables libres)</span></p><p>El conjunto <span class="math">\mathrm{FV}(M)</span> de las <b>variables libres</b> (<i>free variables</i>) de <span class="math">M</span> se define por recursión sobre el término:</p><div class="math-display">\mathrm{FV}(x) = \{x\}, \qquad \mathrm{FV}(\lambda x.\,M) = \mathrm{FV}(M) \setminus \{x\}, \qquad \mathrm{FV}(M\,N) = \mathrm{FV}(M) \cup \mathrm{FV}(N).</div><p>Una variable que no es libre está <b>ligada</b> (<i>bound</i>). Un término sin variables libres es <b>cerrado</b> (<i>closed</i>), también llamado <b>combinador</b> (<i>combinator</i>).</p></div><div class="prose"><p>Por ejemplo, <span class="math">\mathrm{FV}(\lambda x.\,x\,y) = \{y\}</span>, mientras que <span class="math">\lambda x.\,x</span> y <span class="math">\lambda f.\,\lambda x.\,f\,(f\,x)</span> son cerrados. Lo único que hace falta saber de un término cerrado es lo que <i>hace</i>, y eso se define en la sección siguiente.</p></div></section>
+<section><h2>Conversión α y reducción β</h2><div class="prose"><p>Los nombres de los parámetros no importan: <span class="math">\lambda x.\,x</span> y <span class="math">\lambda y.\,y</span> son la misma función identidad. Esa observación se llama <b>conversión α</b> (<i>α-conversion</i>): cambiar el nombre de una variable ligada, y todas sus ocurrencias, a un nombre que no choque con otro. Escribimos <span class="math">M =_\alpha N</span> cuando se pasa de uno a otro así. De aquí en adelante <b>los términos se consideran módulo α</b>: <span class="math">\lambda x.\,x</span> y <span class="math">\lambda y.\,y</span> son el mismo término. Se adopta, además, la <i>convención de las variables</i> de Barendregt: en todo lo que se escribe, las variables ligadas se eligen distintas de las libres, y siempre se puede, renombrando.</p><p>Rellenar el hueco es <b>sustituir</b>. <span class="math">M[x := N]</span> es el término que resulta de reemplazar en <span class="math">M</span> las ocurrencias <b>libres</b> de <span class="math">x</span> por <span class="math">N</span>. Hay una trampa que ya conoces del capítulo 4, la captura: si <span class="math">N</span> mencionara una variable libre <span class="math">y</span> y la sustitución la dejara bajo una <span class="math">\lambda y</span>, esa <span class="math">y</span> cambiaría de significado.</p></div><div class="enunciado enunciado-definicion" id="c6-def-sust"><p class="enunciado-t"><b>Definición 6.3</b> <span class="nombre">(sustitución sin captura)</span></p><div class="math-display">\begin{aligned}
+x[x := N] &amp;= N, &amp; y[x := N] &amp;= y \quad (y \neq x),\\
+(M_1\,M_2)[x := N] &amp;= M_1[x := N]\;M_2[x := N], &amp; (\lambda x.\,M)[x := N] &amp;= \lambda x.\,M,\\
+(\lambda y.\,M)[x := N] &amp;= \lambda y.\,M[x := N] \quad &amp;&amp;\text{si } y \neq x \text{ y } y \notin \mathrm{FV}(N).
+\end{aligned}</div><p>Si <span class="math">y \in \mathrm{FV}(N)</span> se renombra primero el parámetro <span class="math">y</span> de la abstracción a un nombre nuevo (conversión α) y después se aplica la última regla.</p></div><div class="prose"><p>Un ejemplo: <span class="math">(\lambda y.\,x)[x := y]</span> <b>no</b> es <span class="math">\lambda y.\,y</span> (la función constante que devolvía algo de afuera se habría vuelto la identidad). Se renombra: <span class="math">\lambda y'.\,x</span> y luego <span class="math">\lambda y'.\,y</span>. Con eso se define el único paso de cálculo que existe:</p></div><div class="enunciado enunciado-definicion" id="c6-def-beta"><p class="enunciado-t"><b>Definición 6.4</b> <span class="nombre">(reducción β)</span></p><p>La <b>reducción β</b> (<i>β-reduction</i>) <span class="math">\to_\beta</span> es la menor relación entre términos que cumple</p><div class="math-display">\dfrac{}{(\lambda x.\,M)\,N \to_\beta M[x := N]}\;\textsf{Beta} \qquad\qquad \dfrac{M \to_\beta M'}{\lambda x.\,M \to_\beta \lambda x.\,M'}\;\textsf{Abs}</div><div class="math-display">\dfrac{M \to_\beta M'}{M\,N \to_\beta M'\,N}\;\textsf{App-I} \qquad\qquad \dfrac{N \to_\beta N'}{M\,N \to_\beta M\,N'}\;\textsf{App-D}</div><p>Un <b>redex</b> (<i>reducible expression</i>) es un término de la forma <span class="math">(\lambda x.\,M)\,N</span>. Escribimos <span class="math">\to_\beta^*</span> para cero o más pasos, y <span class="math">=_\beta</span> para la menor equivalencia que contiene a <span class="math">\to_\beta</span> (se puede ir y venir).</p></div><div class="prose"><p><code>Beta</code> es la analogía de la plantilla: aplicar <span class="math">\lambda x.\,M</span> al relleno <span class="math">N</span> da el cuerpo <span class="math">M</span> con <span class="math">N</span> en cada hueco <span class="math">x</span>. Las otras tres reglas permiten reducir <b>en cualquier parte</b>: dentro de una función, a la izquierda o a la derecha de una aplicación. Con varios redexes hay varios caminos.</p><p>El siguiente fragmento, en TypeScript, es todo el motor de la reducción, con la sustitución sin captura. Es el mismo estilo del intérprete del <a href="03-primer-interprete.html">capítulo 3</a>, con un tipo para los términos y una función recursiva por caso:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Lam =</span>
+<span class="ln">  | { t: "var"; x: string }</span>
+<span class="ln">  | { t: "abs"; x: string; cuerpo: Lam }</span>
+<span class="ln">  | { t: "app"; f: Lam; a: Lam };</span>
+<span class="ln"></span>
+<span class="ln">function libres(m: Lam): Set&lt;string&gt; {</span>
+<span class="ln">  if (m.t === "var") return new Set([m.x]);</span>
+<span class="ln">  if (m.t === "app") return new Set([...libres(m.f), ...libres(m.a)]);</span>
+<span class="ln">  const s = libres(m.cuerpo);</span>
+<span class="ln">  s.delete(m.x);</span>
+<span class="ln">  return s;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// m[x := n], sin capturar variables: si hace falta, se renombra el parámetro (conversión α)</span>
+<span class="ln">function sustituir(m: Lam, x: string, n: Lam): Lam {</span>
+<span class="ln">  if (m.t === "var") return m.x === x ? n : m;</span>
+<span class="ln">  if (m.t === "app") return app(sustituir(m.f, x, n), sustituir(m.a, x, n));</span>
+<span class="ln">  if (m.x === x) return m;                                   // x está ligada aquí: nada que sustituir</span>
+<span class="ln">  if (libres(n).has(m.x) &amp;&amp; libres(m.cuerpo).has(x)) {       // capturaría: renombrar</span>
+<span class="ln">    let y = m.x + "'";</span>
+<span class="ln">    while (libres(n).has(y) || libres(m.cuerpo).has(y)) y += "'";</span>
+<span class="ln">    return abs(y, sustituir(sustituir(m.cuerpo, m.x, v(y)), x, n));</span>
+<span class="ln">  }</span>
+<span class="ln">  return abs(m.x, sustituir(m.cuerpo, x, n));</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// un paso β en orden normal: el redex más externo y más a la izquierda (null si no hay)</span>
+<span class="ln">function paso(m: Lam): Lam | null {</span>
+<span class="ln">  if (m.t === "app") {</span>
+<span class="ln">    if (m.f.t === "abs") return sustituir(m.f.cuerpo, m.f.x, m.a);</span>
+<span class="ln">    const f = paso(m.f);</span>
+<span class="ln">    if (f) return app(f, m.a);</span>
+<span class="ln">    const a = paso(m.a);</span>
+<span class="ln">    return a &amp;&amp; app(m.f, a);</span>
+<span class="ln">  }</span>
+<span class="ln">  if (m.t === "abs") {</span>
+<span class="ln">    const c = paso(m.cuerpo);</span>
+<span class="ln">    return c &amp;&amp; abs(m.x, c);</span>
+<span class="ln">  }</span>
+<span class="ln">  return null;</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 41 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>(<code>v</code>, <code>abs</code> y <code>app</code> son los constructores obvios de cada nodo.) El término <span class="math">(\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)</span> tiene dos redexes: el externo y el <span class="math">(\lambda y.\,y)\,z</span> del argumento. <code>paso</code> toma siempre el externo; ¿qué pasa si se toma el otro?</p></div><figure class="fig fig-esquema" id="06-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:780px" role="img" aria-label="Dos maneras de reducir el término (lambda x. x x) ((lambda y. y) z). En orden normal, tres pasos: se reduce el redex externo y queda (lambda y. y) z ((lambda y. y) z), luego z ((lambda y. y) z), luego z z. En orden aplicativo, dos pasos: se reduce primero el argumento y queda (lambda x. x x) z, luego z z. Los dos caminos terminan en z z, la forma normal, como pide el teorema de Church y Rosser.">
+<defs><marker id="c6d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c6d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker></defs>
+<rect x="285.0" y="24.0" width="330" height="40" rx="8" class="caja"/>
+<text x="450" y="48" class="t t-mono" text-anchor="middle">(λx. x x) ((λy. y) z)</text>
+<rect x="30.0" y="150.0" width="320" height="40" rx="8" class="c-red"/>
+<text x="190" y="174" class="t t-mono" text-anchor="middle">(λy. y) z ((λy. y) z)</text>
+<rect x="65.0" y="250.0" width="250" height="40" rx="8" class="c-red"/>
+<text x="190" y="274" class="t t-mono" text-anchor="middle">z ((λy. y) z)</text>
+<rect x="610.0" y="150.0" width="210" height="40" rx="8" class="c-apl"/>
+<text x="715" y="174" class="t t-mono" text-anchor="middle">(λx. x x) z</text>
+<rect x="385.0" y="350.0" width="130" height="40" rx="8" class="c-enl"/>
+<text x="450" y="374" class="t t-b t-mono" text-anchor="middle">z z</text>
+<path d="M360 62L230 150" class="ln" style="stroke:var(--c-red);stroke-width:1.8" marker-end="url(#c6d2-a)"/>
+<text x="262" y="96" class="t t-mono" text-anchor="end">β con x := (λy. y) z</text>
+<path d="M190 190L190 250" class="ln" style="stroke:var(--c-red);stroke-width:1.8" marker-end="url(#c6d2-a)"/>
+<text x="204" y="224" class="t t-mono" text-anchor="start">β en el primer (λy. y) z</text>
+<path d="M190 290L410 352" class="ln" style="stroke:var(--c-red);stroke-width:1.8" marker-end="url(#c6d2-g)"/>
+<text x="300" y="362" class="t t-mono" text-anchor="middle">β: (λy. y) z → z</text>
+<path d="M540 62L690 150" class="ln" style="stroke:var(--c-apl);stroke-width:1.8" marker-end="url(#c6d2-a)"/>
+<text x="628" y="90" class="t" text-anchor="start">β en el argumento:</text>
+<text x="628" y="108" class="t t-mono" text-anchor="start">(λy. y) z → z</text>
+<path d="M715 190L490 352" class="ln" style="stroke:var(--c-apl);stroke-width:1.8" marker-end="url(#c6d2-g)"/>
+<text x="655" y="290" class="t t-mono" text-anchor="start">β con x := z</text>
+<text x="40" y="36" class="t t-b k-red" text-anchor="start">orden normal</text>
+<text x="40" y="54" class="t k-red" text-anchor="start">3 pasos</text>
+<text x="860" y="36" class="t t-b k-apl" text-anchor="end">orden aplicativo</text>
+<text x="860" y="54" class="t k-apl" text-anchor="end">2 pasos</text>
+<text x="450" y="408" class="t t-m" text-anchor="middle">la misma forma normal por los dos caminos</text>
+</svg></div><figcaption><b>Dos caminos para el mismo término.</b> Arriba, <span class="math">(\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)</span>. A la izquierda, en rojo, el orden normal: se reduce el redex externo, que copia el argumento sin reducir, y después hay que reducir las dos copias; son 3 pasos. A la derecha, en rosa, el orden aplicativo: se reduce primero el argumento y luego la aplicación externa; son 2 pasos. Los dos caminos terminan en <span class="math">z\,z</span>.</figcaption></figure><div class="lab" id="06-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un reductor de cálculo lambda: elige qué redex reducir y mira cómo el término cambia paso a paso</h3></div><p class="hint">Elige un ejemplo o escribe tu término. Los redexes aparecen subrayados en el texto, numerados en la lista y con borde naranja en el árbol: pulsa cualquiera para reducirlo, o deja que lo elija una estrategia con «Paso». Con el diamante prueba los dos órdenes y compara el número de pasos. Con «K a Ω» el orden normal termina y el aplicativo no. Con <code>plus 2 3</code> mira cuántos redexes hay en cada momento y cómo el término crece y se encoge.</p><style>
+[id="06-lab-1"] .c6l1-in{width:100%;box-sizing:border-box;font:500 .92rem/1.4 var(--f-mono);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+[id="06-lab-1"] .c6l1-term{font:500 1.02rem/1.9 var(--f-mono);background:var(--paper);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+[id="06-lab-1"] .c6l1-rx{border-bottom:2.5px dotted var(--c-red);cursor:pointer;border-radius:2px}
+[id="06-lab-1"] .c6l1-rx:hover{background:var(--c-red-s)}
+[id="06-lab-1"] .c6l1-rx.sel{border-bottom:3px solid var(--warm);background:var(--warm-soft)}
+[id="06-lab-1"] .c6l1-rs{display:flex;flex-wrap:wrap;gap:6px}
+[id="06-lab-1"] .c6l1-rs button{font:500 .8rem var(--f-mono);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[id="06-lab-1"] .c6l1-rs button.sel{border-color:var(--warm);background:var(--warm-soft)}
+[id="06-lab-1"] .c6l1-fig{background:var(--paper);border-radius:8px;padding:6px;overflow-x:auto}
+[id="06-lab-1"] .c6l1-fig svg{display:block;height:auto}
+[id="06-lab-1"] .c6l1-n{fill:var(--card);stroke:var(--line);stroke-width:1.4}
+[id="06-lab-1"] .c6l1-n.l{fill:var(--c-tra-s);stroke:var(--c-tra)}
+[id="06-lab-1"] .c6l1-n.a{fill:var(--card);stroke:var(--muted)}
+[id="06-lab-1"] .c6l1-n.v{fill:var(--c-enl-s);stroke:var(--c-enl)}
+[id="06-lab-1"] .c6l1-n.rx{stroke:var(--warm);stroke-width:3;cursor:pointer}
+[id="06-lab-1"] .c6l1-t{font:600 12px var(--f-mono);fill:var(--ink);pointer-events:none}
+[id="06-lab-1"] .c6l1-e{stroke:var(--line);stroke-width:1.4;fill:none}
+[id="06-lab-1"] .c6l1-hist{font:500 .82rem/1.5 var(--f-mono);max-height:230px;overflow:auto;background:var(--paper);border-radius:8px;padding:8px 10px;margin:0;list-style:none}
+[id="06-lab-1"] .c6l1-hist li{white-space:pre-wrap;word-break:break-word}
+[id="06-lab-1"] .c6l1-hist b{color:var(--accent)}
+</style>
+<div class="opciones">
+  <label>Ejemplo
+    <select id="c6l1-ej">
+      <option value="(λx. x x) ((λy. y) z)">El diamante: (λx. x x) ((λy. y) z)</option>
+      <option value="K a Omega">Un argumento que no termina: K a Ω</option>
+      <option value="Omega">Ω: se reproduce a sí mismo</option>
+      <option value="plus 2 3">2 + 3 con numerales de Church</option>
+      <option value="and true false">and true false</option>
+      <option value="Y g">Y g: crece sin parar</option>
+      <option value="">Mi propio término…</option>
+    </select>
+  </label>
+  <label>Estrategia de «Paso» y «Hasta el final»
+    <select id="c6l1-es">
+      <option value="manual">Yo elijo el redex (clic)</option>
+      <option value="normal">Orden normal: el más externo, a la izquierda</option>
+      <option value="aplicativa">Orden aplicativo: el más interno, a la izquierda</option>
+    </select>
+  </label>
+</div>
+<label style="display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)">Término (λ o \ para abstraer; nombres definidos: true false and or not succ plus mult exp pred iszero pair fst snd Omega Y Z I K S; los números son numerales de Church)
+  <input id="c6l1-in" class="c6l1-in" type="text" value="(λx. x x) ((λy. y) z)" spellcheck="false" autocomplete="off" aria-label="El término de cálculo lambda">
+</label>
+<div class="btns">
+  <button type="button" id="c6l1-cargar" class="primary">Cargar</button>
+  <button type="button" id="c6l1-paso">Paso</button>
+  <button type="button" id="c6l1-todo">Hasta el final</button>
+  <button type="button" id="c6l1-des">Deshacer</button>
+</div>
+<div class="c6l1-term" id="c6l1-term" aria-label="El término actual: los redexes están subrayados y se pueden pulsar"></div>
+<div class="c6l1-rs" id="c6l1-rs" aria-label="Los redexes del término"></div>
+<div class="c6l1-fig" id="c6l1-fig" aria-label="El árbol del término; los nodos con borde naranja son redexes"></div>
+<div class="readout texto" id="c6l1-out" aria-live="polite"></div>
+<ol class="c6l1-hist" id="c6l1-hist" aria-label="Los pasos dados"></ol>
+<p class="hint">Un redex es una aplicación cuya función es una abstracción: (λx. M) N. Pulsa cualquiera (en el texto, en la lista o en el árbol) y se reduce. Con el diamante, el orden normal tarda 3 pasos y el aplicativo 2, y los dos llegan a z z. Con «K a Ω», solo el orden normal termina (2 pasos); el aplicativo se queda para siempre en el argumento Ω. Con «Y g» el término crece en cada paso.</p></div><div class="prose"><p>Dos estrategias son las clásicas. El <b>orden normal</b> (<i>normal order</i>) reduce siempre el redex más externo y, entre varios, el de más a la izquierda. El <b>orden aplicativo</b> (<i>applicative order</i>) reduce el más interno y, entre varios, el de más a la izquierda: primero los argumentos, después la aplicación, como hace un lenguaje de <b>paso por valor</b> (<i>call by value</i>: se evalúan los argumentos antes de llamar). El capítulo <a href="08-evaluacion-estricta-y-perezosa.html">8</a> las compara a fondo; aquí basta ver que dan caminos distintos.</p></div></section>
+<section><h2>Formas normales y términos que no terminan: Ω</h2><div class="prose"><p>Un término sin redexes ya no se puede reducir: es una <b>forma normal</b> (<i>normal form</i>), el equivalente en el cálculo de «el valor final». <span class="math">\lambda x.\,x</span> y <span class="math">z\,z</span> lo son. Y hay una pregunta natural: ¿todo término llega a una forma normal si se reduce lo suficiente? No.</p></div><div class="enunciado enunciado-ejemplo" id="c6-ej-omega"><p class="enunciado-t"><b>Ejemplo 6.5</b> <span class="nombre">(Ω se reduce a sí mismo)</span></p><p>Sea <span class="math">\omega = \lambda x.\,x\,x</span> y <span class="math">\Omega = \omega\,\omega = (\lambda x.\,x\,x)\,(\lambda x.\,x\,x)</span>. Por <code>Beta</code>, con <span class="math">M = x\,x</span> y <span class="math">N = \omega</span>:</p><div class="math-display">\Omega = (\lambda x.\,x\,x)\,(\lambda x.\,x\,x) \;\to_\beta\; (x\,x)[x := \omega] = \omega\,\omega = \Omega.</div><p>Es un redex que se reduce a sí mismo. Por cualquier camino que se reduzca, sigue siendo <span class="math">\Omega</span>: <b>no tiene forma normal</b>.</p></div><div class="prose"><p>Es el modelo de todos los bucles infinitos, y hace visible una diferencia entre los caminos: <span class="math">K\,a\,\Omega</span>, con <span class="math">K = \lambda x\,y.\,x</span> (la función que ignora su segundo argumento), vale <span class="math">a</span> <b>si</b> se reduce primero lo de afuera, y no termina si se insiste en reducir antes el argumento <span class="math">\Omega</span>.</p></div><figure class="fig fig-esquema" id="06-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 380" style="min-width:780px" role="img" aria-label="Términos que no terminan. A la izquierda, Omega, (lambda x. x x) (lambda x. x x), que al reducirse da exactamente el mismo término: una flecha que vuelve a sí misma, sin forma normal. A la derecha, K a Omega con K igual a lambda x y. x: el primer paso, común a los dos órdenes, da (lambda y. a) Omega. Desde ahí el orden normal reduce el redex externo y llega a la forma normal a en dos pasos; el orden aplicativo reduce Omega, que no termina, y nunca llega.">
+<defs><marker id="c6d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c6d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c6d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<rect x="35.0" y="78.0" width="330" height="44" rx="8" class="c-apl"/>
+<text x="200" y="104" class="t t-b t-mono" text-anchor="middle">(λx. x x) (λx. x x)</text>
+<text x="200" y="60" class="t t-b" text-anchor="middle" style="font-size:20px">Ω</text>
+<path d="M366 92C430 70 430 130 366 112" class="ln" style="stroke:var(--warm);stroke-width:2;fill:none" marker-end="url(#c6d3-w)"/>
+<text x="398" y="62" class="t t-b" text-anchor="start" style="fill:var(--warm)">β</text>
+<text x="40" y="180" class="t" text-anchor="start">Ω se reduce a Ω:</text>
+<text x="40" y="198" class="t" text-anchor="start">cada paso da el mismo término.</text>
+<text x="40" y="216" class="t" text-anchor="start">No tiene forma normal,</text>
+<text x="40" y="234" class="t" text-anchor="start">pero es un término perfectamente legal.</text>
+<rect x="595.0" y="21.0" width="190" height="38" rx="8" class="caja"/>
+<text x="690" y="44" class="t t-b t-mono" text-anchor="middle">K a Ω</text>
+<text x="790" y="44" class="t t-m" text-anchor="start">K = λx y. x</text>
+<rect x="570.0" y="111.0" width="240" height="38" rx="8" class="caja"/>
+<text x="690" y="134" class="t t-mono" text-anchor="middle">(λy. a) Ω</text>
+<path d="M690 59L690 111" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c6d3-a)"/>
+<text x="700" y="90" class="t" text-anchor="start">paso 1 (los dos órdenes)</text>
+<rect x="505.0" y="240.0" width="110" height="40" rx="8" class="c-enl"/>
+<text x="560" y="264" class="t t-b t-mono" text-anchor="middle">a</text>
+<path d="M640 149L580 240" class="ln" style="stroke:var(--c-enl);stroke-width:1.8" marker-end="url(#c6d3-g)"/>
+<text x="560" y="190" class="t k-enl" text-anchor="end" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">orden normal: β externo</text>
+<text x="560" y="296" class="t k-enl" text-anchor="middle">forma normal en 2 pasos</text>
+<path d="M810 124C880 100 880 160 810 142" class="ln" style="stroke:var(--warm);stroke-width:2;fill:none" marker-end="url(#c6d3-w)"/>
+<text x="860" y="190" class="t" text-anchor="end" style="fill:var(--warm)">orden aplicativo:</text>
+<text x="860" y="206" class="t" text-anchor="end" style="fill:var(--warm)">reduce Ω, que da Ω,</text>
+<text x="860" y="222" class="t" text-anchor="end" style="fill:var(--warm)">para siempre</text>
+<rect x="30" y="318" width="840" height="48" rx="8" class="caja" style="fill:none"/>
+<text x="450" y="340" class="t" text-anchor="middle">Con un redex que no termina dentro de un argumento que nunca se usa, la estrategia decide si el programa termina.</text>
+<text x="450" y="358" class="t t-m" text-anchor="middle">Esa diferencia es la que estudia el capítulo 8 (estricta y perezosa).</text>
+</svg></div><figcaption><b>Ω y K a Ω.</b> A la izquierda, <span class="math">\Omega</span> se reduce a sí mismo: no hay forma normal. A la derecha, <span class="math">K\,a\,\Omega</span> da <span class="math">(\lambda y.\,a)\,\Omega</span> en el primer paso. Desde ahí, el orden normal descarta <span class="math">\Omega</span> sin tocarlo y llega a <span class="math">a</span> en el segundo paso; el orden aplicativo reduce <span class="math">\Omega</span> por dentro, una y otra vez, y no termina.</figcaption></figure><div class="prose"><p>Hay tres hechos conocidos sobre las formas normales. El primero se demuestra en la sección sobre Church-Rosser: <b>si un término tiene forma normal, es única</b>. El segundo es el <b>teorema de normalización</b> (Curry y Feys, 1958; en la forma de la <i>estandarización</i> (<i>standardization</i>: todo camino hasta una forma normal se puede reordenar para reducir de izquierda a derecha)): si un término tiene forma normal, el orden normal la encuentra; es decir, es la estrategia que no se pierde en un <span class="math">\Omega</span> que sobra. El tercero es un resultado negativo de Church (1936): <b>no existe un programa que decida si un término tiene forma normal</b>. Es la misma pregunta que la del problema de la parada, que verás en el <a href="https://aaramirez.github.io/teoria-de-la-computacion/09-indecidibilidad.html" target="_blank" rel="noopener">capítulo 9 de Teoría de la computación</a>, y la razón por la que ningún sistema de tipos puede aceptar a la vez todos los programas que terminan y rechazar todos los que no.</p></div></section>
+<section><h2>Codificaciones de Church: booleanos, números y pares hechos con funciones</h2><div class="prose"><p>Sin números, sin booleanos, sin estructuras. ¿Se puede calcular? Church mostró que sí: <b>codificar</b> cada dato como una función que sabe lo que se hace con él. Un número <span class="math">n</span> no se guarda como una cifra, sino como la receta «repite <span class="math">n</span> veces».</p></div><div class="enunciado enunciado-definicion" id="c6-def-numerales"><p class="enunciado-t"><b>Definición 6.6</b> <span class="nombre">(numerales y booleanos de Church)</span></p><p>El <b>numeral de Church</b> (<i>Church numeral</i>) de <span class="math">n</span> es <span class="math">\overline{n} = \lambda f.\,\lambda x.\,f^n\,x</span>, donde <span class="math">f^n\,x</span> es <span class="math">f\,(f\,(\cdots(f\,x)))</span> con <span class="math">n</span> aplicaciones de <span class="math">f</span>. Así, <span class="math">\overline{0} = \lambda f\,x.\,x</span>, <span class="math">\overline{1} = \lambda f\,x.\,f\,x</span>, <span class="math">\overline{2} = \lambda f\,x.\,f\,(f\,x)</span>. Los <b>booleanos</b> (<i>Church booleans</i>) escogen una de dos entradas: <span class="math">\textsf{true} = \lambda t\,f.\,t</span> y <span class="math">\textsf{false} = \lambda t\,f.\,f</span>. Fíjate en que <span class="math">\overline{0}</span> y <span class="math">\textsf{false}</span> son el mismo término salvo el nombre de los parámetros, es decir, <span class="math">\alpha</span>-equivalentes: el cálculo no distingue «cero» de «falso», y es el contexto el que decide cómo leer el resultado.</p></div><figure class="fig fig-esquema" id="06-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:780px" role="img" aria-label="Codificaciones de Church. Arriba, los numerales: cero es lambda f x. x, uno es lambda f x. f x, dos es lambda f x. f (f x) y tres es lambda f x. f (f (f x)); el numeral n aplica f exactamente n veces a x, y se dibuja como n cajas f encadenadas hacia x. Abajo, los booleanos: true es lambda t f. t y elige la primera entrada, false es lambda t f. f y elige la segunda; el condicional if b then t else f es simplemente b t f.">
+<defs><marker id="c6d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c6d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker></defs>
+<text x="30" y="28" class="t t-xs t-b k-red" text-anchor="start">NUMERALES: n = λf x. fⁿ x</text>
+<text x="30" y="60" class="t t-b" text-anchor="start" style="font-size:18px">0</text>
+<text x="54" y="60" class="t t-mono" text-anchor="start">λf x. x</text>
+<rect x="38" y="78" width="34" height="30" rx="6" class="c-enl"/>
+<text x="55" y="98" class="t t-b t-mono" text-anchor="middle">x</text>
+<text x="245" y="60" class="t t-b" text-anchor="start" style="font-size:18px">1</text>
+<text x="269" y="60" class="t t-mono" text-anchor="start">λf x. f x</text>
+<rect x="253" y="78" width="34" height="30" rx="6" class="c-red"/>
+<text x="270" y="98" class="t t-b t-mono" text-anchor="middle">f</text>
+<path d="M289 93L299 93" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#c6d4-a)"/>
+<rect x="301" y="78" width="34" height="30" rx="6" class="c-enl"/>
+<text x="318" y="98" class="t t-b t-mono" text-anchor="middle">x</text>
+<text x="460" y="60" class="t t-b" text-anchor="start" style="font-size:18px">2</text>
+<text x="484" y="60" class="t t-mono" text-anchor="start">λf x. f (f x)</text>
+<rect x="468" y="78" width="34" height="30" rx="6" class="c-red"/>
+<text x="485" y="98" class="t t-b t-mono" text-anchor="middle">f</text>
+<path d="M504 93L514 93" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#c6d4-a)"/>
+<rect x="516" y="78" width="34" height="30" rx="6" class="c-red"/>
+<text x="533" y="98" class="t t-b t-mono" text-anchor="middle">f</text>
+<path d="M552 93L562 93" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#c6d4-a)"/>
+<rect x="564" y="78" width="34" height="30" rx="6" class="c-enl"/>
+<text x="581" y="98" class="t t-b t-mono" text-anchor="middle">x</text>
+<text x="675" y="60" class="t t-b" text-anchor="start" style="font-size:18px">3</text>
+<text x="699" y="60" class="t t-mono" text-anchor="start">λf x. f (f (f x))</text>
+<rect x="683" y="78" width="34" height="30" rx="6" class="c-red"/>
+<text x="700" y="98" class="t t-b t-mono" text-anchor="middle">f</text>
+<path d="M719 93L729 93" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#c6d4-a)"/>
+<rect x="731" y="78" width="34" height="30" rx="6" class="c-red"/>
+<text x="748" y="98" class="t t-b t-mono" text-anchor="middle">f</text>
+<path d="M767 93L777 93" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#c6d4-a)"/>
+<rect x="779" y="78" width="34" height="30" rx="6" class="c-red"/>
+<text x="796" y="98" class="t t-b t-mono" text-anchor="middle">f</text>
+<path d="M815 93L825 93" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#c6d4-a)"/>
+<rect x="827" y="78" width="34" height="30" rx="6" class="c-enl"/>
+<text x="844" y="98" class="t t-b t-mono" text-anchor="middle">x</text>
+<text x="30" y="140" class="t t-m" text-anchor="start">el numeral es la regla «aplica f, n veces, a x»; no guarda un número, guarda una repetición</text>
+<rect x="30" y="156" width="840" height="2" rx="0" class="caja" style="fill:var(--line);stroke:none"/>
+<text x="30" y="186" class="t t-xs t-b k-tra" text-anchor="start">BOOLEANOS: elegir entre dos entradas</text>
+<text x="30" y="220" class="t t-b" text-anchor="start">true</text>
+<text x="90" y="220" class="t t-mono" text-anchor="start">λt f. t</text>
+<rect x="30" y="236" width="56" height="34" rx="6" class="c-tra"/>
+<text x="58" y="258" class="t t-b t-mono" text-anchor="middle">t</text>
+<rect x="30" y="282" width="56" height="34" rx="6" class="caja"/>
+<text x="58" y="304" class="t t-b t-mono" text-anchor="middle">f</text>
+<rect x="200" y="258" width="80" height="34" rx="6" class="c-enl"/>
+<text x="240" y="280" class="t" text-anchor="middle">salida</text>
+<path d="M88 253L198 270" class="ln" style="stroke:var(--c-enl);stroke-width:2.2" marker-end="url(#c6d4-g)"/>
+<path d="M88 299L130 299" class="ln" style="stroke:var(--muted);stroke-width:1.2" stroke-dasharray="3 3"/>
+<text x="460" y="220" class="t t-b" text-anchor="start">false</text>
+<text x="520" y="220" class="t t-mono" text-anchor="start">λt f. f</text>
+<rect x="460" y="236" width="56" height="34" rx="6" class="caja"/>
+<text x="488" y="258" class="t t-b t-mono" text-anchor="middle">t</text>
+<rect x="460" y="282" width="56" height="34" rx="6" class="c-tra"/>
+<text x="488" y="304" class="t t-b t-mono" text-anchor="middle">f</text>
+<rect x="630" y="258" width="80" height="34" rx="6" class="c-enl"/>
+<text x="670" y="280" class="t" text-anchor="middle">salida</text>
+<path d="M518 299L628 270" class="ln" style="stroke:var(--c-enl);stroke-width:2.2" marker-end="url(#c6d4-g)"/>
+<path d="M518 253L560 253" class="ln" style="stroke:var(--muted);stroke-width:1.2" stroke-dasharray="3 3"/>
+<text x="30" y="350" class="t" text-anchor="start">if b then t else f  =  b t f: el booleano mismo hace el condicional, escogiendo una de las dos ramas</text>
+<text x="30" y="376" class="t t-mono" text-anchor="start">and = λp q. p q p     or = λp q. p p q     not = λp. p false true</text>
+<text x="30" y="410" class="t t-m" text-anchor="start">Los números y los booleanos son funciones: el cálculo lambda no necesita nada más.</text>
+</svg></div><figcaption><b>Numerales y booleanos de Church.</b> Arriba, los numerales de 0 a 3: cada uno es la regla «aplica <span class="math">f</span>, <span class="math">n</span> veces, a <span class="math">x</span>», dibujada como <span class="math">n</span> cajas <span class="math">f</span> encadenadas hacia <span class="math">x</span>. Abajo, <span class="math">\textsf{true}</span> y <span class="math">\textsf{false}</span> como selectores: reciben dos entradas, <span class="math">t</span> y <span class="math">f</span>, y devuelven la primera o la segunda. El condicional es el propio booleano aplicado a las dos ramas.</figcaption></figure><div class="prose"><p>Con esos dos tipos de datos se arma lo demás con funciones que <b>usan</b> los datos:</p><div class="math-display">\begin{aligned}
+\textsf{succ} &amp;= \lambda n\,f\,x.\,f\,(n\,f\,x) &amp;&amp; \text{sucesor: una } f \text{ más}\\
+\textsf{plus} &amp;= \lambda m\,n\,f\,x.\,m\,f\,(n\,f\,x) &amp;&amp; \text{suma: } m \text{ veces } f \text{ sobre } (n \text{ veces } f \text{ sobre } x)\\
+\textsf{mult} &amp;= \lambda m\,n\,f.\,m\,(n\,f) &amp;&amp; \text{producto: repetir } m \text{ veces «repetir } n \text{ veces } f\text{»}\\
+\textsf{exp} &amp;= \lambda b\,e.\,e\,b &amp;&amp; \text{potencia: } e \text{ veces «multiplicar por } b\text{»}\\
+\textsf{iszero} &amp;= \lambda n.\,n\,(\lambda z.\,\textsf{false})\,\textsf{true} &amp;&amp; \text{¿cero?: si hay una } f \text{ o más, es falso}\\
+\textsf{not} &amp;= \lambda p.\,p\,\textsf{false}\,\textsf{true} &amp;&amp; \text{negación: intercambia las ramas}\\
+\textsf{and} &amp;= \lambda p\,q.\,p\,q\,p &amp;&amp; \text{conjunción: si } p\text{, lo que diga } q\text{; si no, } p\\
+\textsf{pair} &amp;= \lambda a\,b\,s.\,s\,a\,b &amp;&amp; \text{par: espera un selector; } \textsf{fst} = \lambda p.\,p\,\textsf{true}
+\end{aligned}</div><p>El predecesor (<span class="math">\lambda n\,f\,x.\,n\,(\lambda g\,h.\,h\,(g\,f))\,(\lambda u.\,x)\,(\lambda u.\,u)</span>) es mucho más difícil de inventar que las demás; se dice que Kleene lo descubrió en el consultorio de un dentista, en 1932, y dura mucho más en reducirse: <code>pred 3</code> cuesta 11 pasos. Mira cómo se calcula <span class="math">\textsf{succ}\;\overline{2}</span>, con el orden normal:</p></div><div class="enunciado enunciado-ejemplo" id="c6-ej-succ"><p class="enunciado-t"><b>Ejemplo 6.7</b> <span class="nombre">(el sucesor de 2)</span></p><div class="math-display">\begin{aligned}
+\textsf{succ}\;\overline{2} &amp;= (\lambda n\,f\,x.\,f\,(n\,f\,x))\,(\lambda f\,x.\,f\,(f\,x)) \\
+&amp;\to_\beta \lambda f\,x.\,f\,((\lambda f\,x.\,f\,(f\,x))\,f\,x) \\
+&amp;\to_\beta \lambda f\,x.\,f\,((\lambda x.\,f\,(f\,x))\,x) \\
+&amp;\to_\beta \lambda f\,x.\,f\,(f\,(f\,x)) = \overline{3}.
+\end{aligned}</div><p>Tres pasos; el resultado es el numeral de 3, como debía. (Cada paso es una <span class="math">\beta</span>; la segunda y tercera reducen dentro de la función <span class="math">\lambda f\,x.\ldots</span>, que es lo que permite <code>Abs</code>.)</p></div><div class="lab" id="06-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Aritmética de Church: suma y multiplica números escritos como funciones y mira la reducción completa</h3></div><p class="hint">Elige la operación y mueve <span class="math">m</span> y <span class="math">n</span>. El laboratorio reduce con los dos órdenes y dibuja el tamaño del término en cada paso; con el deslizador «Ver el paso» recorres la reducción. Mira cómo el resultado se lee como un numeral, cuántos pasos cuesta cada operación y por qué la suma siempre cuesta lo mismo. Con <code>exp</code> los dos órdenes se separan: prueba <span class="math">4^4</span>.</p><style>
+[id="06-lab-2"] .c6l2-exp{font:500 .85rem/1.5 var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+[id="06-lab-2"] .c6l2-fig{background:var(--paper);border-radius:8px;padding:6px;overflow-x:auto}
+[id="06-lab-2"] .c6l2-fig svg{display:block;width:100%;height:auto;min-width:420px}
+[id="06-lab-2"] .c6l2-ax{stroke:var(--muted);stroke-width:1.2}
+[id="06-lab-2"] .c6l2-gr{stroke:var(--grid);stroke-width:1}
+[id="06-lab-2"] .c6l2-n{fill:none;stroke:var(--c-red);stroke-width:2.6}
+[id="06-lab-2"] .c6l2-a{fill:none;stroke:var(--warm);stroke-width:2.6;stroke-dasharray:6 4}
+[id="06-lab-2"] .c6l2-tx{font:500 11px var(--f-mono);fill:var(--muted)}
+[id="06-lab-2"] .c6l2-cur{stroke:var(--accent);stroke-width:1.6;stroke-dasharray:3 3}
+[id="06-lab-2"] .c6l2-k{fill:var(--accent)}
+[id="06-lab-2"] .c6l2-tr{font:500 .88rem/1.6 var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:3.2em}
+</style>
+<div class="opciones">
+  <label>Operación
+    <select id="c6l2-op">
+      <option value="plus">suma: plus m n</option>
+      <option value="mult">producto: mult m n</option>
+      <option value="exp">potencia: exp m n = m a la n</option>
+      <option value="succ">sucesor: succ m</option>
+      <option value="pred">predecesor: pred m</option>
+      <option value="iszero">¿es cero?: iszero m</option>
+    </select>
+  </label>
+  <label>Estrategia del recorrido que se mira
+    <select id="c6l2-es">
+      <option value="normal">Orden normal</option>
+      <option value="aplicativa">Orden aplicativo</option>
+    </select>
+  </label>
+</div>
+<div class="ctls">
+  <div class="ctl"><label for="c6l2-m">m</label><output id="c6l2-m-o"></output><input type="range" id="c6l2-m" min="0" max="6" step="1" value="2"></div>
+  <div class="ctl" id="c6l2-nbox"><label for="c6l2-n">n</label><output id="c6l2-n-o"></output><input type="range" id="c6l2-n" min="0" max="6" step="1" value="3"></div>
+</div>
+<div class="c6l2-exp" id="c6l2-exp" aria-label="La expresión con sus definiciones expandidas"></div>
+<div class="c6l2-fig" id="c6l2-fig" aria-label="Tamaño del término en cada paso de reducción, para los dos órdenes"></div>
+<div class="ctls">
+  <div class="ctl"><label for="c6l2-k">Ver el paso</label><output id="c6l2-k-o"></output><input type="range" id="c6l2-k" min="0" max="0" step="1" value="0"></div>
+</div>
+<div class="c6l2-tr" id="c6l2-tr" aria-live="polite"></div>
+<div class="readout texto" id="c6l2-out" aria-live="polite"></div>
+<p class="hint">Cada paso es una reducción β; las definiciones (plus, mult…) se expanden sin costo. Mira dos cosas. Primero, <code>plus</code> cuesta 6 pasos para cualquier m y n, y <code>mult</code> cuesta 2m + 3: un numeral es una función, y aplicarlo una vez no recorre sus f. Segundo, con <code>exp</code> los dos órdenes se separan: exp 4 4 son 172 pasos en orden normal y 19 en aplicativo, porque el normal repite el trabajo de un argumento que todavía no se ha reducido. Con <code>exp</code> el exponente empieza en 1: con exponente 0, <code>exp b 0</code> da λx. x, que es el numeral 1 solo módulo la reducción η (extensionalidad) y no se lee como numeral.</p></div><div class="prose"><p>Dos cosas se ven en el laboratorio y en el ejemplo. Primero, el costo no es el que uno espera. <code>plus</code> cuesta <b>6 pasos</b> para todos los <span class="math">m</span> y <span class="math">n</span> de 0 a 6 que se probaron, y <code>mult</code> cuesta <span class="math">2m + 3</span>: aplicar un numeral una vez no recorre sus <span class="math">f</span>, solo las pone en su lugar. Segundo, <code>exp</code> es donde los dos órdenes se separan (con exponente 0, <code>exp b 0</code> da <span class="math">\lambda x.\,x</span>, que es <span class="math">\overline{1}</span> solo módulo la reducción <span class="math">\eta</span> de «Para investigar»; por eso el laboratorio pide <span class="math">n \ge 1</span>): <span class="math">2^3</span> cuesta 16 pasos en orden normal y 10 en aplicativo; <span class="math">4^4</span>, 172 y 19. El orden normal copia un argumento todavía sin reducir y lo reduce una vez por cada copia. Es el precio de la pereza sin compartir, y el capítulo <a href="08-evaluacion-estricta-y-perezosa.html">8</a> la repara memorizando. (Las cuentas cuentan solo reducciones β: las definiciones como <code>plus</code> se expanden sin costo.)</p><p>Las estructuras se codifican igual. Una <b>lista de Church</b> (<i>Church list</i>) es su propio plegado: <span class="math">\textsf{nil} = \lambda c\,n.\,n</span> y <span class="math">\textsf{cons}\;h\;t = \lambda c\,n.\,c\,h\,(t\,c\,n)</span>. Con eso, <code>filter</code> ya no necesita recursión: <span class="math">\textsf{filter}\;p\;xs = xs\;(\lambda x\,r.\,p\,x\,(\textsf{cons}\;x\;r)\;r)\;\textsf{nil}</span>. La lista <b>sabe</b> recorrerse a sí misma.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Numerales y booleanos de Church con lambdas de Python</h3></div><p>Vas a escribir el cálculo de Church con las <code>lambda</code> de Python, que son cálculo lambda de verdad, y a leer los resultados con dos funciones auxiliares. Necesitas Python 3 y una carpeta de trabajo.</p><ol class="steps"><li><span>Guarda este programa como <code>church.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""Numerales y booleanos de Church con lambdas de Python (capítulo 6 de «Lenguajes de programación»)."""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">sys.stdout.reconfigure(encoding="utf-8")   # para los acentos en la consola de Windows</span>
+<span class="ln"></span>
+<span class="ln">cero = lambda f: lambda x: x</span>
+<span class="ln">suc = lambda n: lambda f: lambda x: f(n(f)(x))</span>
+<span class="ln">suma = lambda m: lambda n: lambda f: lambda x: m(f)(n(f)(x))</span>
+<span class="ln">mult = lambda m: lambda n: lambda f: m(n(f))</span>
+<span class="ln">pot = lambda b: lambda e: e(b)</span>
+<span class="ln"></span>
+<span class="ln">verdad = lambda t: lambda f: t</span>
+<span class="ln">falso = lambda t: lambda f: f</span>
+<span class="ln">no = lambda p: p(falso)(verdad)</span>
+<span class="ln">y_ = lambda p: lambda q: p(q)(p)</span>
+<span class="ln"></span>
+<span class="ln">def a_int(n):</span>
+<span class="ln">    """Lee un numeral: aplica «+1» n veces a 0."""</span>
+<span class="ln">    return n(lambda k: k + 1)(0)</span>
+<span class="ln"></span>
+<span class="ln">def de_int(k):</span>
+<span class="ln">    """Escribe el numeral de k."""</span>
+<span class="ln">    return cero if k == 0 else suc(de_int(k - 1))</span>
+<span class="ln"></span>
+<span class="ln">def a_bool(b):</span>
+<span class="ln">    return b(True)(False)</span>
+<span class="ln"></span>
+<span class="ln">dos, tres = de_int(2), de_int(3)</span>
+<span class="ln">print("2 + 3 =", a_int(suma(dos)(tres)))</span>
+<span class="ln">print("2 * 3 =", a_int(mult(dos)(tres)))</span>
+<span class="ln">print("2 ^ 3 =", a_int(pot(dos)(tres)))</span>
+<span class="ln">print("no verdad =", a_bool(no(verdad)), "| y_ verdad falso =", a_bool(y_(verdad)(falso)))</span>
+<span class="ln">print("si verdad entonces 10 si no 20:", verdad(10)(20))</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 33 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python church.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 church.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Cambia <code>dos, tres = de_int(2), de_int(3)</code> por <code>de_int(4), de_int(4)</code> y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> el programa imprime 5, 6 y 8, el resultado de <span class="math">2 + 3</span>, <span class="math">2 \cdot 3</span> y <span class="math">2^3</span> hecho solo con funciones; los numerales no guardan ningún entero, y <code>a_int</code> solo lo recupera aplicando «+1» <span class="math">n</span> veces. La última línea muestra el condicional como <code>verdad(10)(20)</code>: el booleano elige. Con 4 y 4 sale <span class="math">4^4 = 256</span> (la tercera línea). Python evalúa los argumentos antes de llamar (paso por valor), así que aquí no se ve la diferencia entre órdenes del laboratorio.</p></div></section>
+<section><h2>Recursión sin nombres: el combinador Y</h2><div class="prose"><p>En el cálculo lambda una función <b>no puede mencionarse a sí misma</b>: no hay <code>let rec</code>, porque no hay nombres para las funciones, solo parámetros. ¿Cómo se escribe entonces el factorial? La idea es la del capítulo 5 puesta al revés. En vez de que <span class="math">f</span> se llame a sí misma, <span class="math">f</span> recibe a «sí misma» como parámetro. Para el factorial:</p><div class="math-display">G = \lambda f.\,\lambda n.\,\textsf{if}\;(\textsf{iszero}\;n)\;\overline{1}\;(\textsf{mult}\;n\;(f\;(\textsf{pred}\;n))).</div><p><span class="math">G</span> no es el factorial: es una <b>receta</b> que, dada una función <span class="math">f</span> que ya calcula bien los factoriales más chicos, devuelve una que calcula uno más. El factorial es lo que queda <b>fijo</b> al aplicarle la receta: <span class="math">\textsf{fact} = G\,\textsf{fact}</span>. Hace falta algo que encuentre esa solución.</p></div><div class="enunciado enunciado-definicion" id="c6-def-y"><p class="enunciado-t"><b>Definición 6.8</b> <span class="nombre">(el combinador Y)</span></p><div class="math-display">Y = \lambda f.\,(\lambda x.\,f\,(x\,x))\,(\lambda x.\,f\,(x\,x)).</div></div><div class="enunciado enunciado-teorema" id="c6-teo-ptofijo"><p class="enunciado-t"><b>Teorema 6.9</b> <span class="nombre">(del punto fijo)</span></p><p>Para todo término <span class="math">F</span> existe un término <span class="math">X</span> tal que <span class="math">X =_\beta F\,X</span>. En concreto, <span class="math">X = Y\,F</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-teo-ptofijo">Teorema 6.9</a></summary><p>Sea <span class="math">W = (\lambda x.\,F\,(x\,x))\,(\lambda x.\,F\,(x\,x))</span>. Por <code>Beta</code> con <span class="math">f := F</span>, <span class="math">Y\,F \to_\beta W</span>. Por <code>Beta</code> otra vez, con <span class="math">x := \lambda x.\,F\,(x\,x)</span>, se obtiene <span class="math">W \to_\beta F\,((\lambda x.\,F\,(x\,x))\,(\lambda x.\,F\,(x\,x))) = F\,W</span>. Entonces <span class="math">Y\,F \to_\beta W \to_\beta F\,W</span>. Por otro lado <span class="math">Y\,F \to_\beta W</span> implica <span class="math">F\,(Y\,F) \to_\beta F\,W</span> por <code>App-D</code>. Los dos extremos, <span class="math">Y\,F</span> y <span class="math">F\,(Y\,F)</span>, llegan a <span class="math">F\,W</span>, así que <span class="math">Y\,F =_\beta F\,(Y\,F)</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><figure class="fig fig-esquema" id="06-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:780px" role="img" aria-label="El combinador Y desenrolla la recursión. Y g se reduce en un paso a (lambda x. g (x x)) (lambda x. g (x x)); un paso más da g aplicado a ese mismo término; otro paso, g (g de ese mismo término), y así sin fin. Cada vuelta deja una g más por fuera: Y g se comporta como g (Y g), sin que g tenga que conocer su propio nombre. A un lado, la versión Z para lenguajes estrictos, que retrasa el x x detrás de una abstracción.">
+<defs><marker id="c6d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<rect x="205.0" y="20.0" width="90" height="40" rx="8" class="c-tra"/>
+<text x="250" y="44" class="t t-mono t-s" text-anchor="middle">Y g</text>
+<path d="M250 60L250 96" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c6d5-a)"/>
+<text x="262" y="82" class="t" text-anchor="start">β con f := g</text>
+<rect x="85.0" y="96.0" width="330" height="40" rx="8" class="caja"/>
+<text x="250" y="120" class="t t-mono t-s" text-anchor="middle">(λx. g (x x)) (λx. g (x x))</text>
+<path d="M250 136L250 172" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c6d5-a)"/>
+<text x="262" y="158" class="t" text-anchor="start">β con x := (λx. g (x x))</text>
+<rect x="50.0" y="172.0" width="400" height="40" rx="8" class="caja"/>
+<text x="250" y="196" class="t t-mono t-s" text-anchor="middle">g ((λx. g (x x)) (λx. g (x x)))</text>
+<path d="M250 212L250 248" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c6d5-a)"/>
+<text x="262" y="234" class="t" text-anchor="start">β: el argumento se copia de nuevo</text>
+<rect x="15.0" y="248.0" width="470" height="40" rx="8" class="caja"/>
+<text x="250" y="272" class="t t-mono t-s" text-anchor="middle">g (g ((λx. g (x x)) (λx. g (x x))))</text>
+<text x="250" y="350" class="t t-b" text-anchor="middle" style="font-size:20px">…</text>
+<rect x="520" y="30" width="350" height="150" rx="10" class="caja" style="fill:none"/>
+<text x="536" y="54" class="t" text-anchor="start">Y g  se comporta como  g (Y g):</text>
+<text x="536" y="72" class="t" text-anchor="start">cada β deja una g más por fuera</text>
+<text x="536" y="90" class="t" text-anchor="start">y vuelve a poner el mismo término</text>
+<text x="536" y="108" class="t" text-anchor="start">adentro. g puede llamarse a sí</text>
+<text x="536" y="126" class="t" text-anchor="start">misma sin tener un nombre.</text>
+<rect x="520" y="204" width="350" height="190" rx="10" class="c-apl" style="fill:none"/>
+<text x="536" y="228" class="t t-b k-apl" text-anchor="start">En un lenguaje estricto: Z</text>
+<text x="536" y="252" class="t t-mono t-s" text-anchor="start">Z = λf. (λx. f (λv. x x v))</text>
+<text x="536" y="270" class="t t-mono t-s" text-anchor="start">       (λx. f (λv. x x v))</text>
+<text x="536" y="298" class="t" text-anchor="start">El x x queda dentro de λv. …,</text>
+<text x="536" y="316" class="t" text-anchor="start">así que no se evalúa hasta que</text>
+<text x="536" y="334" class="t" text-anchor="start">alguien lo llama con un argumento.</text>
+<text x="536" y="352" class="t" text-anchor="start">Y, en cambio, se cuelga al evaluar</text>
+<text x="536" y="370" class="t" text-anchor="start">x x antes de aplicar f.</text>
+</svg></div><figcaption><b>Y desenrolla la recursión.</b> <span class="math">Y\,g</span> se reduce a <span class="math">(\lambda x.\,g\,(x\,x))\,(\lambda x.\,g\,(x\,x))</span>, que a su vez da <span class="math">g</span> aplicada a ese mismo término, y otra vez <span class="math">g\,(g\,\ldots)</span>, sin fin. Cada vuelta deja una <span class="math">g</span> más por fuera: <span class="math">Y\,g</span> se comporta como <span class="math">g\,(Y\,g)</span>, sin que <span class="math">g</span> tenga un nombre. A la derecha, la versión <span class="math">Z</span> para lenguajes estrictos.</figcaption></figure><div class="prose"><p>Así que <code>fact</code> <span class="math">= Y\,G</span>: cada vez que <span class="math">G</span> pide a <span class="math">f</span>, se la da otra copia del desenrollado. Esta es la idea que está detrás de <code>let rec</code> y la que viste, de otra forma, en el entorno circular del capítulo 5.</p><p>Pero <span class="math">Y</span> tiene un problema en un lenguaje <b>estricto</b>, uno que evalúa los argumentos antes de aplicar: para reducir <span class="math">Y\,F</span> hay que evaluar <span class="math">x\,x</span> dentro de <span class="math">F\,(x\,x)</span>, y <span class="math">x\,x</span> vuelve a evaluarse a sí mismo; el programa se cuelga <b>antes</b> de usar <span class="math">F</span>. La solución es retrasar <span class="math">x\,x</span> detrás de una función:</p><div class="math-display">Z = \lambda f.\,(\lambda x.\,f\,(\lambda v.\,x\,x\,v))\,(\lambda x.\,f\,(\lambda v.\,x\,x\,v)).</div><p>Como <span class="math">\lambda v.\,x\,x\,v</span> es una función, es un valor, y no se evalúa <span class="math">x\,x</span> hasta que alguien la llama con un argumento.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Y se cuelga y Z funciona</h3></div><p>Vas a escribir el factorial como receta <span class="math">G</span> y a probar los dos combinadores en Python, que es un lenguaje estricto. Necesitas Python 3.</p><ol class="steps"><li><span>Guarda este programa como <code>ptofijo.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""El combinador Y se cuelga en un lenguaje estricto; Z, no (capítulo 6)."""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">sys.stdout.reconfigure(encoding="utf-8")</span>
+<span class="ln"></span>
+<span class="ln">Y = lambda f: (lambda x: f(x(x)))(lambda x: f(x(x)))</span>
+<span class="ln">Z = lambda f: (lambda x: f(lambda v: x(x)(v)))(lambda x: f(lambda v: x(x)(v)))</span>
+<span class="ln"></span>
+<span class="ln"># el factorial sin que la función conozca su propio nombre: recibe «fact» como parámetro</span>
+<span class="ln">paso_fact = lambda fact: lambda n: 1 if n == 0 else n * fact(n - 1)</span>
+<span class="ln"></span>
+<span class="ln">try:</span>
+<span class="ln">    print(Y(paso_fact)(5))</span>
+<span class="ln">except RecursionError:</span>
+<span class="ln">    print("Y se cuelga: Python evalúa x(x) antes de llamar a f (RecursionError)")</span>
+<span class="ln"></span>
+<span class="ln">fact = Z(paso_fact)</span>
+<span class="ln">print("Z:", [fact(n) for n in range(7)])</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python ptofijo.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 ptofijo.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>En <code>Z</code>, cambia <code>lambda v: x(x)(v)</code> por <code>x(x)</code> (en las dos partes) y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> con <span class="math">Y</span>, Python agota la pila (<code>RecursionError</code>) sin llegar a calcular nada, porque evalúa <code>x(x)</code> antes de llamar a <code>f</code>. Con <span class="math">Z</span>, el factorial sale: <code>[1, 1, 2, 6, 24, 120, 720]</code>, los mismos factoriales del curso. El tercer paso devuelve <span class="math">Z</span> a <span class="math">Y</span> y reaparece el error: el retraso detrás de <code>lambda v:</code> es lo único que lo evita.</p></div></section>
+<section><h2>El teorema de Church-Rosser: la confluencia, con la demostración por reducción paralela</h2><div class="prose"><p>Hay un problema que el cálculo lambda debe resolver para tener sentido como lenguaje: si un término tiene dos redexes, ¿importa cuál se reduce primero? El diamante de la sección anterior sugiere que no, porque los dos caminos llegan a <span class="math">z\,z</span>, pero un ejemplo no es una demostración. Lo que se quiere es esto.</p></div><div class="enunciado enunciado-teorema" id="c6-teo-cr"><p class="enunciado-t"><b>Teorema 6.10</b> <span class="nombre">(de Church y Rosser (1936): confluencia)</span></p><p>Si <span class="math">M \to_\beta^* N_1</span> y <span class="math">M \to_\beta^* N_2</span>, existe un término <span class="math">P</span> tal que <span class="math">N_1 \to_\beta^* P</span> y <span class="math">N_2 \to_\beta^* P</span>.</p></div><div class="prose"><p>Una propiedad así se llama <b>confluencia</b> (<i>confluence</i>) o propiedad del diamante. Sus consecuencias son el fundamento del cálculo:</p></div><div class="enunciado enunciado-corolario" id="c6-cor-unica"><p class="enunciado-t"><b>Corolario 6.11</b> <span class="nombre">(unicidad de la forma normal y consistencia)</span></p><p>(a) Si <span class="math">M \to_\beta^* N_1</span> y <span class="math">M \to_\beta^* N_2</span> con <span class="math">N_1</span> y <span class="math">N_2</span> formas normales, entonces <span class="math">N_1 =_\alpha N_2</span>. (b) <span class="math">\textsf{true} \neq_\beta \textsf{false}</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-cor-unica">Corolario 6.11</a></summary><p>(a) Por el teorema existe <span class="math">P</span> al que llegan los dos. Como <span class="math">N_1</span> no tiene redexes, <span class="math">N_1 \to_\beta^* P</span> solo puede ser la secuencia vacía: <span class="math">P = N_1</span>. Igual, <span class="math">P = N_2</span>. (b) Si <span class="math">\textsf{true} =_\beta \textsf{false}</span>, por el teorema aplicado a la equivalencia (ejercicio 7) tendrían un reducto común. Pero las dos son formas normales distintas, y por (a) eso es imposible. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>(a) dice que el <b>resultado</b> de un programa no depende de la estrategia, aunque sí el costo y la terminación; (b) dice que el cálculo no es trivial, que no todos los términos son iguales entre sí.</p><p>Una prueba natural sería por un diamante de un solo paso: «si <span class="math">M \to_\beta N_1</span> y <span class="math">M \to_\beta N_2</span>, existe <span class="math">P</span> con <span class="math">N_1 \to_\beta P</span> y <span class="math">N_2 \to_\beta P</span>», y pegarlos. Pero <b>es falso</b>: en ese diamante, <span class="math">M = (\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)</span> llega en un paso a <span class="math">N_2 = (\lambda x.\,x\,x)\,z</span>, que da <span class="math">z\,z</span> en un solo paso, y a <span class="math">N_1 = (\lambda y.\,y)\,z\,((\lambda y.\,y)\,z)</span>, que necesita <b>dos</b>. Reducir el argumento <i>después</i> lo duplicó. La solución, de William Tait y Per Martin-Löf, es una relación nueva que reduce <b>varios redexes a la vez</b>.</p></div><div class="enunciado enunciado-definicion" id="c6-def-paralela"><p class="enunciado-t"><b>Definición 6.12</b> <span class="nombre">(reducción paralela)</span></p><p>La <b>reducción paralela</b> (<i>parallel reduction</i>) <span class="math">\Rightarrow</span> es la menor relación entre términos tal que</p><div class="math-display">\dfrac{}{x \Rightarrow x}\;\textsf{Var} \qquad\qquad \dfrac{M \Rightarrow M'}{\lambda x.\,M \Rightarrow \lambda x.\,M'}\;\textsf{Abs}</div><div class="math-display">\dfrac{M \Rightarrow M' \quad N \Rightarrow N'}{M\,N \Rightarrow M'\,N'}\;\textsf{App} \qquad\qquad \dfrac{M \Rightarrow M' \quad N \Rightarrow N'}{(\lambda x.\,M)\,N \Rightarrow M'[x := N']}\;\textsf{Beta-par}</div></div><div class="prose"><p>En un paso paralelo se reducen <b>todos los redexes que se quiera</b> (también ninguno: <span class="math">\textsf{Var}</span>, <span class="math">\textsf{Abs}</span> y <span class="math">\textsf{App}</span> dan <span class="math">M \Rightarrow M</span>), cada uno <b>una sola vez</b>, y los redexes anidados se reducen antes. Es justo lo que le faltaba a <span class="math">N_1</span>: <span class="math">N_1 = (\lambda y.\,y)\,z\,((\lambda y.\,y)\,z) \Rightarrow z\,z</span> en <b>un</b> paso paralelo.</p><p>El plan de la demostración tiene tres etapas y cada una tiene su lema (la figura siguiente las resume): (1) <span class="math">\to_\beta</span> y <span class="math">\Rightarrow</span> tienen la misma <b>clausura transitiva y reflexiva</b> (<i>reflexive transitive closure</i>: la relación «en cero o más pasos»); (2) <span class="math">\Rightarrow</span> sí tiene la propiedad del diamante; (3) la propiedad del diamante se extiende a la clausura. Seguimos, para (2), la idea de Masako Takahashi (1995): el <b>desarrollo completo</b>.</p></div><figure class="fig fig-esquema" id="06-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 520" style="min-width:780px" role="img" aria-label="El plan de la demostración de Church y Rosser por reducción paralela. Arriba a la izquierda, el enunciado: si M se reduce a N1 y a N2 por beta, existe un P al que llegan los dos. Arriba a la derecha, el paso clave: si M se reduce en paralelo a M1 y a M2, los dos llegan en paralelo a M estrella, el desarrollo completo de M; es la propiedad del diamante. Abajo, el mosaico: pegar diamantes en una cuadrícula de m por n pasa de un diamante a la confluencia de la clausura reflexiva y transitiva. Como beta estrella y paralelo estrella son la misma relación, la confluencia vale para beta.">
+<defs><marker id="c6d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c6d6-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c6d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c6d6-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs>
+<text x="30" y="26" class="t t-xs t-b k-red" text-anchor="start">LO QUE SE QUIERE</text>
+<circle cx="200" cy="60" r="20" class="caja"/>
+<text x="200" y="65" class="t t-b" text-anchor="middle">M</text>
+<circle cx="90" cy="150" r="20" class="caja"/>
+<text x="90" y="155" class="t t-b" text-anchor="middle">N₁</text>
+<circle cx="310" cy="150" r="20" class="caja"/>
+<text x="310" y="155" class="t t-b" text-anchor="middle">N₂</text>
+<circle cx="200" cy="240" r="20" class="c-enl"/>
+<text x="200" y="245" class="t t-b" text-anchor="middle">P</text>
+<path d="M184 74L106 136" class="ln" style="stroke:var(--c-red);stroke-width:1.8" marker-end="url(#c6d6-r)"/>
+<text x="120" y="96" class="t t-mono" text-anchor="end" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">→β*</text>
+<path d="M216 74L294 136" class="ln" style="stroke:var(--c-red);stroke-width:1.8" marker-end="url(#c6d6-r)"/>
+<text x="280" y="96" class="t t-mono" text-anchor="start" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">→β*</text>
+<path d="M106 164L184 226" class="ln" style="stroke:var(--c-enl);stroke-width:1.8" stroke-dasharray="5 3" marker-end="url(#c6d6-g)"/>
+<text x="120" y="205" class="t t-mono" text-anchor="end" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">→β*</text>
+<path d="M294 164L216 226" class="ln" style="stroke:var(--c-enl);stroke-width:1.8" stroke-dasharray="5 3" marker-end="url(#c6d6-g)"/>
+<text x="280" y="205" class="t t-mono" text-anchor="start" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">→β*</text>
+<text x="200" y="282" class="t t-b" text-anchor="middle">Church-Rosser</text>
+<text x="470" y="26" class="t t-xs t-b k-apl" text-anchor="start">LO QUE SE DEMUESTRA PRIMERO</text>
+<circle cx="670" cy="60" r="20" class="caja"/>
+<text x="670" y="65" class="t t-b" text-anchor="middle">M</text>
+<circle cx="560" cy="150" r="20" class="caja"/>
+<text x="560" y="155" class="t t-b" text-anchor="middle">M₁</text>
+<circle cx="780" cy="150" r="20" class="caja"/>
+<text x="780" y="155" class="t t-b" text-anchor="middle">M₂</text>
+<circle cx="670" cy="240" r="20" class="c-enl"/>
+<text x="670" y="245" class="t t-b" text-anchor="middle">M*</text>
+<path d="M654 74L576 136" class="ln" style="stroke:var(--c-apl);stroke-width:1.8" marker-end="url(#c6d6-p)"/>
+<text x="590" y="96" class="t t-b" text-anchor="end" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⇒</text>
+<path d="M686 74L764 136" class="ln" style="stroke:var(--c-apl);stroke-width:1.8" marker-end="url(#c6d6-p)"/>
+<text x="750" y="96" class="t t-b" text-anchor="start" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⇒</text>
+<path d="M576 164L654 226" class="ln" style="stroke:var(--c-enl);stroke-width:1.8" marker-end="url(#c6d6-g)"/>
+<text x="590" y="205" class="t t-b" text-anchor="end" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⇒</text>
+<path d="M764 164L686 226" class="ln" style="stroke:var(--c-enl);stroke-width:1.8" marker-end="url(#c6d6-g)"/>
+<text x="750" y="205" class="t t-b" text-anchor="start" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⇒</text>
+<text x="670" y="282" class="t t-b" text-anchor="middle">propiedad del diamante de ⇒</text>
+<text x="700" y="236" class="t t-s" text-anchor="start">M* = desarrollo completo de M</text>
+<rect x="30" y="304" width="840" height="2" rx="0" class="caja" style="fill:var(--line);stroke:none"/>
+<text x="30" y="330" class="t t-xs t-b k-tra" text-anchor="start">DE UN DIAMANTE A LA CONFLUENCIA: EL MOSAICO</text>
+<circle cx="110" cy="372" r="5" class="c-tra"/>
+<path d="M117 372L202 372" class="ln" style="stroke:var(--c-apl);stroke-width:1.6" marker-end="url(#c6d6-p)"/>
+<path d="M110 379L110 420" class="ln" style="stroke:var(--c-apl);stroke-width:1.6" marker-end="url(#c6d6-p)"/>
+<circle cx="210" cy="372" r="5" class="c-tra"/>
+<path d="M217 372L302 372" class="ln" style="stroke:var(--c-apl);stroke-width:1.6" marker-end="url(#c6d6-p)"/>
+<path d="M210 379L210 420" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="310" cy="372" r="5" class="c-tra"/>
+<path d="M317 372L402 372" class="ln" style="stroke:var(--c-apl);stroke-width:1.6" marker-end="url(#c6d6-p)"/>
+<path d="M310 379L310 420" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="410" cy="372" r="5" class="c-tra"/>
+<path d="M410 379L410 420" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="110" cy="428" r="5" class="c-tra"/>
+<path d="M117 428L202 428" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<path d="M110 435L110 476" class="ln" style="stroke:var(--c-apl);stroke-width:1.6" marker-end="url(#c6d6-p)"/>
+<circle cx="210" cy="428" r="5" class="c-tra"/>
+<path d="M217 428L302 428" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<path d="M210 435L210 476" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="310" cy="428" r="5" class="c-tra"/>
+<path d="M317 428L402 428" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<path d="M310 435L310 476" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="410" cy="428" r="5" class="c-tra"/>
+<path d="M410 435L410 476" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="110" cy="484" r="5" class="c-tra"/>
+<path d="M117 484L202 484" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="210" cy="484" r="5" class="c-tra"/>
+<path d="M217 484L302 484" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="310" cy="484" r="5" class="c-tra"/>
+<path d="M317 484L402 484" class="ln" style="stroke:var(--c-enl);stroke-width:1.6" marker-end="url(#c6d6-g)"/>
+<circle cx="410" cy="484" r="5" class="c-tra"/>
+<text x="94" y="376" class="t t-b t-s" text-anchor="end">M</text>
+<text x="424" y="488" class="t t-b t-s" text-anchor="start">P</text>
+<text x="260.0" y="358" class="t t-mono" text-anchor="middle">M ⇒ ⇒ ⇒ N₂   (m pasos)</text>
+<text x="76" y="428" class="t t-mono" text-anchor="end">n pasos</text>
+<text x="470" y="360" class="t" text-anchor="start">1. →β ⊆ ⇒ ⊆ →β*: las dos relaciones</text>
+<text x="470" y="384" class="t" text-anchor="start">    tienen la misma clausura.</text>
+<text x="470" y="408" class="t" text-anchor="start">2. ⇒ tiene el diamante: cualquier</text>
+<text x="470" y="432" class="t" text-anchor="start">    M ⇒ M₁ se completa hasta M*.</text>
+<text x="470" y="456" class="t" text-anchor="start">3. Cada celda del mosaico es un diamante:</text>
+<text x="470" y="480" class="t" text-anchor="start">    ⇒* confluye, y entonces →β* también.</text>
+</svg></div><figcaption><b>El plan de la demostración.</b> Arriba a la izquierda, lo que se quiere demostrar. Arriba a la derecha, el paso clave: de <span class="math">M</span>, cualquier reducción paralela a <span class="math">M_1</span> o a <span class="math">M_2</span> puede completarse hasta <span class="math">M^*</span>, el desarrollo completo de <span class="math">M</span>. Abajo, el mosaico: con diamantes de un paso se llena una cuadrícula de <span class="math">m</span> por <span class="math">n</span> y la esquina opuesta es el <span class="math">P</span> buscado.</figcaption></figure><div class="prose"><p><b>Etapa 1.</b> Primero un lema de rutina y otro de sustitución.</p></div><div class="enunciado enunciado-lema" id="c6-lema-refl"><p class="enunciado-t"><b>Lema 6.13</b> <span class="nombre">(reflexividad y variables libres)</span></p><p>(a) Para todo <span class="math">M</span>, <span class="math">M \Rightarrow M</span>. (b) Si <span class="math">M \Rightarrow M'</span>, entonces <span class="math">\mathrm{FV}(M') \subseteq \mathrm{FV}(M)</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-lema-refl">Lema 6.13</a></summary><p>(a) Por inducción en <span class="math">M</span>: <span class="math">x \Rightarrow x</span> por <code>Var</code>; <span class="math">\lambda x.\,M \Rightarrow \lambda x.\,M</span> por <code>Abs</code> con la hipótesis; <span class="math">M\,N \Rightarrow M\,N</span> por <code>App</code>. (b) Por inducción en la derivación. Para <code>Var</code>, <code>Abs</code> y <code>App</code> es inmediato. Para <code>Beta-par</code>, <span class="math">\mathrm{FV}(M'[x := N']) \subseteq (\mathrm{FV}(M') \setminus \{x\}) \cup \mathrm{FV}(N') \subseteq (\mathrm{FV}(M) \setminus \{x\}) \cup \mathrm{FV}(N) = \mathrm{FV}((\lambda x.\,M)\,N)</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-lema" id="c6-lema-inclusion"><p class="enunciado-t"><b>Lema 6.14</b> <span class="nombre">(las clausuras coinciden)</span></p><p>Si <span class="math">M \to_\beta N</span> entonces <span class="math">M \Rightarrow N</span>; y si <span class="math">M \Rightarrow N</span> entonces <span class="math">M \to_\beta^* N</span>. En consecuencia, <span class="math">\Rightarrow^*</span> y <span class="math">\to_\beta^*</span> son la misma relación.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-lema-inclusion">Lema 6.14</a></summary><p>Primera parte, por inducción en la derivación de <span class="math">M \to_\beta N</span>. <code>Beta</code>: <span class="math">(\lambda x.\,M)\,N \to_\beta M[x := N]</span> es un caso de <code>Beta-par</code> con <span class="math">M \Rightarrow M</span> y <span class="math">N \Rightarrow N</span> (lema <a class="ref" href="#c6-lema-refl">Lema 6.13</a>). <code>Abs</code>: de <span class="math">M \Rightarrow M'</span> sale <span class="math">\lambda x.\,M \Rightarrow \lambda x.\,M'</span>. <code>App-I</code> y <code>App-D</code>: por <code>App</code> y la reflexividad del otro lado.</p><p>Segunda parte, por inducción en la derivación de <span class="math">M \Rightarrow N</span>. <code>Var</code> se cumple con cero pasos. Para <code>Abs</code> y <code>App</code> se juntan los pasos de las hipótesis dentro del contexto, lo que permiten las reglas <code>Abs</code>, <code>App-I</code> y <code>App-D</code>. Para <code>Beta-par</code>, de <span class="math">M \to_\beta^* M'</span> y <span class="math">N \to_\beta^* N'</span> se tiene <span class="math">(\lambda x.\,M)\,N \to_\beta^* (\lambda x.\,M')\,N' \to_\beta M'[x := N']</span>. Entonces <span class="math">\to_\beta \subseteq \Rightarrow \subseteq \to_\beta^*</span>, y al cerrar por transitividad, <span class="math">\to_\beta^* = \Rightarrow^*</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p><b>Etapa 2.</b> El corazón: la reducción paralela se lleva bien con la sustitución. Primero un hecho puramente sintáctico, sobre cómo se intercambian dos sustituciones.</p></div><div class="enunciado enunciado-lema" id="c6-lema-sust-sint"><p class="enunciado-t"><b>Lema 6.15</b> <span class="nombre">(intercambio de sustituciones)</span></p><p>Si <span class="math">x \neq y</span> y <span class="math">x \notin \mathrm{FV}(L)</span>, entonces</p><div class="math-display">M[x := N][y := L] = M[y := L][x := N[y := L]].</div></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-lema-sust-sint">Lema 6.15</a></summary><p>Por inducción en <span class="math">M</span> (con la convención de las variables: una variable ligada es distinta de <span class="math">x</span>, de <span class="math">y</span> y de las libres de <span class="math">N</span> y <span class="math">L</span>). Si <span class="math">M = x</span>: el lado izquierdo es <span class="math">N[y := L]</span> y el derecho, <span class="math">x[x := N[y := L]] = N[y := L]</span>. Si <span class="math">M = y</span>: el izquierdo es <span class="math">y[y := L] = L</span>; el derecho, <span class="math">L[x := N[y := L]] = L</span>, porque <span class="math">x \notin \mathrm{FV}(L)</span>. Si <span class="math">M = z</span> distinta de las dos, ambos lados son <span class="math">z</span>. Si <span class="math">M = M_1\,M_2</span>, se aplica la hipótesis a cada parte. Si <span class="math">M = \lambda z.\,P</span>, ambos lados son <span class="math">\lambda z.\,(\cdots)</span> con la hipótesis sobre <span class="math">P</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-lema" id="c6-lema-sust-par"><p class="enunciado-t"><b>Lema 6.16</b> <span class="nombre">(la sustitución respeta la reducción paralela)</span></p><p>Si <span class="math">M \Rightarrow M'</span> y <span class="math">N \Rightarrow N'</span>, entonces <span class="math">M[x := N] \Rightarrow M'[x := N']</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-lema-sust-par">Lema 6.16</a></summary><p>Por inducción en la derivación de <span class="math">M \Rightarrow M'</span>.</p><p><i><code>Var</code>.</i> <span class="math">M = M' = y</span>. Si <span class="math">y = x</span>, <span class="math">M[x := N] = N \Rightarrow N' = M'[x := N']</span>. Si <span class="math">y \neq x</span>, ambos lados son <span class="math">y</span> y vale <code>Var</code>.</p><p><i><code>Abs</code>.</i> <span class="math">M = \lambda y.\,P</span>, <span class="math">M' = \lambda y.\,P'</span> con <span class="math">P \Rightarrow P'</span>. Por la convención <span class="math">y \neq x</span> y <span class="math">y \notin \mathrm{FV}(N)</span>, y por el lema <a class="ref" href="#c6-lema-refl">Lema 6.13</a>, parte (b), <span class="math">y \notin \mathrm{FV}(N')</span>. Entonces <span class="math">M[x := N] = \lambda y.\,P[x := N] \Rightarrow \lambda y.\,P'[x := N'] = M'[x := N']</span>, por la hipótesis y <code>Abs</code>.</p><p><i><code>App</code>.</i> <span class="math">M = P\,Q</span>, <span class="math">M' = P'\,Q'</span>, con <span class="math">P \Rightarrow P'</span> y <span class="math">Q \Rightarrow Q'</span>. La hipótesis da <span class="math">P[x := N] \Rightarrow P'[x := N']</span> y lo mismo para <span class="math">Q</span>, y se aplica <code>App</code>.</p><p><i><code>Beta-par</code>.</i> <span class="math">M = (\lambda y.\,P)\,Q</span> y <span class="math">M' = P'[y := Q']</span> con <span class="math">P \Rightarrow P'</span> y <span class="math">Q \Rightarrow Q'</span>. Con <span class="math">y \neq x</span> y <span class="math">y \notin \mathrm{FV}(N)</span>, <span class="math">M[x := N] = (\lambda y.\,P[x := N])\,Q[x := N]</span>. Por la hipótesis, <span class="math">P[x := N] \Rightarrow P'[x := N']</span> y <span class="math">Q[x := N] \Rightarrow Q'[x := N']</span>, y <code>Beta-par</code> da</p><div class="math-display">M[x := N] \Rightarrow P'[x := N'][y := Q'[x := N']].</div><p>Por el lema <a class="ref" href="#c6-lema-sust-sint">Lema 6.15</a> (con los papeles de <span class="math">x</span> e <span class="math">y</span> cambiados: <span class="math">y \neq x</span> y <span class="math">y \notin \mathrm{FV}(N')</span>) ese término es <span class="math">P'[y := Q'][x := N'] = M'[x := N']</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Para el diamante hace falta un candidato a «el término al que todos llegan». Es el resultado de reducir <b>todos los redexes a la vez</b>:</p></div><div class="enunciado enunciado-definicion" id="c6-def-desarrollo"><p class="enunciado-t"><b>Definición 6.17</b> <span class="nombre">(desarrollo completo)</span></p><p>El <b>desarrollo completo</b> (<i>complete development</i>) <span class="math">M^*</span> de un término se define por recursión sobre <span class="math">M</span>:</p><div class="math-display">\begin{aligned}
+x^* &amp;= x, &amp; (\lambda x.\,M)^* &amp;= \lambda x.\,M^*,\\
+(M\,N)^* &amp;= M^*\,N^* \quad \text{si } M \text{ no es una abstracción}, &amp; ((\lambda x.\,M)\,N)^* &amp;= M^*[x := N^*].
+\end{aligned}</div></div><div class="prose"><p>Por ejemplo, <span class="math">(\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)</span> tiene desarrollo completo <span class="math">z\,z</span>, justo el término al que se llegaba por los dos caminos del diamante. La definición reduce de un golpe todos los redexes visibles del término; los que <b>aparecen</b> al sustituir quedan para la vuelta siguiente. Es la jugada máxima de un paso paralelo desde <span class="math">M</span>. Lo importante es que <b>cualquier</b> otra reducción paralela desde <span class="math">M</span> todavía puede completarse hasta ella:</p></div><div class="enunciado enunciado-lema" id="c6-lema-takahashi"><p class="enunciado-t"><b>Lema 6.18</b> <span class="nombre">(de Takahashi)</span></p><p>Si <span class="math">M \Rightarrow M'</span>, entonces <span class="math">M' \Rightarrow M^*</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-lema-takahashi">Lema 6.18</a></summary><p>Por inducción en la derivación de <span class="math">M \Rightarrow M'</span>.</p><p><i><code>Var</code>.</i> <span class="math">M = M' = x = M^*</span>, y <span class="math">x \Rightarrow x</span>.</p><p><i><code>Abs</code>.</i> <span class="math">M = \lambda x.\,P</span>, <span class="math">M' = \lambda x.\,P'</span> con <span class="math">P \Rightarrow P'</span>. Por hipótesis, <span class="math">P' \Rightarrow P^*</span>, y por <code>Abs</code>, <span class="math">M' = \lambda x.\,P' \Rightarrow \lambda x.\,P^* = M^*</span>.</p><p><i><code>App</code>.</i> <span class="math">M = P\,Q</span>, <span class="math">M' = P'\,Q'</span>, con <span class="math">P \Rightarrow P'</span> y <span class="math">Q \Rightarrow Q'</span>. Por hipótesis, <span class="math">P' \Rightarrow P^*</span> y <span class="math">Q' \Rightarrow Q^*</span>. Hay dos casos según <span class="math">P</span>. Si <span class="math">P</span> <b>no</b> es una abstracción, <span class="math">M^* = P^*\,Q^*</span> y por <code>App</code>, <span class="math">P'\,Q' \Rightarrow P^*\,Q^*</span>. Si <span class="math">P = \lambda y.\,R</span>, entonces <span class="math">M^* = R^*[y := Q^*]</span>; como <span class="math">P \Rightarrow P'</span> y la única regla que puede tener una abstracción a la izquierda es <code>Abs</code>, es <span class="math">P' = \lambda y.\,R'</span> con <span class="math">R \Rightarrow R'</span>, y por hipótesis <span class="math">R' \Rightarrow R^*</span>. Entonces <code>Beta-par</code> da <span class="math">(\lambda y.\,R')\,Q' \Rightarrow R^*[y := Q^*] = M^*</span>.</p><p><i><code>Beta-par</code>.</i> <span class="math">M = (\lambda y.\,R)\,Q</span> y <span class="math">M' = R'[y := Q']</span> con <span class="math">R \Rightarrow R'</span> y <span class="math">Q \Rightarrow Q'</span>. Por hipótesis, <span class="math">R' \Rightarrow R^*</span> y <span class="math">Q' \Rightarrow Q^*</span>, y el lema <a class="ref" href="#c6-lema-sust-par">Lema 6.16</a> da <span class="math">R'[y := Q'] \Rightarrow R^*[y := Q^*] = M^*</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-corolario" id="c6-cor-diamante"><p class="enunciado-t"><b>Corolario 6.19</b> <span class="nombre">(el diamante de ⇒)</span></p><p>Si <span class="math">M \Rightarrow M_1</span> y <span class="math">M \Rightarrow M_2</span>, existe <span class="math">P</span> con <span class="math">M_1 \Rightarrow P</span> y <span class="math">M_2 \Rightarrow P</span>. (Basta <span class="math">P = M^*</span>.)</p></div><div class="prose"><p><b>Etapa 3.</b> Falta pasar del diamante de un paso al de cualquier número de pasos, lo que en la figura es el mosaico.</p></div><div class="enunciado enunciado-lema" id="c6-lema-mosaico"><p class="enunciado-t"><b>Lema 6.20</b> <span class="nombre">(el mosaico)</span></p><p>Si una relación <span class="math">\Rightarrow</span> tiene la propiedad del diamante, también la tiene <span class="math">\Rightarrow^*</span>: si <span class="math">M \Rightarrow^* N_1</span> y <span class="math">M \Rightarrow^* N_2</span>, existe <span class="math">P</span> con <span class="math">N_1 \Rightarrow^* P</span> y <span class="math">N_2 \Rightarrow^* P</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-lema-mosaico">Lema 6.20</a></summary><p>Primero, un solo paso contra muchos: si <span class="math">M \Rightarrow N_1</span> y <span class="math">M \Rightarrow^n N_2</span>, existe <span class="math">P</span> con <span class="math">N_1 \Rightarrow^n P</span> y <span class="math">N_2 \Rightarrow P</span>. Por inducción en <span class="math">n</span>. Con <span class="math">n = 0</span>, <span class="math">N_2 = M</span> y <span class="math">P = N_1</span>. Si <span class="math">M \Rightarrow^{n} N_2' \Rightarrow N_2</span>: por la hipótesis hay <span class="math">P'</span> con <span class="math">N_1 \Rightarrow^{n} P'</span> y <span class="math">N_2' \Rightarrow P'</span>; el diamante aplicado a <span class="math">N_2' \Rightarrow N_2</span> y <span class="math">N_2' \Rightarrow P'</span> da <span class="math">P</span> con <span class="math">N_2 \Rightarrow P</span> y <span class="math">P' \Rightarrow P</span>; entonces <span class="math">N_1 \Rightarrow^{n+1} P</span>. Ahora, muchos contra muchos, por inducción en <span class="math">m</span> en <span class="math">M \Rightarrow^m N_1</span>. Con <span class="math">m = 0</span>, <span class="math">N_1 = M</span> y <span class="math">P = N_2</span>. Si <span class="math">M \Rightarrow^{m} N_1' \Rightarrow N_1</span>: por la hipótesis hay <span class="math">P'</span> con <span class="math">N_1' \Rightarrow^* P'</span> y <span class="math">N_2 \Rightarrow^* P'</span>. Por la parte anterior aplicada a <span class="math">N_1' \Rightarrow N_1</span> y <span class="math">N_1' \Rightarrow^* P'</span>, hay <span class="math">P</span> con <span class="math">N_1 \Rightarrow^* P</span> y <span class="math">P' \Rightarrow P</span>; entonces <span class="math">N_2 \Rightarrow^* P</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Ya se tiene todo.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c6-teo-cr">Teorema 6.10</a></summary><p>Sean <span class="math">M \to_\beta^* N_1</span> y <span class="math">M \to_\beta^* N_2</span>. Por el lema <a class="ref" href="#c6-lema-inclusion">Lema 6.14</a>, <span class="math">M \Rightarrow^* N_1</span> y <span class="math">M \Rightarrow^* N_2</span>. Por el corolario <a class="ref" href="#c6-cor-diamante">Corolario 6.19</a>, <span class="math">\Rightarrow</span> tiene la propiedad del diamante, y por el lema <a class="ref" href="#c6-lema-mosaico">Lema 6.20</a> la tiene <span class="math">\Rightarrow^*</span>: existe <span class="math">P</span> con <span class="math">N_1 \Rightarrow^* P</span> y <span class="math">N_2 \Rightarrow^* P</span>. Otra vez por el lema <a class="ref" href="#c6-lema-inclusion">Lema 6.14</a>, <span class="math">\Rightarrow^*</span> es <span class="math">\to_\beta^*</span>, y se obtiene <span class="math">N_1 \to_\beta^* P</span> y <span class="math">N_2 \to_\beta^* P</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Dos observaciones. La demostración usa la convención de las variables como atajo: lo riguroso es trabajar con <i>clases de términos módulo α</i>, donde la sustitución está bien definida, y comprobar que todo lo anterior respeta esa equivalencia; esa parte es larga y de rutina. Y la reducción paralela es una herramienta de <b>demostración</b>, no una estrategia de evaluación: un paso paralelo puede costar muchos pasos β.</p></div></section>
+<section><h2>Ceiba como cálculo lambda con azúcar</h2><div class="prose"><p>Todo lo que Ceiba tiene se traduce al cálculo, y eso es lo que hace de él un <i>núcleo</i>: el resto es <b>azúcar sintáctica</b> (<i>syntactic sugar</i>), como la del <a href="02-sintaxis-concreta-y-abstracta.html">capítulo 2</a>, solo que más profunda.</p><div class="tbl"><table><thead><tr><th>Ceiba</th><th>Cálculo lambda</th></tr></thead><tbody><tr><td><code>fun x -&gt; e</code></td><td><span class="math">\lambda x.\,e</span></td></tr><tr><td><code>f a</code></td><td><span class="math">f\,a</span></td></tr><tr><td><code>let x = e1 in e2</code></td><td><span class="math">(\lambda x.\,e_2)\,e_1</span></td></tr><tr><td><code>if c then a else b</code></td><td><span class="math">c\;a\;b</span> (con booleanos de Church)</td></tr><tr><td><code>a &amp;&amp; b</code></td><td><span class="math">a\;b\;\textsf{false}</span></td></tr><tr><td><code>let rec f = e1 in e2</code></td><td><code>let f = Y (fun f -&gt; e1) in e2</code> (con <span class="math">Z</span> en un lenguaje estricto)</td></tr><tr><td>los enteros <code>0</code>, <code>1</code>, <code>2</code>…</td><td>numerales <span class="math">\overline{0}</span>, <span class="math">\overline{1}</span>, <span class="math">\overline{2}</span>…</td></tr><tr><td><code>[]</code> y <code>x :: xs</code></td><td><span class="math">\textsf{nil}</span> y <span class="math">\textsf{cons}\;x\;xs</span></td></tr><tr><td><code>cabeza</code>, <code>cola</code>, <code>es_vacia</code></td><td>plegados sobre la lista</td></tr></tbody></table></div><p>Una advertencia: en un lenguaje estricto, la traducción de <code>if</code> no es fiel. <span class="math">c\;a\;b</span> evalúa <b>las dos ramas</b> antes de escoger, de modo que <code>if n == 0 then 1 else n * fact (n - 1)</code> entraría en un bucle infinito. Se arregla igual que con <span class="math">Z</span>: se retrasan las ramas detrás de una función, <span class="math">c\,(\lambda u.\,a)\,(\lambda u.\,b)\,I</span>, con <span class="math">I = \lambda x.\,x</span>. En un lenguaje perezoso no hace falta, y por eso el capítulo <a href="08-evaluacion-estricta-y-perezosa.html">8</a> viene justo aquí.</p><p>Esa traducción, nodo por nodo del árbol sintáctico del capítulo 2, es en esencia lo que hace un compilador al reducir un lenguaje a su <b>núcleo</b> (<i>core</i>): GHC (<i>Glasgow Haskell Compiler</i>, el compilador principal de Haskell) traduce Haskell a Core, un cálculo lambda tipado, y el compilador de OCaml tiene una forma intermedia con <code>let</code>, <code>fun</code> y aplicación como piezas centrales. Todo <code>primos.ceiba</code> cabe en esas piezas. Lo que el cálculo lambda puro no tiene, y Ceiba y los lenguajes reales sí, es <i>eficiencia</i> (un entero ocupa una palabra, no <span class="math">n</span> aplicaciones), <b>errores</b> controlados y, sobre todo, <b>tipos</b>: en el <a href="09-sistemas-de-tipos.html">capítulo 9</a> se verá que el cálculo lambda simplemente tipado no puede escribir <span class="math">\Omega</span> ni <span class="math">Y</span>, y por eso todos sus programas terminan, a costa de no poder expresar ciertos programas útiles.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> Las funciones anónimas de Python (<code>lambda</code>), JavaScript (<code>x =&gt; x + 1</code>), Java (desde 2014, con Java 8), C++ y Rust son abstracciones <span class="math">\lambda</span> con clausura. Haskell, Scheme y OCaml se definen como cálculo lambda con azúcar y tipos. Los compiladores de lenguajes funcionales (GHC y el de OCaml) traducen a una forma intermedia que es, casi literalmente, lo que has visto en este capítulo: abstracción, aplicación y <code>let</code>. La confluencia es la razón por la que un compilador puede reordenar, inlinear y simplificar expresiones puras sin cambiar su resultado.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c6-ejr-1"><p class="enunciado-t"><b>Ejercicio 6.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Reduce <span class="math">(\lambda x\,y.\,x)\;a\;((\lambda z.\,z)\;b)</span> a forma normal en orden normal y en orden aplicativo, y cuenta los pasos de cada una.</p></div><details class="pista"><summary>Pista</summary><p>Con <span class="math">K = \lambda x\,y.\,x</span>, el argumento <span class="math">(\lambda z.\,z)\,b</span> es un redex. ¿Importa reducirlo, si <span class="math">K</span> lo va a ignorar?</p></details><details class="solucion"><summary>Solución</summary><p>Orden normal: <span class="math">(\lambda x\,y.\,x)\,a\,((\lambda z.\,z)\,b) \to (\lambda y.\,a)\,((\lambda z.\,z)\,b) \to a</span>. Son 2 pasos y el redex del argumento nunca se reduce. Orden aplicativo: se reduce primero lo interno más a la izquierda, que es <span class="math">(\lambda x\,y.\,x)\,a</span>, y queda <span class="math">(\lambda y.\,a)\,((\lambda z.\,z)\,b)</span>; después el argumento, <span class="math">(\lambda y.\,a)\,b</span>, y por último <span class="math">a</span>. Son 3 pasos. Los dos terminan en <span class="math">a</span>, como pide Church-Rosser.</p></details><div class="ejercicio" id="c6-ejr-2"><p class="enunciado-t"><b>Ejercicio 6.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Calcula <span class="math">(\lambda y.\,x\,y)[x := y\,z]</span> y <span class="math">(\lambda x.\,x\,y)[x := y\,z]</span>. ¿En cuál hay que renombrar?</p></div><details class="pista"><summary>Pista</summary><p>Mira la regla del parámetro de la abstracción: ¿es igual a <span class="math">x</span>? ¿está libre en <span class="math">y\,z</span>?</p></details><details class="solucion"><summary>Solución</summary><p>En <span class="math">(\lambda y.\,x\,y)[x := y\,z]</span> el parámetro es <span class="math">y</span>, distinto de <span class="math">x</span>, pero <span class="math">y \in \mathrm{FV}(y\,z)</span>: hay que renombrar. Queda <span class="math">\lambda y'.\,(y\,z)\,y'</span>. En <span class="math">(\lambda x.\,x\,y)[x := y\,z]</span> el parámetro es <span class="math">x</span>, que ligaría la <span class="math">x</span> a sustituir: no hay nada que sustituir y el resultado es el mismo término, <span class="math">\lambda x.\,x\,y</span>.</p></details><div class="ejercicio" id="c6-ejr-3"><p class="enunciado-t"><b>Ejercicio 6.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra con reducciones que <span class="math">\textsf{and}\;\textsf{true}\;\textsf{false} =_\beta \textsf{false}</span> y que <span class="math">\textsf{or}\;\textsf{false}\;\textsf{true} =_\beta \textsf{true}</span>, con <span class="math">\textsf{or} = \lambda p\,q.\,p\,p\,q</span>.</p></div><details class="pista"><summary>Pista</summary><p>Por <code>Beta</code>, <span class="math">\textsf{and}\;\textsf{true}\;\textsf{false}</span> pasa a <span class="math">\textsf{true}\;\textsf{false}\;\textsf{true}</span>. Recuerda que <span class="math">\textsf{true}</span> devuelve su primer argumento.</p></details><details class="solucion"><summary>Solución</summary><p><span class="math">\textsf{and}\;\textsf{true}\;\textsf{false} \to^* \textsf{true}\;\textsf{false}\;\textsf{true} \to^* \textsf{false}</span>, porque <span class="math">\textsf{true}</span> escoge su primer argumento, <span class="math">\textsf{false}</span>. En el laboratorio, <code>and true false</code> son 4 pasos. Igual: <span class="math">\textsf{or}\;\textsf{false}\;\textsf{true} \to^* \textsf{false}\;\textsf{false}\;\textsf{true} \to^* \textsf{true}</span>, porque <span class="math">\textsf{false}</span> escoge el segundo.</p></details><div class="ejercicio" id="c6-ejr-4"><p class="enunciado-t"><b>Ejercicio 6.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra que <span class="math">\textsf{plus}\;\overline{m}\;\overline{n} =_\beta \overline{m + n}</span> para todos los naturales <span class="math">m</span> y <span class="math">n</span>.</p></div><details class="pista"><summary>Pista</summary><p>Primero comprueba que <span class="math">\overline{k}\;g\;a \to_\beta^* g^k\,a</span> para cualesquiera términos <span class="math">g</span> y <span class="math">a</span>: bastan dos pasos <span class="math">\beta</span>.</p></details><details class="solucion"><summary>Solución</summary><p>Lema: <span class="math">\overline{k}\,g\,a = (\lambda f\,x.\,f^k\,x)\,g\,a \to_\beta (\lambda x.\,g^k\,x)\,a \to_\beta g^k\,a</span>. Con eso, <span class="math">\textsf{plus}\;\overline{m}\;\overline{n} \to_\beta^* \lambda f\,x.\,\overline{m}\,f\,(\overline{n}\,f\,x)</span>, y como <span class="math">\overline{n}\,f\,x \to^* f^n\,x</span>, el cuerpo es <span class="math">\overline{m}\,f\,(f^n\,x) \to^* f^m\,(f^n\,x) = f^{m+n}\,x</span>. El término resultante es <span class="math">\lambda f\,x.\,f^{m+n}\,x = \overline{m + n}</span>.</p></details><div class="ejercicio" id="c6-ejr-5"><p class="enunciado-t"><b>Ejercicio 6.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>El combinador de punto fijo de Turing es <span class="math">\Theta = A\,A</span> con <span class="math">A = \lambda x\,f.\,f\,(x\,x\,f)</span>. Demuestra que <span class="math">\Theta\,F \to_\beta^* F\,(\Theta\,F)</span> <b>literalmente</b> (no solo <span class="math">=_\beta</span>).</p></div><details class="pista"><summary>Pista</summary><p>Aplica <span class="math">A\,A\,F</span> y reduce el redex externo dos veces.</p></details><details class="solucion"><summary>Solución</summary><p><span class="math">\Theta\,F = A\,A\,F = (\lambda x\,f.\,f\,(x\,x\,f))\,A\,F \to_\beta (\lambda f.\,f\,(A\,A\,f))\,F \to_\beta F\,(A\,A\,F) = F\,(\Theta\,F)</span>. Dos pasos y el término de la derecha es literalmente <span class="math">F</span> aplicada a <span class="math">\Theta\,F</span>. A diferencia de <span class="math">Y</span>, aquí no hace falta pasar por una equivalencia.</p></details><div class="ejercicio" id="c6-ejr-6"><p class="enunciado-t"><b>Ejercicio 6.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Comprueba que la reducción de <b>un</b> paso no tiene la propiedad del diamante: da <span class="math">M</span>, <span class="math">N_1</span> y <span class="math">N_2</span> con <span class="math">M \to_\beta N_1</span> y <span class="math">M \to_\beta N_2</span> pero <b>sin</b> ningún <span class="math">P</span> con <span class="math">N_1 \to_\beta P</span> y <span class="math">N_2 \to_\beta P</span> en un paso.</p></div><details class="pista"><summary>Pista</summary><p>Usa un término que duplique su argumento, como <span class="math">(\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)</span>.</p></details><details class="solucion"><summary>Solución</summary><p>Sea <span class="math">M = (\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)</span>, <span class="math">N_1 = (\lambda y.\,y)\,z\,((\lambda y.\,y)\,z)</span> y <span class="math">N_2 = (\lambda x.\,x\,x)\,z</span>. Los reductos de un paso de <span class="math">N_2</span> son solo <span class="math">z\,z</span> (es el único redex). Los de <span class="math">N_1</span> son <span class="math">z\,((\lambda y.\,y)\,z)</span> y <span class="math">(\lambda y.\,y)\,z\,z</span> (hay dos redexes, y ninguno da <span class="math">z\,z</span> en un paso). Como los dos conjuntos no comparten ningún término, no hay <span class="math">P</span>. En dos pasos sí se llega (<span class="math">z\,z</span>), y por eso el teorema usa <span class="math">\to_\beta^*</span> y la reducción paralela.</p></details><div class="ejercicio" id="c6-ejr-7"><p class="enunciado-t"><b>Ejercicio 6.7</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Demuestra que si <span class="math">M =_\beta N</span>, existe <span class="math">P</span> con <span class="math">M \to_\beta^* P</span> y <span class="math">N \to_\beta^* P</span>.</p></div><details class="pista"><summary>Pista</summary><p><span class="math">M =_\beta N</span> significa que hay una cadena <span class="math">M = M_0, M_1, \dots, M_k = N</span> donde cada par consecutivo cumple <span class="math">M_i \to_\beta M_{i+1}</span> o <span class="math">M_{i+1} \to_\beta M_i</span>. Haz inducción en <span class="math">k</span> y usa el teorema.</p></details><details class="solucion"><summary>Solución</summary><p>Por inducción en <span class="math">k</span>. Con <span class="math">k = 0</span>, <span class="math">P = M</span>. Si la cadena de <span class="math">M</span> a <span class="math">M_{k-1}</span> tiene un reducto común <span class="math">P'</span> (<span class="math">M \to^* P'</span> y <span class="math">M_{k-1} \to^* P'</span>): si <span class="math">M_{k-1} \to_\beta M_k</span>, entonces <span class="math">M_{k-1} \to^* P'</span> y <span class="math">M_{k-1} \to^* M_k</span>, así que por Church-Rosser existe <span class="math">P</span> con <span class="math">P' \to^* P</span> y <span class="math">M_k \to^* P</span>; luego <span class="math">M \to^* P</span> y <span class="math">M_k \to^* P</span>. Si <span class="math">M_k \to_\beta M_{k-1}</span>, entonces <span class="math">M_k \to^* M_{k-1} \to^* P'</span>, y <span class="math">P = P'</span>.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Todo lenguaje funcional es cálculo lambda más azúcar: variables, abstracción y aplicación, con un único paso de cálculo, la reducción <span class="math">\beta</span>, bastan para computar todo lo que una máquina de Turing computa. Los números y los booleanos son funciones (numerales de Church), y la recursión no necesita nombres: el combinador <span class="math">Y</span> encuentra el punto fijo de cualquier receta, y su variante <span class="math">Z</span> lo hace en un lenguaje estricto. Hay términos sin forma normal, como <span class="math">\Omega</span>, y la estrategia decide si un término termina, pero <b>no</b> a qué valor llega: el teorema de Church y Rosser, demostrado aquí por reducción paralela (desarrollo completo y mosaico), dice que dos caminos cualesquiera se reencuentran, y de ahí sale que la forma normal, si existe, es única. Ceiba es ese núcleo más una capa de azúcar: <code>let</code>, <code>if</code>, enteros y listas se traducen a <span class="math">\lambda</span>.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Cuáles son las tres piezas del cálculo lambda y cuál es su único paso de cálculo?</summary><p>Variable, abstracción <span class="math">\lambda x.\,M</span> y aplicación <span class="math">M\,N</span>. El paso es la reducción <span class="math">\beta</span>: <span class="math">(\lambda x.\,M)\,N \to M[x := N]</span>.</p></details><details><summary>¿Por qué hace falta renombrar al sustituir?</summary><p>Para evitar la <b>captura</b>: si el término que se inserta tiene una variable libre con el mismo nombre que un parámetro del cuerpo, esa variable quedaría ligada y cambiaría de significado. Se renombra el parámetro (conversión <span class="math">\alpha</span>) antes de sustituir.</p></details><details><summary>¿Qué tiene <span class="math">\Omega</span> de especial?</summary><p>Es un redex que se reduce a sí mismo, así que no tiene forma normal: es el ejemplo más sencillo de un término que no termina.</p></details><details><summary>¿Cómo se representa el número 3 sin números?</summary><p>Como <span class="math">\lambda f\,x.\,f\,(f\,(f\,x))</span>: la función que aplica <span class="math">f</span> tres veces a <span class="math">x</span>.</p></details><details><summary>¿Para qué sirve <span class="math">Y</span> y por qué se cuelga en un lenguaje estricto?</summary><p>Para escribir recursión sin nombres: <span class="math">Y\,F =_\beta F\,(Y\,F)</span>. En un lenguaje estricto se cuelga porque evalúa <span class="math">x\,x</span> antes de usar <span class="math">F</span>; <span class="math">Z</span> lo retrasa detrás de una función.</p></details><details><summary>¿Qué dice el teorema de Church y Rosser y qué se sigue de él?</summary><p>Que si un término se reduce a dos resultados distintos, ambos se reducen a un tercero común. Se sigue que la forma normal, si existe, es única, y que el cálculo no es trivial (por ejemplo, <span class="math">\textsf{true} \neq_\beta \textsf{false}</span>).</p></details><details><summary>¿Qué relación nueva introduce la demostración y qué tiene de bueno?</summary><p>La reducción paralela, que reduce varios redexes a la vez. A diferencia de <span class="math">\to_\beta</span>, sí tiene la propiedad del diamante, gracias al desarrollo completo <span class="math">M^*</span>, y su clausura transitiva coincide con <span class="math">\to_\beta^*</span>.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué son la reducción <span class="math">\eta</span> y la extensionalidad, y qué agregan al cálculo lambda?<small>Pista: busca «eta conversion lambda calculus extensionality».</small></li><li>¿Qué es la lógica combinatoria de Schönfinkel y Curry (los combinadores S y K) y por qué no necesita variables?<small>Pista: busca «combinatory logic S K combinators».</small></li><li>¿Qué son los índices de De Bruijn y por qué las implementaciones los usan en vez de nombres?<small>Pista: busca «De Bruijn index lambda calculus».</small></li><li>¿Qué son las etiquetas y las familias de redexes de Lévy (1978), y cómo la reducción óptima de Lamping (1990) evita repetir trabajo?<small>Pista: busca «optimal reduction lambda calculus Lamping».</small></li><li>¿Cómo se construye el predecesor de Church, <code>pred</code>, y por qué es mucho más difícil que <code>succ</code>?<small>Pista: busca «Church predecessor Kleene pairs trick».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://es.wikipedia.org/wiki/C%C3%A1lculo_lambda" target="_blank" rel="noopener">Cálculo lambda en Wikipedia <small>definición, ejemplos y la historia de Church, en español</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Church%E2%80%93Rosser_theorem" target="_blank" rel="noopener">Teorema de Church-Rosser en Wikipedia <small>el enunciado, la historia y las demostraciones conocidas, en inglés</small></a><a class="vid" href="https://arxiv.org/abs/0804.3434" target="_blank" rel="noopener">Lecture Notes on the Lambda Calculus, de Peter Selinger <small>un curso corto y completo, con las codificaciones de Church y la confluencia, en inglés</small></a><a class="vid" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Types and Programming Languages, de Benjamin Pierce <small>el libro de referencia del curso; los capítulos 5 y 6 cubren el cálculo lambda, en inglés</small></a><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation, de Shriram Krishnamurthi <small>libro libre con intérpretes en un lenguaje funcional, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const $=s=>document.querySelector(s);
+  // Núcleo del cálculo lambda (se pega en los labs y se prueba con Node)
+const Lam = (function () {
+  const V = n => ({ t: 'v', n }), L = (x, b) => ({ t: 'l', x, b }), A = (f, a) => ({ t: 'a', f, a });
+  function fv(t, acc = new Set()) {
+    if (t.t === 'v') acc.add(t.n);
+    else if (t.t === 'a') { fv(t.f, acc); fv(t.a, acc); }
+    else { const s = new Set(); fv(t.b, s); s.delete(t.x); s.forEach(v => acc.add(v)); }
+    return acc;
+  }
+  function fresh(x, evitar) { let y = x; while (evitar.has(y)) y += "'"; return y; }
+  function subst(t, x, n) {
+    if (t.t === 'v') return t.n === x ? n : t;
+    if (t.t === 'a') return A(subst(t.f, x, n), subst(t.a, x, n));
+    if (t.x === x) return t;
+    const fn = fv(n);
+    if (fn.has(t.x) && fv(t.b).has(x)) {
+      const evitar = new Set([...fn, ...fv(t.b), x]);
+      const y = fresh(t.x, evitar);
+      return L(y, subst(subst(t.b, t.x, V(y)), x, n));
+    }
+    return L(t.x, subst(t.b, x, n));
+  }
+  // redexes en preorden: devuelve lista de caminos (cadenas de 'f','a','b')
+  function redexes(t, camino = '', out = []) {
+    if (t.t === 'a') {
+      if (t.f.t === 'l') out.push(camino);
+      redexes(t.f, camino + 'f', out); redexes(t.a, camino + 'a', out);
+    } else if (t.t === 'l') redexes(t.b, camino + 'b', out);
+    return out;
+  }
+  function enCamino(t, c) { for (const k of c) t = k === 'f' ? t.f : k === 'a' ? t.a : t.b; return t; }
+  function reemplazar(t, c, n) {
+    if (!c) return n;
+    const k = c[0], r = c.slice(1);
+    if (k === 'f') return A(reemplazar(t.f, r, n), t.a);
+    if (k === 'a') return A(t.f, reemplazar(t.a, r, n));
+    return L(t.x, reemplazar(t.b, r, n));
+  }
+  function beta(r) { return subst(r.f.b, r.f.x, r.a); }
+  function paso(t, c) { const r = enCamino(t, c); return reemplazar(t, c, beta(r)); }
+  function elegir(t, estrategia) {
+    const rs = redexes(t);
+    if (!rs.length) return null;
+    if (estrategia === 'normal') return rs[0];
+    // más interno a la izquierda: el primero en posorden = el primer redex sin redexes dentro, a la izquierda
+    for (const c of rs) { if (!rs.some(d => d !== c && d.startsWith(c))) return c; }
+    return rs[0];
+  }
+  function tam(t) { return t.t === 'v' ? 1 : t.t === 'a' ? 1 + tam(t.f) + tam(t.a) : 1 + tam(t.b); }
+  function mostrar(t, ctx = 0) { // ctx 0: raíz/cuerpo, 1: función de una aplicación, 2: argumento
+    if (t.t === 'v') return t.n;
+    if (t.t === 'l') {
+      let xs = [], b = t; while (b.t === 'l') { xs.push(b.x); b = b.b; }
+      const s = 'λ' + xs.join(' ') + '. ' + mostrar(b, 0);
+      return ctx ? '(' + s + ')' : s;
+    }
+    const s = mostrar(t.f, 1) + ' ' + mostrar(t.a, 2);
+    return ctx === 2 ? '(' + s + ')' : s;
+  }
+  // igualdad módulo α
+  function alfa(a, b, ea = [], eb = []) {
+    if (a.t !== b.t) return false;
+    if (a.t === 'v') {
+      const i = ea.lastIndexOf(a.n), j = eb.lastIndexOf(b.n);
+      return i === -1 && j === -1 ? a.n === b.n : i === j;
+    }
+    if (a.t === 'a') return alfa(a.f, b.f, ea, eb) && alfa(a.a, b.a, ea, eb);
+    return alfa(a.b, b.b, [...ea, a.x], [...eb, b.x]);
+  }
+  function numeral(n) { let b = V('x'); for (let i = 0; i < n; i++) b = A(V('f'), b); return L('f', L('x', b)); }
+  function decodificar(t) {
+    if (t.t !== 'l' || t.b.t !== 'l' || t.x === t.b.x) return null;
+    const f = t.x, x = t.b.x; let b = t.b.b, n = 0;
+    while (b.t === 'a' && b.f.t === 'v' && b.f.n === f) { n++; b = b.a; }
+    return b.t === 'v' && b.n === x ? n : null;
+  }
+  function correr(t, estrategia, limite = 5000, tope = 20000) {
+    let pasos = 0, max = tam(t); const tamanos = [max];
+    while (pasos < limite) {
+      const c = elegir(t, estrategia);
+      if (c === null) return { t, pasos, forma: true, max, tamanos };
+      t = paso(t, c); pasos++; const s = tam(t); tamanos.push(s); if (s > max) max = s;
+      if (s > tope) return { t, pasos, forma: false, max, tamanos, motivo: 'tamaño' };
+    }
+    return { t, pasos, forma: false, max, tamanos, motivo: 'pasos' };
+  }
+  // analizador
+  function tokens(s) {
+    const out = []; let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === '\\' || c === 'λ') { out.push('λ'); i++; continue; }
+      if ('().'.includes(c)) { out.push(c); i++; continue; }
+      const m = /^[A-Za-z0-9_']+/.exec(s.slice(i));
+      if (!m) throw new Error('Carácter inesperado «' + c + '»');
+      out.push(m[0]); i += m[0].length;
+    }
+    return out;
+  }
+  function analizar(s, defs = {}) {
+    const ts = tokens(s); let p = 0;
+    const ident = x => /^[A-Za-z_][A-Za-z0-9_']*$/.test(x);
+    function atomo(lig) {
+      const x = ts[p];
+      if (x === undefined) throw new Error('Se esperaba un término y se acabó el texto');
+      if (x === '(') { p++; const e = expr(lig); if (ts[p] !== ')') throw new Error('Falta cerrar un paréntesis'); p++; return e; }
+      if (x === 'λ') return abs(lig);
+      if (/^[0-9]+$/.test(x)) { p++; return numeral(+x); }
+      if (ident(x)) { p++; if (!lig.includes(x) && defs[x]) return defs[x]; return V(x); }
+      throw new Error('No esperaba «' + x + '»');
+    }
+    function abs(lig) {
+      p++; const xs = [];
+      while (ts[p] !== '.' && p < ts.length) { if (!ident(ts[p])) throw new Error('Un parámetro debe ser un nombre, no «' + ts[p] + '»'); xs.push(ts[p++]); }
+      if (!xs.length) throw new Error('λ sin parámetros');
+      if (ts[p] !== '.') throw new Error('Falta el punto después de los parámetros');
+      p++; let b = expr(lig.concat(xs));
+      for (let i = xs.length - 1; i >= 0; i--) b = L(xs[i], b);
+      return b;
+    }
+    function expr(lig) {
+      let e = null;
+      while (p < ts.length && ts[p] !== ')') {
+        if (ts[p] === 'λ') { const a = abs(lig); e = e ? A(e, a) : a; break; }
+        const a = atomo(lig); e = e ? A(e, a) : a;
+      }
+      if (!e) throw new Error('Término vacío');
+      return e;
+    }
+    const e = expr([]);
+    if (p < ts.length) throw new Error('Sobra «' + ts[p] + '»');
+    return e;
+  }
+  const DEFS_TXT = {
+    true: 'λt f. t', false: 'λt f. f', and: 'λp q. p q p', or: 'λp q. p p q', not: 'λp. p false true',
+    succ: 'λn f x. f (n f x)', plus: 'λm n f x. m f (n f x)', mult: 'λm n f. m (n f)', exp: 'λb e. e b',
+    pred: 'λn f x. n (λg h. h (g f)) (λu. x) (λu. u)', iszero: 'λn. n (λz. false) true', pair: 'λa b s. s a b', fst: 'λp. p true', snd: 'λp. p false',
+    Omega: '(λx. x x) (λx. x x)', Y: 'λf. (λx. f (x x)) (λx. f (x x))', Z: 'λf. (λx. f (λv. x x v)) (λx. f (λv. x x v))',
+    I: 'λx. x', K: 'λx y. x', S: 'λx y z. x z (y z)'
+  };
+  const defs = {};
+  for (const k of Object.keys(DEFS_TXT)) defs[k] = analizar(DEFS_TXT[k], defs);
+  return { V, L, A, fv, subst, redexes, enCamino, paso, elegir, tam, mostrar, alfa, numeral, decodificar, correr, analizar, defs, DEFS_TXT };
+})();
+
+const {V,L,A,fv,subst,redexes,enCamino,paso,elegir,tam,mostrar,alfa,numeral,decodificar,correr,analizar,defs}=Lam;
+
+  const LIM=300,TOPE=3000;
+  let hist,actual,ref;
+  function html(t,ctx,c,sel){
+    if(t.t==='v')return esc(t.n);
+    if(t.t==='l'){
+      const xs=[];let b=t,cc=c;while(b.t==='l'){xs.push(b.x);b=b.b;cc+='b';}
+      const s='λ'+esc(xs.join(' '))+'. '+html(b,0,cc,sel);
+      return ctx?'('+s+')':s;
+    }
+    let s=html(t.f,1,c+'f',sel)+' '+html(t.a,2,c+'a',sel);
+    if(ctx===2)s='('+s+')';
+    if(t.f.t==='l')s='<span class="c6l1-rx'+(c===sel?' sel':'')+'" data-c="'+c+'">'+s+'</span>';
+    return s;
+  }
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+  function corto(s,n){return s.length>n?s.slice(0,n-1)+'…':s;}
+  function arbol(t,sel){
+    const nodos=[];let hojas=0;
+    function lay(t,c,d){
+      const n={t,c,d,hijos:[]};nodos.push(n);
+      if(t.t==='v'){n.x=hojas++;}
+      else{
+        const hs=t.t==='l'?[lay(t.b,c+'b',d+1)]:[lay(t.f,c+'f',d+1),lay(t.a,c+'a',d+1)];
+        n.hijos=hs;n.x=hs.reduce((s,h)=>s+h.x,0)/hs.length;
+      }
+      return n;
+    }
+    if(tam(t)>70)return '<p class="hint" style="margin:6px">El árbol tiene '+tam(t)+' nodos: es demasiado grande para dibujarlo aquí. Usa el texto o la lista de redexes.</p>';
+    const raiz=lay(t,'',0);let prof=0;nodos.forEach(n=>{if(n.d>prof)prof=n.d;});
+    const dx=44,dy=46,W=Math.max(120,hojas*dx+24),H=(prof+1)*dy+20;
+    const X=n=>14+n.x*dx+dx/2,Y=n=>22+n.d*dy;
+    let e='',v='';
+    nodos.forEach(n=>{n.hijos.forEach(h=>{e+='<line x1="'+X(n)+'" y1="'+(Y(n)+13)+'" x2="'+X(h)+'" y2="'+(Y(h)-13)+'" class="c6l1-e"/>';});});
+    nodos.forEach(n=>{
+      const rx=n.t.t==='a'&&n.t.f.t==='l';
+      const txt=n.t.t==='v'?n.t.n:n.t.t==='l'?'λ'+n.t.x:'@';
+      v+='<g'+(rx?' data-c="'+n.c+'"':'')+'><circle cx="'+X(n)+'" cy="'+Y(n)+'" r="13" class="c6l1-n '+n.t.t+(rx?' rx':'')+'"'+(n.c===sel?' style="fill:var(--warm-soft)"':'')+'/><text x="'+X(n)+'" y="'+(Y(n)+4)+'" text-anchor="middle" class="c6l1-t">'+esc(corto(txt,4))+'</text></g>';
+    });
+    return '<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="Árbol del término con '+nodos.length+' nodos">'+e+v+'</svg>';
+  }
+  function referencia(t){
+    const r=['normal','aplicativa'].map(es=>{const x=correr(t,es,LIM,TOPE);return x.forma?x.pasos+' pasos':'no termina en '+LIM+' pasos';});
+    return 'Referencia para este término: orden normal, '+r[0]+'; orden aplicativo, '+r[1]+'.';
+  }
+  function cargar(){
+    let t;
+    try{t=analizar($('#c6l1-in').value,defs);}
+    catch(e){$('#c6l1-out').innerHTML='<span class="warn">Error: '+esc(e.message)+'</span>';return;}
+    hist=[{t,txt:'inicio'}];actual=t;ref=referencia(t);pintar('Término cargado. '+ref);
+  }
+  function elegida(){const es=$('#c6l1-es').value;return es==='manual'?null:elegir(actual,es);}
+  function pintar(msg,cls){
+    const rs=redexes(actual),s=elegida();
+    $('#c6l1-term').innerHTML=html(actual,0,'',s);
+    $('#c6l1-rs').innerHTML=rs.length?rs.map((c,i)=>'<button type="button" data-c="'+c+'" class="'+(c===s?'sel':'')+'">'+(i+1)+'. '+esc(corto(mostrar(enCamino(actual,c)),48))+'</button>').join(''):'<span class="hint">Sin redexes: es una forma normal.</span>';
+    $('#c6l1-fig').innerHTML=arbol(actual,s);
+    $('#c6l1-hist').innerHTML=hist.map((h,i)=>'<li><b>'+i+'.</b> '+esc(corto(mostrar(h.t),160))+(i?'  <span style="color:var(--muted)">← '+esc(h.txt)+'</span>':'')+'</li>').join('');
+    const hl=$('#c6l1-hist');hl.scrollTop=hl.scrollHeight;
+    let fin='';
+    if(!rs.length){const d=decodificar(actual);fin='Forma normal en '+(hist.length-1)+' pasos'+(d!==null?' (es el numeral '+d+(d===0?', que es α-equivalente a false':'')+')':'')+'.';cls='ok';}
+    $('#c6l1-out').innerHTML='<span class="'+(cls||'')+'">'+(fin?fin+' ':'')+(msg||'')+'</span>';
+  }
+  function reducir(c,etq){
+    const r=enCamino(actual,c);
+    const t=paso(actual,c);
+    hist.push({t,txt:etq+': '+corto(mostrar(r),60)});actual=t;
+  }
+  function uno(c){
+    if(c===null||c===undefined)return false;
+    reducir(c,$('#c6l1-es').value==='manual'?'redex elegido':'orden '+($('#c6l1-es').value==='normal'?'normal':'aplicativo'));
+    return true;
+  }
+  $('#c6l1-cargar').addEventListener('click',cargar);
+  $('#c6l1-in').addEventListener('keydown',e=>{if(e.key==='Enter')cargar();});
+  $('#c6l1-ej').addEventListener('change',()=>{const v=$('#c6l1-ej').value;if(v){$('#c6l1-in').value=v;cargar();}else{$('#c6l1-in').focus();}});
+  $('#c6l1-es').addEventListener('change',()=>pintar());
+  $('#c6l1-paso').addEventListener('click',()=>{
+    if($('#c6l1-es').value==='manual'){pintar('Con «Yo elijo» pulsa un redex subrayado, en la lista o en el árbol.');return;}
+    if(!uno(elegida()))pintar();else pintar();
+  });
+  $('#c6l1-todo').addEventListener('click',()=>{
+    if($('#c6l1-es').value==='manual'){pintar('Con «Yo elijo» pulsa un redex. Para correr solo, elige una estrategia.');return;}
+    let k=0;
+    while(redexes(actual).length&&k<LIM&&tam(actual)<=TOPE){uno(elegida());k++;}
+    if(redexes(actual).length)pintar('Se detuvo a los '+k+' pasos sin llegar a una forma normal'+(tam(actual)>TOPE?' (el término ya tiene más de '+TOPE+' nodos)':'')+'. Con otra estrategia quizá sí termine.','warn');
+    else pintar();
+  });
+  $('#c6l1-des').addEventListener('click',()=>{if(hist.length>1){hist.pop();actual=hist[hist.length-1].t;}pintar();});
+  [$('#c6l1-term'),$('#c6l1-rs'),$('#c6l1-fig')].forEach(el=>el.addEventListener('click',e=>{
+    const g=e.target.closest('[data-c]');if(!g)return;
+    reducir(g.getAttribute('data-c'),'redex elegido');pintar();
+  }));
+  cargar();
+})();
+</script>
+<script>
+(function(){
+  const $=s=>document.querySelector(s);
+  // Núcleo del cálculo lambda (se pega en los labs y se prueba con Node)
+const Lam = (function () {
+  const V = n => ({ t: 'v', n }), L = (x, b) => ({ t: 'l', x, b }), A = (f, a) => ({ t: 'a', f, a });
+  function fv(t, acc = new Set()) {
+    if (t.t === 'v') acc.add(t.n);
+    else if (t.t === 'a') { fv(t.f, acc); fv(t.a, acc); }
+    else { const s = new Set(); fv(t.b, s); s.delete(t.x); s.forEach(v => acc.add(v)); }
+    return acc;
+  }
+  function fresh(x, evitar) { let y = x; while (evitar.has(y)) y += "'"; return y; }
+  function subst(t, x, n) {
+    if (t.t === 'v') return t.n === x ? n : t;
+    if (t.t === 'a') return A(subst(t.f, x, n), subst(t.a, x, n));
+    if (t.x === x) return t;
+    const fn = fv(n);
+    if (fn.has(t.x) && fv(t.b).has(x)) {
+      const evitar = new Set([...fn, ...fv(t.b), x]);
+      const y = fresh(t.x, evitar);
+      return L(y, subst(subst(t.b, t.x, V(y)), x, n));
+    }
+    return L(t.x, subst(t.b, x, n));
+  }
+  // redexes en preorden: devuelve lista de caminos (cadenas de 'f','a','b')
+  function redexes(t, camino = '', out = []) {
+    if (t.t === 'a') {
+      if (t.f.t === 'l') out.push(camino);
+      redexes(t.f, camino + 'f', out); redexes(t.a, camino + 'a', out);
+    } else if (t.t === 'l') redexes(t.b, camino + 'b', out);
+    return out;
+  }
+  function enCamino(t, c) { for (const k of c) t = k === 'f' ? t.f : k === 'a' ? t.a : t.b; return t; }
+  function reemplazar(t, c, n) {
+    if (!c) return n;
+    const k = c[0], r = c.slice(1);
+    if (k === 'f') return A(reemplazar(t.f, r, n), t.a);
+    if (k === 'a') return A(t.f, reemplazar(t.a, r, n));
+    return L(t.x, reemplazar(t.b, r, n));
+  }
+  function beta(r) { return subst(r.f.b, r.f.x, r.a); }
+  function paso(t, c) { const r = enCamino(t, c); return reemplazar(t, c, beta(r)); }
+  function elegir(t, estrategia) {
+    const rs = redexes(t);
+    if (!rs.length) return null;
+    if (estrategia === 'normal') return rs[0];
+    // más interno a la izquierda: el primero en posorden = el primer redex sin redexes dentro, a la izquierda
+    for (const c of rs) { if (!rs.some(d => d !== c && d.startsWith(c))) return c; }
+    return rs[0];
+  }
+  function tam(t) { return t.t === 'v' ? 1 : t.t === 'a' ? 1 + tam(t.f) + tam(t.a) : 1 + tam(t.b); }
+  function mostrar(t, ctx = 0) { // ctx 0: raíz/cuerpo, 1: función de una aplicación, 2: argumento
+    if (t.t === 'v') return t.n;
+    if (t.t === 'l') {
+      let xs = [], b = t; while (b.t === 'l') { xs.push(b.x); b = b.b; }
+      const s = 'λ' + xs.join(' ') + '. ' + mostrar(b, 0);
+      return ctx ? '(' + s + ')' : s;
+    }
+    const s = mostrar(t.f, 1) + ' ' + mostrar(t.a, 2);
+    return ctx === 2 ? '(' + s + ')' : s;
+  }
+  // igualdad módulo α
+  function alfa(a, b, ea = [], eb = []) {
+    if (a.t !== b.t) return false;
+    if (a.t === 'v') {
+      const i = ea.lastIndexOf(a.n), j = eb.lastIndexOf(b.n);
+      return i === -1 && j === -1 ? a.n === b.n : i === j;
+    }
+    if (a.t === 'a') return alfa(a.f, b.f, ea, eb) && alfa(a.a, b.a, ea, eb);
+    return alfa(a.b, b.b, [...ea, a.x], [...eb, b.x]);
+  }
+  function numeral(n) { let b = V('x'); for (let i = 0; i < n; i++) b = A(V('f'), b); return L('f', L('x', b)); }
+  function decodificar(t) {
+    if (t.t !== 'l' || t.b.t !== 'l' || t.x === t.b.x) return null;
+    const f = t.x, x = t.b.x; let b = t.b.b, n = 0;
+    while (b.t === 'a' && b.f.t === 'v' && b.f.n === f) { n++; b = b.a; }
+    return b.t === 'v' && b.n === x ? n : null;
+  }
+  function correr(t, estrategia, limite = 5000, tope = 20000) {
+    let pasos = 0, max = tam(t); const tamanos = [max];
+    while (pasos < limite) {
+      const c = elegir(t, estrategia);
+      if (c === null) return { t, pasos, forma: true, max, tamanos };
+      t = paso(t, c); pasos++; const s = tam(t); tamanos.push(s); if (s > max) max = s;
+      if (s > tope) return { t, pasos, forma: false, max, tamanos, motivo: 'tamaño' };
+    }
+    return { t, pasos, forma: false, max, tamanos, motivo: 'pasos' };
+  }
+  // analizador
+  function tokens(s) {
+    const out = []; let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === '\\' || c === 'λ') { out.push('λ'); i++; continue; }
+      if ('().'.includes(c)) { out.push(c); i++; continue; }
+      const m = /^[A-Za-z0-9_']+/.exec(s.slice(i));
+      if (!m) throw new Error('Carácter inesperado «' + c + '»');
+      out.push(m[0]); i += m[0].length;
+    }
+    return out;
+  }
+  function analizar(s, defs = {}) {
+    const ts = tokens(s); let p = 0;
+    const ident = x => /^[A-Za-z_][A-Za-z0-9_']*$/.test(x);
+    function atomo(lig) {
+      const x = ts[p];
+      if (x === undefined) throw new Error('Se esperaba un término y se acabó el texto');
+      if (x === '(') { p++; const e = expr(lig); if (ts[p] !== ')') throw new Error('Falta cerrar un paréntesis'); p++; return e; }
+      if (x === 'λ') return abs(lig);
+      if (/^[0-9]+$/.test(x)) { p++; return numeral(+x); }
+      if (ident(x)) { p++; if (!lig.includes(x) && defs[x]) return defs[x]; return V(x); }
+      throw new Error('No esperaba «' + x + '»');
+    }
+    function abs(lig) {
+      p++; const xs = [];
+      while (ts[p] !== '.' && p < ts.length) { if (!ident(ts[p])) throw new Error('Un parámetro debe ser un nombre, no «' + ts[p] + '»'); xs.push(ts[p++]); }
+      if (!xs.length) throw new Error('λ sin parámetros');
+      if (ts[p] !== '.') throw new Error('Falta el punto después de los parámetros');
+      p++; let b = expr(lig.concat(xs));
+      for (let i = xs.length - 1; i >= 0; i--) b = L(xs[i], b);
+      return b;
+    }
+    function expr(lig) {
+      let e = null;
+      while (p < ts.length && ts[p] !== ')') {
+        if (ts[p] === 'λ') { const a = abs(lig); e = e ? A(e, a) : a; break; }
+        const a = atomo(lig); e = e ? A(e, a) : a;
+      }
+      if (!e) throw new Error('Término vacío');
+      return e;
+    }
+    const e = expr([]);
+    if (p < ts.length) throw new Error('Sobra «' + ts[p] + '»');
+    return e;
+  }
+  const DEFS_TXT = {
+    true: 'λt f. t', false: 'λt f. f', and: 'λp q. p q p', or: 'λp q. p p q', not: 'λp. p false true',
+    succ: 'λn f x. f (n f x)', plus: 'λm n f x. m f (n f x)', mult: 'λm n f. m (n f)', exp: 'λb e. e b',
+    pred: 'λn f x. n (λg h. h (g f)) (λu. x) (λu. u)', iszero: 'λn. n (λz. false) true', pair: 'λa b s. s a b', fst: 'λp. p true', snd: 'λp. p false',
+    Omega: '(λx. x x) (λx. x x)', Y: 'λf. (λx. f (x x)) (λx. f (x x))', Z: 'λf. (λx. f (λv. x x v)) (λx. f (λv. x x v))',
+    I: 'λx. x', K: 'λx y. x', S: 'λx y z. x z (y z)'
+  };
+  const defs = {};
+  for (const k of Object.keys(DEFS_TXT)) defs[k] = analizar(DEFS_TXT[k], defs);
+  return { V, L, A, fv, subst, redexes, enCamino, paso, elegir, tam, mostrar, alfa, numeral, decodificar, correr, analizar, defs, DEFS_TXT };
+})();
+
+const {V,L,A,fv,subst,redexes,enCamino,paso,elegir,tam,mostrar,alfa,numeral,decodificar,correr,analizar,defs}=Lam;
+
+  const NUM=['plus','mult','exp'],UNA=['succ','pred','iszero'];
+  const LIM=6000,TOPE=60000;
+  function traza(t,es){
+    const ts=[t];let m=0;
+    while(ts.length<=LIM){const c=elegir(ts[ts.length-1],es);if(c===null)return {ts,forma:true};const n=paso(ts[ts.length-1],c);ts.push(n);if(tam(n)>TOPE)return {ts,forma:false};}
+    return {ts,forma:false};
+  }
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+  let tr={normal:null,aplicativa:null};
+  function valor(t,op){
+    if(op==='iszero'){if(alfa(t,defs.true))return 'true';if(alfa(t,defs.false))return 'false';return null;}
+    const d=decodificar(t);return d!==null?String(d):null;
+  }
+  function esperado(op,m,n){
+    return op==='plus'?m+n:op==='mult'?m*n:op==='exp'?Math.pow(m,n):op==='succ'?m+1:op==='pred'?Math.max(0,m-1):(m===0?'true':'false');
+  }
+  function grafica(){
+    const a=tr.normal.ts.map(tam),b=tr.aplicativa.ts.map(tam);
+    const W=640,H=270,pl=44,pr=12,pt=34,pb=34;
+    const xm=Math.max(a.length,b.length)-1||1,ym=Math.max(...a,...b);
+    const X=i=>pl+(W-pl-pr)*i/xm,Y=v=>pt+(H-pt-pb)*(1-v/ym);
+    let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Tamaño del término contra el número de paso, orden normal y orden aplicativo">';
+    const sy=Math.max(1,Math.ceil(ym/4/10)*10);
+    for(let v=0;v<=ym;v+=sy)s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" class="c6l2-gr"/><text x="'+(pl-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" class="c6l2-tx">'+v+'</text>';
+    const sx=Math.max(1,Math.ceil(xm/8));
+    for(let i=0;i<=xm;i+=sx)s+='<text x="'+X(i)+'" y="'+(H-pb+16)+'" text-anchor="middle" class="c6l2-tx">'+i+'</text>';
+    s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" class="c6l2-ax"/>';
+    const pol=(v,cl)=>'<polyline points="'+v.map((y,i)=>X(i).toFixed(1)+','+Y(y).toFixed(1)).join(' ')+'" class="'+cl+'"/>';
+    s+=pol(a,'c6l2-n')+pol(b,'c6l2-a');
+    const k=+$('#c6l2-k').value,v=$('#c6l2-es').value==='normal'?a:b;
+    if(k<v.length)s+='<line x1="'+X(k)+'" x2="'+X(k)+'" y1="'+pt+'" y2="'+Y(0)+'" class="c6l2-cur"/><circle cx="'+X(k)+'" cy="'+Y(v[k])+'" r="5" class="c6l2-k"/>';
+    s+='<text x="'+pl+'" y="14" class="c6l2-tx" style="fill:var(--c-red)">— orden normal</text><text x="'+(pl+130)+'" y="14" class="c6l2-tx" style="fill:var(--warm)">- - orden aplicativo</text>';
+    s+='<text x="'+(pl+(W-pl-pr)/2)+'" y="'+(H-4)+'" text-anchor="middle" class="c6l2-tx">paso β</text><text x="12" y="'+(pt+(H-pt-pb)/2)+'" text-anchor="middle" class="c6l2-tx" transform="rotate(-90 12 '+(pt+(H-pt-pb)/2)+')">nodos del término</text></svg>';
+    $('#c6l2-fig').innerHTML=s;
+  }
+  function ver(){
+    const es=$('#c6l2-es').value,T=tr[es].ts,k=Math.min(+$('#c6l2-k').value,T.length-1);
+    $('#c6l2-k').max=T.length-1;$('#c6l2-k').value=k;$('#c6l2-k-o').textContent=k+' de '+(T.length-1);
+    $('#c6l2-tr').textContent=mostrar(T[k]);
+    grafica();
+  }
+  function correrTodo(){
+    const op=$('#c6l2-op').value,m=+$('#c6l2-m').value;let n=+$('#c6l2-n').value;
+    const una=UNA.includes(op);
+    $('#c6l2-nbox').style.display=una?'none':'';
+    if(op==='exp'&&m>4){$('#c6l2-m').value=4;}
+    if(op==='exp'&&n>4){$('#c6l2-n').value=4;}
+    if(op==='exp'&&n<1){$('#c6l2-n').value=1;}
+    const mm=+$('#c6l2-m').value;n=+$('#c6l2-n').value;
+    $('#c6l2-m-o').textContent=mm;$('#c6l2-n-o').textContent=n;
+    const src=una?op+' '+mm:op+' '+mm+' '+n;
+    const t=analizar(src,defs);
+    $('#c6l2-exp').textContent=src+'  =  '+mostrar(t);
+    tr.normal=traza(t,'normal');tr.aplicativa=traza(t,'aplicativa');
+    $('#c6l2-k').value=0;ver();
+    const fin=x=>x.ts[x.ts.length-1];
+    const rN=tr.normal.forma?valor(fin(tr.normal),op):null,rA=tr.aplicativa.forma?valor(fin(tr.aplicativa),op):null;
+    const e=esperado(op,mm,n),ok=String(e)===String(rN);
+    const pN=tr.normal.ts.length-1,pA=tr.aplicativa.ts.length-1;
+    const lee=rN===null?'no se pudo leer el resultado':(op==='iszero'?rN:'el numeral '+rN);
+    $('#c6l2-out').innerHTML='<span class="'+(ok?'ok':'warn')+'">'+src+' → '+lee+(ok?', como se esperaba ('+e+').':' (se esperaba '+e+').')+'<br>Orden normal: '+(tr.normal.forma?pN+' pasos':'más de '+pN+' pasos')+' · orden aplicativo: '+(tr.aplicativa.forma?pA+' pasos':'más de '+pA+' pasos')+(rN!==null&&rA!==null&&rN===rA?' · la misma forma normal (Church-Rosser).':'')+'</span>';
+  }
+  ['#c6l2-op','#c6l2-m','#c6l2-n'].forEach(id=>$(id).addEventListener('input',correrTodo));
+  $('#c6l2-es').addEventListener('change',ver);
+  $('#c6l2-k').addEventListener('input',ver);
+  correrTodo();
+})();
+</script>
+</body>
+</html>

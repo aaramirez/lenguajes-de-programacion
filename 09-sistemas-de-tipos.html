@@ -1,0 +1,1621 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sistemas de tipos · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="sistemas-de-tipos">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 09 DE 14</span><h1>Sistemas de tipos: reglas y seguridad</h1><p class="lede">Hasta aquí Ceiba descubre sus errores de tipo cuando ya está ejecutando: `1 + true` explota a la mitad del programa. Este capítulo le agrega un verificador que lee el programa sin correrlo y lo rechaza si alguna operación va a recibir un valor que no entiende. La pregunta seria no es cómo programarlo, que es corto, sino por qué se puede confiar en él. La respuesta es un teorema con dos mitades, progreso y preservación, que aquí se demuestra completo.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Qué es un error de tipo: el programa que se atasca</h2><div class="prose"><p>Una receta dice «suma 200 gramos de harina a 3 huevos». Cada palabra está bien escrita y la oración tiene la forma correcta, pero no significa nada: no se pueden sumar gramos con huevos. Un cocinero se detiene y pregunta; una máquina hace lo que su mecanismo permite.</p><p>En el <a href="03-primer-interprete.html">capítulo 3</a> el intérprete de Ceiba ya se topó con eso. Al evaluar <code>1 + true</code> el evaluador pide el valor de cada operando, recibe un entero y un booleano, y no tiene regla para sumarlos: responde <code>Error de tipo: se esperaba int y llegó bool</code>. El error existe, pero llega <b>tarde</b>, cuando el programa ya corre, y solo en los caminos que recorre: si la suma mala estuviera en una rama que se ejecuta una vez al año, el defecto dormiría hasta entonces.</p><p>Para precisar qué le pasa a ese programa, conviene mirarlo con la semántica de paso pequeño (<i>small-step semantics</i>, del capítulo <a href="07-semantica-formal.html">7</a>), que reescribe el programa un paso a la vez. Se parte de <span class="math">(\mathbf{fun}\ (x : \mathsf{int}) \to x + 1)\ \mathsf{true}</span>. La regla de la aplicación sustituye <span class="math">x</span> por <span class="math">\mathsf{true}</span> y deja <span class="math">\mathsf{true} + 1</span>. Y ahí no hay más: ninguna regla de la semántica dice cómo reducir una suma de un booleano y un entero, y el término tampoco es un valor, un resultado ya terminado. Un término así se llama <b>atascado</b> (<i>stuck</i>). Es la definición matemática de «error de tipo».</p></div><figure class="fig fig-esquema" id="09-diagrama-1"><div class="lienzo"><svg viewBox="0 0 940 330" style="min-width:780px" role="img" aria-label="Dos caminos para el programa (fun (x : int) -&gt; x + 1) true. Arriba, sin verificador: se ejecuta, la regla P-App sustituye x por true y queda true + 1, un término que no es un valor y al que ninguna regla de paso reduce: está atascado. Abajo, con verificador de tipos: el programa pasa por el verificador, que lo rechaza con el mensaje Error de tipo: se esperaba int y llegó bool, y no se ejecuta; un programa bien tipado, en cambio, sigue hacia su ejecución.">
+<defs><marker id="c9d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c9d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c9d1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c9d1-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c9d1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c9d1-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c9d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c9d1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="26" class="t t-xs t-b k-apl" text-anchor="start">SIN VERIFICADOR: SE EJECUTA Y SE ATASCA</text>
+<rect x="20" y="44" width="219.4" height="30" rx="6" class="caja"/>
+<text x="129.7" y="63" class="t t-s t-mono" text-anchor="middle">(fun (x : int) -&gt; x + 1) true</text>
+<path d="M239.4 59L329.4 59" class="ln s-red" marker-end="url(#c9d1-b)" />
+<text x="284.4" y="51" class="t t-s t-mono k-red" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">P-App</text>
+<rect x="329.4" y="44" width="80.8" height="30" rx="6" class="c-apl"/>
+<text x="369.8" y="63" class="t t-s t-mono" text-anchor="middle">true + 1</text>
+<path d="M410.2 59L492.2 59" class="ln s-apl ln-d" />
+<text x="455.2" y="51" class="t t-s t-mono k-apl" text-anchor="middle">P-Op ¿?</text>
+<text x="478.2" y="64" class="t t-b k-apl" style="font-size:20px">✕</text>
+<rect x="504.2" y="38" width="250" height="42" rx="8" class="c-apl"/>
+<text x="629.2" y="56" class="t t-s t-b k-apl" text-anchor="middle">ATASCADO</text>
+<text x="629.2" y="71" class="t t-xs t-m" text-anchor="middle">no es valor y ninguna regla aplica</text>
+<text x="20" y="112" class="t t-s t-m" text-anchor="start">Un operador + que recibe un booleano: la semántica de Ceiba no dice qué hacer, y un intérprete real elige entre fallar, convertir o seguir con basura.</text>
+<path d="M20 135L920 135" class="ln ln-d" />
+<text x="20" y="162" class="t t-xs t-b k-enl" text-anchor="start">CON VERIFICADOR: SE RECHAZA ANTES DE EJECUTAR</text>
+<rect x="20" y="190" width="219.4" height="30" rx="6" class="caja"/>
+<text x="129.7" y="209" class="t t-s t-mono" text-anchor="middle">(fun (x : int) -&gt; x + 1) true</text>
+<path d="M239.4 205L319.4 205" class="ln" marker-end="url(#c9d1-m)" />
+<rect x="319.4" y="170" width="190" height="70" rx="10" class="c-tra"/>
+<text x="414.4" y="196" class="t t-s t-b k-tra" text-anchor="middle">verificador de tipos</text>
+<text x="414.4" y="213" class="t t-s t-mono k-tra" text-anchor="middle">Γ ⊢ e : τ</text>
+<text x="414.4" y="229" class="t t-xs t-m" text-anchor="middle">(capítulo 9, regla por regla)</text>
+<path d="M509.4 190C549.4 190 554.4 178 571.4 178" class="ln s-apl" marker-end="url(#c9d1-r)" />
+<text x="551.4" y="176" class="t t-xs t-b k-apl" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">no tipa</text>
+<rect x="579.4" y="154" width="330" height="50" rx="8" class="c-apl"/>
+<text x="744.4" y="174" class="t t-s t-mono k-apl" text-anchor="middle">Error de tipo: se esperaba int y llegó bool</text>
+<text x="744.4" y="192" class="t t-xs t-m" text-anchor="middle">el programa no llega a ejecutarse</text>
+<path d="M509.4 224C549.4 224 554.4 252 571.4 252" class="ln s-enl" marker-end="url(#c9d1-g)" />
+<text x="551.4" y="272" class="t t-xs t-b k-enl" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">sí tipa</text>
+<rect x="579.4" y="228" width="330" height="50" rx="8" class="c-enl"/>
+<text x="744.4" y="248" class="t t-s t-mono k-enl" text-anchor="middle">(fun (x : int) -&gt; x + 1) 2  :  int</text>
+<text x="744.4" y="266" class="t t-xs t-m" text-anchor="middle">se ejecuta y termina en un valor, 3</text>
+<text x="20" y="312" class="t t-s t-m" text-anchor="start">El verificador no ejecuta nada: mira solo el texto del programa, de las hojas hacia la raíz.</text>
+</svg></div><figcaption><b>El programa que se atasca, y el verificador que lo evita.</b> Arriba, sin verificador: el programa <code>(fun (x : int) -&gt; x + 1) true</code> da un paso con <code>P-App</code> y queda en <code>true + 1</code>, un término que no es un valor y al que ninguna regla reduce, marcado como atascado. Abajo, con verificador: el mismo texto pasa por una caja que calcula <span class="math">\Gamma \vdash e : \tau</span>. Si no tipa, sale <code>Error de tipo: se esperaba int y llegó bool</code> y el programa nunca se ejecuta; si tipa, sigue hacia la ejecución y termina en un valor.</figcaption></figure><div class="prose"><p>Cada lenguaje responde distinto a un atasco:</p><div class="tbl"><table><thead><tr><th>Lenguaje</th><th>Qué pasa al mezclar tipos, por ejemplo <code>1 + "a"</code></th><th>Cuándo lo detecta</th></tr></thead><tbody><tr><td>C</td><td>convierte sin avisar (<code>1 + 'a'</code> suma 98), y con un <i>cast</i> mentiroso entra en comportamiento indefinido (<i>undefined behavior</i>)</td><td>casi nunca</td></tr><tr><td>JavaScript</td><td>convierte y sigue: <code>1 + "a"</code> da <code>"1a"</code> y <code>1 + true</code> da <code>2</code></td><td>nunca falla: le da significado a todo</td></tr><tr><td>Python</td><td><code>TypeError</code></td><td>al ejecutar esa línea</td></tr><tr><td>Haskell, OCaml, Rust, Ceiba 0.5</td><td>rechaza el programa</td><td>antes de ejecutar</td></tr></tbody></table></div><p>La tabla separa dos ideas que se confunden. Una es <b>cuándo</b> se revisan los tipos: antes de ejecutar, tipado <b>estático</b> (<i>static typing</i>), o durante, tipado <b>dinámico</b> (<i>dynamic typing</i>). La otra es si el lenguaje es <b>seguro</b> (<i>type safe</i>): si garantiza que ningún programa se queda en un estado sin significado. Python es dinámico y seguro; C es estático y no es seguro. «Fuerte» y «débil» no tienen definición precisa; la seguridad sí, y se demuestra.</p><p>La frase que resume el objetivo es de Robin Milner, de 1978: «los programas bien tipados no pueden salir mal» (<i>well-typed programs can't go wrong</i>). «Salir mal» es atascarse. Lo que sigue define «bien tipado», construye el verificador de Ceiba 0.5 y demuestra la frase en dos mitades: el <b>progreso</b> (<i>progress</i>), un programa bien tipado nunca se atasca, y la <b>preservación</b> (<i>preservation</i>), un paso de ejecución conserva el tipo.</p></div></section>
+<section><h2>Juicios y reglas de tipado</h2><div class="prose"><p>Un <b>sistema de tipos</b> (<i>type system</i>) es una colección de reglas que decide qué programas están bien tipados. Su objeto central es el <b>juicio de tipado</b> (<i>typing judgment</i>):</p><div class="math-display">\Gamma \vdash e : \tau</div><p>que se lee «en el contexto <span class="math">\Gamma</span>, la expresión <span class="math">e</span> tiene el tipo <span class="math">\tau</span>». El <b>contexto</b> (<i>typing context</i>) <span class="math">\Gamma</span> es una lista de pares <span class="math">x : \tau</span> que dice qué tipo tiene cada variable libre; <span class="math">\Gamma, x : \tau</span> agrega un par, y si <span class="math">x</span> ya estaba, el nuevo lo tapa, igual que el alcance estático del <a href="04-ligaduras-y-alcance.html">capítulo 4</a>. Es el análogo, para los tipos, del entorno <span class="math">\rho</span> de los valores: <span class="math">\rho</span> dice qué <i>vale</i> cada nombre y <span class="math">\Gamma</span> dice qué <i>tipo</i> tiene. Un programa es una expresión <b>cerrada</b>, sin variables libres, y está bien tipado si se deriva <span class="math">\varnothing \vdash e : \tau</span> para algún <span class="math">\tau</span>.</p><p>Los tipos de Ceiba 0.5 son cuatro formas:</p><div class="math-display">\tau ::= \mathsf{int} \mid \mathsf{bool} \mid \tau\ \mathsf{list} \mid \tau \to \tau</div><p>La flecha asocia a la derecha: <span class="math">\mathsf{int} \to \mathsf{int} \to \mathsf{bool}</span> es <span class="math">\mathsf{int} \to (\mathsf{int} \to \mathsf{bool})</span>, la función que recibe un entero y devuelve una función, como la currificación del <a href="05-funciones-y-clausuras.html">capítulo 5</a>.</p><p>Las <b>reglas de tipado</b> (<i>typing rules</i>) tienen la misma forma que las reglas de la semántica de paso grande del capítulo 3: premisas arriba, conclusión abajo, nombre a un lado. Para la parte del lenguaje que ya conoces, son estas:</p><div class="math-display">\dfrac{}{\Gamma \vdash n : \mathsf{int}}\;\textsf{T-Num} \qquad \dfrac{}{\Gamma \vdash b : \mathsf{bool}}\;\textsf{T-Bool} \qquad \dfrac{x : \tau \in \Gamma}{\Gamma \vdash x : \tau}\;\textsf{T-Var} \qquad \dfrac{}{\Gamma \vdash \mathsf{error} : \tau}\;\textsf{T-Error}</div><p><code>T-Error</code> da a la constante <span class="math">\mathsf{error}</span> cualquier tipo: no la escribe el programador, aparece al ejecutar (se explica en la sección de seguridad) y hace falta para que las demostraciones la cubran.</p><div class="math-display">\dfrac{\Gamma \vdash e_1 : \tau_1 \qquad \Gamma \vdash e_2 : \tau_2 \qquad \oplus : \tau_1 \times \tau_2 \to \tau}{\Gamma \vdash e_1 \oplus e_2 : \tau}\;\textsf{T-Op}</div><div class="math-display">\dfrac{\Gamma \vdash e_1 : \mathsf{bool} \qquad \Gamma \vdash e_2 : \tau \qquad \Gamma \vdash e_3 : \tau}{\Gamma \vdash \mathbf{if}\ e_1\ \mathbf{then}\ e_2\ \mathbf{else}\ e_3 : \tau}\;\textsf{T-If} \qquad \dfrac{\Gamma \vdash e_1 : \tau_1 \qquad \Gamma, x : \tau_1 \vdash e_2 : \tau_2}{\Gamma \vdash \mathbf{let}\ x = e_1\ \mathbf{in}\ e_2 : \tau_2}\;\textsf{T-Let}</div><p>En <code>T-Op</code> el operador <span class="math">\oplus</span> trae su firma: <span class="math">+, -, *, /, \%</span> son <span class="math">\mathsf{int} \times \mathsf{int} \to \mathsf{int}</span>; <span class="math">&lt;, \le, &gt;, \ge</span> son <span class="math">\mathsf{int} \times \mathsf{int} \to \mathsf{bool}</span>; y <span class="math">==</span> y <span class="math">\ne</span>, como en el <a href="03-primer-interprete.html">capítulo 3</a>, comparan dos valores <b>del mismo tipo</b>, <span class="math">\mathsf{int}</span> o <span class="math">\mathsf{bool}</span>: <span class="math">\mathsf{int} \times \mathsf{int} \to \mathsf{bool}</span> y <span class="math">\mathsf{bool} \times \mathsf{bool} \to \mathsf{bool}</span>. Así <code>true == false</code> tipa y <code>1 == true</code> no. Las dos ramas de un <code>if</code> deben tener <b>el mismo</b> tipo <span class="math">\tau</span>, porque el tipo del <code>if</code> entero no puede depender de cuál rama se elija en tiempo de ejecución, que es justo lo que el verificador no sabe.</p><p>El <code>let</code> tipa <span class="math">e_2</span> en un contexto ampliado, y las funciones lo hacen igual. Aquí aparece la novedad de la versión 0.5: el parámetro <b>lleva su tipo escrito</b>.</p><div class="math-display">\dfrac{\Gamma, x : \tau_1 \vdash e : \tau_2}{\Gamma \vdash \mathbf{fun}\ (x : \tau_1) \to e : \tau_1 \to \tau_2}\;\textsf{T-Fun} \qquad \dfrac{\Gamma \vdash e_1 : \tau_1 \to \tau_2 \qquad \Gamma \vdash e_2 : \tau_1}{\Gamma \vdash e_1\ e_2 : \tau_2}\;\textsf{T-App}</div><p>La aplicación exige que el argumento tenga justo el tipo que la función espera. La recursión necesita una regla que haga visible la función <b>dentro de su propio cuerpo</b>, con el tipo que se anunció:</p><div class="math-display">\dfrac{\Gamma, f : \tau_1 \to \tau_2,\ x : \tau_1 \vdash e_1 : \tau_2 \qquad \Gamma, f : \tau_1 \to \tau_2 \vdash e_2 : \tau}{\Gamma \vdash \mathbf{let\ rec}\ f\ (x : \tau_1) : \tau_2 = e_1\ \mathbf{in}\ e_2 : \tau}\;\textsf{T-LetRec}</div><p>Por eso <code>let rec</code> pide anotar también el tipo de retorno <span class="math">\tau_2</span>: el verificador necesita suponer el tipo de <span class="math">f</span> para revisar el cuerpo que lo usa, y esa suposición es la anotación. Las listas agregan cinco reglas, tan mecánicas como las anteriores:</p><div class="math-display">\dfrac{}{\Gamma \vdash ([] : \tau\ \mathsf{list}) : \tau\ \mathsf{list}}\;\textsf{T-Nil} \qquad \dfrac{\Gamma \vdash e_1 : \tau \qquad \Gamma \vdash e_2 : \tau\ \mathsf{list}}{\Gamma \vdash e_1 :: e_2 : \tau\ \mathsf{list}}\;\textsf{T-Cons}</div><div class="math-display">\dfrac{\Gamma \vdash e : \tau\ \mathsf{list}}{\Gamma \vdash \mathtt{cabeza}\ e : \tau}\;\textsf{T-Cabeza} \qquad \dfrac{\Gamma \vdash e : \tau\ \mathsf{list}}{\Gamma \vdash \mathtt{cola}\ e : \tau\ \mathsf{list}}\;\textsf{T-Cola} \qquad \dfrac{\Gamma \vdash e : \tau\ \mathsf{list}}{\Gamma \vdash \mathtt{es\_vacia}\ e : \mathsf{bool}}\;\textsf{T-EsVacia}</div><p>La lista vacía se escribe <code>([] : int list)</code>: sola, <code>[]</code> no dice de qué es la lista, y en esta versión el verificador no adivina. El literal <code>[1, 2, 3]</code> y el <code>x :: []</code> sí toman el tipo del primer elemento. Las primitivas <code>cabeza</code>, <code>cola</code> y <code>es_vacia</code> son formas especiales; que se puedan pasar como valores llega con el polimorfismo del <a href="10-polimorfismo-e-inferencia.html">capítulo 10</a>. Las operaciones <code>&amp;&amp;</code>, <code>||</code>, <code>not</code> y <code>-</code> unario son azúcar de <code>if</code> y de la resta (<code>a &amp;&amp; b</code> es <code>if a then b else false</code>, <code>not a</code> es <code>if a then false else true</code>, <code>-a</code> es <code>0 - a</code>), y el núcleo de las demostraciones no las trae. El laboratorio, para mostrar derivaciones y ejecuciones más cortas, usa reglas derivadas equivalentes, atajos: <code>T-Not</code> y <code>T-Neg</code> al tipar, y <code>P-AndV</code>, <code>P-AndF</code>, <code>P-OrV</code>, <code>P-OrF</code>, <code>P-Not</code> y <code>P-Neg</code> al ejecutar; <code>&amp;&amp;</code> y <code>||</code> tipan con <code>T-Op</code> y firma <span class="math">\mathsf{bool} \times \mathsf{bool} \to \mathsf{bool}</span>.</p><p>Una <b>derivación</b> (<i>derivation</i>) de tipos es un árbol de instancias de estas reglas que termina en un juicio. Se arma igual que las derivaciones del capítulo 3. Este es el árbol de <span class="math">\mathbf{let}\ f = \mathbf{fun}\ (x : \mathsf{int}) \to x + 1\ \mathbf{in}\ f\ 2</span>:</p></div><figure class="fig fig-esquema" id="09-diagrama-2"><div class="lienzo"><svg viewBox="0 0 980 255" style="min-width:780px" role="img" aria-label="Árbol de derivación de tipos del programa let f = fun (x : int) -&gt; x + 1 in f 2, con la raíz abajo. La raíz, regla T-Let, concluye que el programa tiene tipo int. Su primera premisa, regla T-Fun, da a fun (x : int) -&gt; x + 1 el tipo int a int, usando T-Op sobre x + 1 con las hojas T-Var (x : int) y T-Num (1 : int). Su segunda premisa, regla T-App en el contexto con f : int a int, aplica f a 2 con las hojas T-Var y T-Num.">
+<defs><marker id="c9d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c9d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c9d2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c9d2-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c9d2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c9d2-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c9d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c9d2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<path d="M14 59L126.2 59" class="ln" style="stroke-width:1.2"/>
+<text x="132.2" y="63" class="t t-xs t-m" text-anchor="start">T-Var</text>
+<text x="70.1" y="73" class="t t-s t-mono" text-anchor="middle">x : int ⊢ x : int</text>
+<path d="M189.2 59L301.4 59" class="ln" style="stroke-width:1.2"/>
+<text x="307.4" y="63" class="t t-xs t-m" text-anchor="start">T-Num</text>
+<text x="245.3" y="73" class="t t-s t-mono" text-anchor="middle">x : int ⊢ 1 : int</text>
+<path d="M14 93L342.4 93" class="ln" style="stroke-width:1.2"/>
+<text x="348.4" y="97" class="t t-xs t-m" text-anchor="start">T-Op</text>
+<text x="178.2" y="107" class="t t-s t-mono" text-anchor="middle">x : int ⊢ x + 1 : int</text>
+<path d="M14 127L376.8 127" class="ln" style="stroke-width:1.2"/>
+<text x="382.8" y="131" class="t t-xs t-m" text-anchor="start">T-Fun</text>
+<text x="195.4" y="141" class="t t-s t-mono" text-anchor="middle">∅ ⊢ fun (x : int) -&gt; x + 1 : int → int</text>
+<path d="M439.8 93L631.2 93" class="ln" style="stroke-width:1.2"/>
+<text x="637.2" y="97" class="t t-xs t-m" text-anchor="start">T-Var</text>
+<text x="535.5" y="107" class="t t-s t-mono" text-anchor="middle">f : int → int ⊢ f : int → int</text>
+<path d="M694.2 93L846 93" class="ln" style="stroke-width:1.2"/>
+<text x="852" y="97" class="t t-xs t-m" text-anchor="start">T-Num</text>
+<text x="770.1" y="107" class="t t-s t-mono" text-anchor="middle">f : int → int ⊢ 2 : int</text>
+<path d="M439.8 127L887 127" class="ln" style="stroke-width:1.2"/>
+<text x="893" y="131" class="t t-xs t-m" text-anchor="start">T-App</text>
+<text x="663.4" y="141" class="t t-s t-mono" text-anchor="middle">f : int → int ⊢ f 2 : int</text>
+<path d="M14 161L928 161" class="ln" style="stroke-width:1.2"/>
+<text x="934" y="165" class="t t-xs t-m" text-anchor="start">T-Let</text>
+<text x="471" y="175" class="t t-s t-mono" text-anchor="middle">∅ ⊢ let f = fun (x : int) -&gt; x + 1 in f 2 : int</text>
+<text x="14" y="232" class="t t-s t-m" text-anchor="start">Cada forma de expresión tiene una sola regla: el verificador la elige mirando el árbol del programa, sin adivinar.</text>
+</svg></div><figcaption><b>Derivación de tipos de <code>let f = fun (x : int) -&gt; x + 1 in f 2</code>.</b> La raíz, abajo, es <code>T-Let</code> y concluye <code>int</code>. Su premisa de la izquierda, con contexto vacío, es <code>T-Fun</code>: da a la función el tipo <code>int → int</code> a partir de <code>T-Op</code> sobre <code>x + 1</code>, cuyas hojas son <code>T-Var</code> y <code>T-Num</code>. Su premisa de la derecha, con <span class="math">f : \mathsf{int} \to \mathsf{int}</span> en el contexto, es <code>T-App</code> con las hojas <code>T-Var</code> y <code>T-Num</code>. Cada raya es una regla y su nombre queda a la derecha.</figcaption></figure><div class="lab" id="09-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El verificador de Ceiba 0.5: la derivación de tipos como árbol de reglas</h3></div><p class="hint">Elige un programa o escribe el tuyo, con anotaciones. El árbol muestra una fila por regla, con su conclusión; pliega y despliega subárboles y sube o baja la profundidad. Con <code>primos.ceiba</code> anotado aparece un árbol de 80 reglas, contando esos atajos. Prueba los ejemplos que no tipan y mira la fila en rojo: es la regla que no pudo concluir. Después pulsa una fila para ver el contexto <span class="math">\Gamma</span> de ese punto y la regla completa.</p><style>
+[id="09-lab-1"] .c9a-src{width:100%;box-sizing:border-box;min-height:15rem;padding:10px 12px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:500 .84rem/1.5 var(--f-mono);resize:vertical;tab-size:2}
+[id="09-lab-1"] .c9a-caja{overflow:auto;max-height:460px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px}
+[id="09-lab-1"] .c9a-caja svg{display:block}
+[id="09-lab-1"] .c9a-t{font-family:var(--f-mono);font-size:12px;fill:var(--ink)}
+[id="09-lab-1"] .c9a-ty{font-family:var(--f-mono);font-size:12px;font-weight:700;fill:var(--accent)}
+[id="09-lab-1"] .c9a-rg{font-family:var(--f-mono);font-size:11px;font-weight:700}
+[id="09-lab-1"] .c9a-fila{cursor:pointer}
+[id="09-lab-1"] .c9a-fila:hover .c9a-hit{fill:var(--accent-soft)}
+[id="09-lab-1"] .c9a-hit{fill:transparent}
+[id="09-lab-1"] .c9a-sel .c9a-hit{fill:var(--accent-soft)}
+[id="09-lab-1"] .c9a-ok{fill:var(--good-soft);stroke:var(--good)}
+[id="09-lab-1"] .c9a-no{fill:var(--warm-soft);stroke:var(--warm)}
+[id="09-lab-1"] .c9a-pend{fill:var(--paper);stroke:var(--line)}
+[id="09-lab-1"] .c9a-rgok{fill:var(--good)}
+[id="09-lab-1"] .c9a-rgno{fill:var(--warm)}
+[id="09-lab-1"] .c9a-rgpend{fill:var(--muted)}
+[id="09-lab-1"] .c9a-con{stroke:var(--line);stroke-width:1.2;fill:none}
+[id="09-lab-1"] .c9a-mas{font-family:var(--f-mono);font-size:11px;fill:var(--muted)}
+[id="09-lab-1"] .c9a-tarj{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);font:500 .88rem/1.5 var(--f-mono);display:grid;gap:3px;overflow-x:auto}
+[id="09-lab-1"] .c9a-tarj b{font:700 .72rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="c9a-ej" aria-label="Programa de ejemplo"></select>
+  </label>
+</div>
+<textarea class="c9a-src" id="c9a-src" spellcheck="false" aria-label="Programa de Ceiba 0.5"></textarea>
+<div class="ctls">
+  <label class="ctl">Profundidad visible del árbol <output id="c9a-prof-o">4</output>
+    <input type="range" id="c9a-prof" min="1" max="14" step="1" value="4"></label>
+</div>
+<div class="btns">
+  <button type="button" id="c9a-abre">Desplegar todo</button>
+  <button type="button" id="c9a-cierra">Volver a la profundidad elegida</button>
+</div>
+<div class="c9a-caja" id="c9a-caja"></div>
+<div class="c9a-tarj" id="c9a-sel" aria-live="polite"></div>
+<div class="readout texto" id="c9a-out" aria-live="polite"></div>
+<p class="hint">Cada fila es una regla de tipado aplicada; los hijos son sus premisas. En verde, las reglas que concluyeron; en rojo, la que no pudo. Pulsa una fila para ver su contexto Γ y la regla completa, y el signo + o − para plegar un subárbol. Las expresiones largas se acortan con «…».</p></div></section>
+<section><h2>El cálculo lambda simplemente tipado y su verificador para Ceiba</h2><div class="prose"><p>Las reglas anteriores son un cálculo lambda con tipos. En 1940 Alonzo Church, el del <a href="06-calculo-lambda.html">capítulo 6</a>, publicó una versión con tipos para esquivar las paradojas lógicas del cálculo sin tipos: el <b>cálculo lambda simplemente tipado</b> (<i>simply typed lambda calculus</i>, <span class="math">\lambda^{\to}</span>). Sus términos son variables, abstracciones con el tipo del parámetro, <span class="math">\lambda x{:}\tau.\,e</span>, y aplicaciones; sus tipos, unos tipos base y la flecha. Con <code>T-Var</code>, <code>T-Fun</code> y <code>T-App</code> está todo; Ceiba 0.5 le suma números, booleanos, <code>if</code>, <code>let</code>, listas y recursión.</p><p>La clave del diseño es que las reglas <b>siguen la sintaxis</b> (<i>syntax-directed</i>): cada forma de expresión tiene exactamente una regla cuya conclusión coincide con ella. Entonces el verificador no adivina qué regla usar: lee la expresión de las hojas a la raíz y calcula el tipo de cada nodo a partir del de sus hijos. La firma de la función, <code>tipar(e: Expr, gamma: Contexto): Tipo</code>, es la que anunciaba el intérprete de referencia, con <code>Fun</code>, <code>LetRec</code> y <code>Nil</code> ahora anotados:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Tipo =</span>
+<span class="ln">  | { t: "int" } | { t: "bool" } | { t: "unit" } | { t: "string" }</span>
+<span class="ln">  | { t: "lista"; elem: Tipo } | { t: "fun"; dom: Tipo; cod: Tipo } | { t: "var"; nombre: string };</span>
+<span class="ln">type Contexto = Map&lt;string, Tipo&gt;;            // Γ: nombre -&gt; tipo</span>
+<span class="ln">const INT: Tipo = { t: "int" }, BOOL: Tipo = { t: "bool" };</span>
+<span class="ln">class ErrorDeTipo extends Error {}</span>
+<span class="ln"></span>
+<span class="ln">function exige(esperado: Tipo, real: Tipo): void {</span>
+<span class="ln">  if (!igual(esperado, real))</span>
+<span class="ln">    throw new ErrorDeTipo(`Error de tipo: se esperaba ${mostrar(esperado)} y llegó ${mostrar(real)}`);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function tipar(e: Expr, g: Contexto): Tipo {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": return INT;                                   // T-Num</span>
+<span class="ln">    case "Var": {                                             // T-Var</span>
+<span class="ln">      const t = g.get(e.nombre);</span>
+<span class="ln">      if (!t) throw new ErrorDeTipo(`Error: variable no ligada: ${e.nombre}`);</span>
+<span class="ln">      return t;</span>
+<span class="ln">    }</span>
+<span class="ln">    case "If": {                                              // T-If</span>
+<span class="ln">      exige(BOOL, tipar(e.cond, g));</span>
+<span class="ln">      const t = tipar(e.entonces, g);</span>
+<span class="ln">      exige(t, tipar(e.sino, g));</span>
+<span class="ln">      return t;</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Fun": {                                             // T-Fun</span>
+<span class="ln">      const t2 = tipar(e.cuerpo, new Map(g).set(e.param, e.tipoParam));</span>
+<span class="ln">      return { t: "fun", dom: e.tipoParam, cod: t2 };</span>
+<span class="ln">    }</span>
+<span class="ln">    case "App": {                                             // T-App</span>
+<span class="ln">      const tf = tipar(e.fn, g);</span>
+<span class="ln">      if (tf.t !== "fun") throw new ErrorDeTipo(`Error de tipo: se esperaba una función y llegó ${mostrar(tf)}`);</span>
+<span class="ln">      exige(tf.dom, tipar(e.arg, g));</span>
+<span class="ln">      return tf.cod;</span>
+<span class="ln">    }</span>
+<span class="ln">    case "LetRec": {                                          // T-LetRec</span>
+<span class="ln">      const g1 = new Map(g).set(e.nombre, { t: "fun", dom: e.tipoParam, cod: e.tipoRet });</span>
+<span class="ln">      exige(e.tipoRet, tipar(e.valor, new Map(g1).set(e.param, e.tipoParam)));</span>
+<span class="ln">      return tipar(e.cuerpo, g1);</span>
+<span class="ln">    }</span>
+<span class="ln">    // … Bool, Op, Let, Nil y Cons son iguales de cortos</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 44 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada <code>case</code> es una regla y cada <code>exige</code> una premisa. Con el programa del diagrama anterior devuelve <code>int</code>, y con <code>let f = fun (x : int) -&gt; x + 1 in f true</code> lanza <code>Error de tipo: se esperaba int y llegó bool</code>, porque <code>T-App</code> no puede concluir. El árbol que dibuja el laboratorio es el árbol de llamadas de esta función.</p><p>Con anotaciones, <code>primos.ceiba</code> queda así en Ceiba 0.5:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- primos.ceiba, versión 0.5 (con anotaciones)</span>
+<span class="ln">let rec filter (p : int -&gt; bool) (xs : int list) : int list =</span>
+<span class="ln">  if es_vacia xs then ([] : int list)</span>
+<span class="ln">  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)</span>
+<span class="ln">  else filter p (cola xs)</span>
+<span class="ln"></span>
+<span class="ln">let rec rango (a : int) (b : int) : int list =</span>
+<span class="ln">  if a &gt; b then ([] : int list) else a :: rango (a + 1) b</span>
+<span class="ln"></span>
+<span class="ln">let es_primo (n : int) =</span>
+<span class="ln">  let rec sin_divisor (d : int) : bool =</span>
+<span class="ln">    if d * d &gt; n then true</span>
+<span class="ln">    else if n % d == 0 then false</span>
+<span class="ln">    else sin_divisor (d + 1)</span>
+<span class="ln">  in n &gt;= 2 &amp;&amp; sin_divisor 2</span>
+<span class="ln"></span>
+<span class="ln">filter es_primo (rango 1 30)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La anotación de varios parámetros es azúcar: <code>let rec filter (p : int -&gt; bool) (xs : int list) : int list = …</code> es <code>let rec filter (p : int -&gt; bool) : (int list -&gt; int list) = fun (xs : int list) -&gt; …</code>. El programa tiene tipo <code>int list</code>; el precio de 0.5 es que <code>filter</code> solo sirve para enteros, y ese dolor es el tema del capítulo 10.</p><p>Hay otra consecuencia. El término <span class="math">\lambda x.\,x\,x</span>, que en el capítulo 6 construía <span class="math">\Omega</span>, <b>no tiene tipo</b> aquí: para que <span class="math">x\,x</span> tipe haría falta <span class="math">\tau = \tau \to \sigma</span>, y ningún tipo finito cumple eso. Tampoco tiene tipo el combinador <span class="math">Y</span>. Sin <span class="math">\Omega</span> ni <span class="math">Y</span> no se escriben programas que no terminan, salvo con <code>let rec</code>, la pieza que se agregó a mano. Más abajo se ve que eso no es un detalle.</p></div></section>
+<section><h2>Seguridad de tipos: progreso y preservación, con la demostración completa</h2><div class="prose"><p>Hay que decir primero a qué programas se les demuestra algo. Trabajamos con el <b>núcleo</b> de Ceiba 0.5: el que acabamos de tipar. Las expresiones, los valores y los marcos de la semántica son:</p><div class="math-display">\begin{array}{lcl} e &amp; ::= &amp; n \mid b \mid x \mid e \oplus e \mid \mathbf{if}\ e\ \mathbf{then}\ e\ \mathbf{else}\ e \mid \mathbf{let}\ x = e\ \mathbf{in}\ e \mid \mathbf{fun}\ (x : \tau) \to e \mid e\ e \\ &amp; \mid &amp; \mathbf{let\ rec}\ f\ (x : \tau) : \tau = e\ \mathbf{in}\ e \mid \mathsf{nil}[\tau] \mid e :: e \mid \mathtt{cabeza}\ e \mid \mathtt{cola}\ e \mid \mathtt{es\_vacia}\ e \mid \mathsf{error} \\[4pt] v &amp; ::= &amp; n \mid b \mid \mathbf{fun}\ (x : \tau) \to e \mid \mathsf{nil}[\tau] \mid v :: v \end{array}</div><p>La constante <span class="math">\mathsf{error}</span> no se escribe en los programas: aparece al ejecutar, cuando una división por cero o <code>cabeza</code> de una lista vacía no tienen resultado. Es la forma de distinguir un <b>error controlado</b> (<i>controlled error</i>; el lenguaje sabe qué hacer: terminar con <code>error</code>) de un atasco (no sabe). Un programa bien tipado puede terminar en <code>error</code>; lo que no puede es atascarse. Por eso <code>T-Error</code> le da cualquier tipo: el programa sigue tipando aunque en algún punto su valor sea un <code>error</code>.</p><p>La semántica reduce de izquierda a derecha, con paso por valor. Un <b>marco</b> (<i>frame</i>) <span class="math">F</span> es un contexto con un hueco <span class="math">\square</span> en la posición que se evalúa primero:</p><div class="math-display">F ::= \square \oplus e \mid v \oplus \square \mid \mathbf{if}\ \square\ \mathbf{then}\ e\ \mathbf{else}\ e \mid \mathbf{let}\ x = \square\ \mathbf{in}\ e \mid \square\ e \mid v\ \square \mid \square :: e \mid v :: \square \mid \mathtt{cabeza}\ \square \mid \mathtt{cola}\ \square \mid \mathtt{es\_vacia}\ \square</div><p>Son los mismos marcos <code>arg</code>, <code>fun</code>, <code>if</code>, <code>op-izq</code>, <code>op-der</code> y <code>let</code> que usa la máquina CEK (control, entorno y continuación) del capítulo 7. Las reglas de paso <span class="math">e \to e'</span> son:</p><div class="math-display">\dfrac{e \to e'}{F[e] \to F[e']}\;\textsf{P-Marco} \qquad \dfrac{}{F[\mathsf{error}] \to \mathsf{error}}\;\textsf{P-Error}</div><div class="math-display">\dfrac{\oplus\,(c_1, c_2) = c}{c_1 \oplus c_2 \to c}\;\textsf{P-Op} \qquad \dfrac{}{n \mathbin{/} 0 \to \mathsf{error}\ \ \text{y}\ \ n \,\%\, 0 \to \mathsf{error}}\;\textsf{P-Div0}</div><div class="math-display">\dfrac{}{\mathbf{if}\ \mathsf{true}\ \mathbf{then}\ e_2\ \mathbf{else}\ e_3 \to e_2}\;\textsf{P-IfV} \qquad \dfrac{}{\mathbf{if}\ \mathsf{false}\ \mathbf{then}\ e_2\ \mathbf{else}\ e_3 \to e_3}\;\textsf{P-IfF}</div><div class="math-display">\dfrac{}{\mathbf{let}\ x = v\ \mathbf{in}\ e \to e[x := v]}\;\textsf{P-Let} \qquad \dfrac{}{(\mathbf{fun}\ (x : \tau) \to e)\ v \to e[x := v]}\;\textsf{P-App}</div><div class="math-display">\dfrac{\mu = \mathbf{fun}\ (x : \tau_1) \to \mathbf{let\ rec}\ f\ (x : \tau_1) : \tau_2 = e_1\ \mathbf{in}\ e_1}{\mathbf{let\ rec}\ f\ (x : \tau_1) : \tau_2 = e_1\ \mathbf{in}\ e_2 \to e_2[f := \mu]}\;\textsf{P-LetRec}</div><div class="math-display">\dfrac{}{\mathtt{cabeza}\ (v_1 :: v_2) \to v_1}\;\textsf{P-Cabeza} \qquad \dfrac{}{\mathtt{cola}\ (v_1 :: v_2) \to v_2}\;\textsf{P-Cola} \qquad \dfrac{}{\mathtt{es\_vacia}\ \mathsf{nil}[\tau] \to \mathsf{true}\ \ \text{y}\ \ \mathtt{es\_vacia}\ (v_1 :: v_2) \to \mathsf{false}}\;\textsf{P-EsVacia}</div><div class="math-display">\dfrac{}{\mathtt{cabeza}\ \mathsf{nil}[\tau] \to \mathsf{error}}\;\textsf{P-Cabeza0} \qquad \dfrac{}{\mathtt{cola}\ \mathsf{nil}[\tau] \to \mathsf{error}}\;\textsf{P-Cola0}</div><p>Aquí <span class="math">c</span> recorre las constantes, números y booleanos, y <span class="math">\oplus(c_1, c_2) = c</span> es la tabla de cada operador según su firma.</p><p><code>P-LetRec</code> desenrolla la recursión una vez: <span class="math">f</span> se reemplaza por una función <span class="math">\mu</span> que, al aplicarse, vuelve a abrir el mismo <code>let rec</code>. Es la versión por sustitución del entorno circular del capítulo 5. Aquí solo se sustituyen valores <b>cerrados</b>, así que la sustitución no puede capturar variables. Los marcos con <span class="math">v</span> a la izquierda fijan el orden: de izquierda a derecha, y solo se mira un operando cuando el anterior ya es valor.</p></div><div class="enunciado enunciado-definicion" id="c9-def-atascado"><p class="enunciado-t"><b>Definición 9.1</b> <span class="nombre">(término atascado)</span></p><p>Un término <span class="math">e</span> está <b>atascado</b> si no es un valor, no es <span class="math">\mathsf{error}</span> y no existe ningún <span class="math">e'</span> con <span class="math">e \to e'</span>.</p></div><div class="prose"><p>Como ejemplos, <span class="math">\mathsf{true} + 1</span>, <span class="math">3\ 4</span> y <span class="math">\mathbf{if}\ 1\ \mathbf{then}\ 2\ \mathbf{else}\ 3</span> están atascados. El diagrama siguiente es el contrato que se va a demostrar:</p></div><figure class="fig fig-esquema" id="09-diagrama-3"><div class="lienzo"><svg viewBox="0 0 980 360" style="min-width:780px" role="img" aria-label="Progreso y preservación sobre let f = fun (x : int) -&gt; x + 1 in f 2. Cuatro términos en fila, unidos por flechas de paso con las reglas P-Let, P-App y P-Op: el programa inicial, (fun (x : int) -&gt; x + 1) 2, 2 + 1 y el valor 3. Debajo de cada uno está su tipo, int en los cuatro: la preservación. Cada término que no es valor tiene una flecha que sale de él: el progreso. A la derecha, una caja punteada con términos atascados como true + 1 a la que ninguna flecha llega.">
+<defs><marker id="c9d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c9d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c9d3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c9d3-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c9d3-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c9d3-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c9d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c9d3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="14" y="60" width="272.2" height="34" rx="6" class="c-red"/>
+<text x="150.1" y="82" class="t t-s t-mono" text-anchor="middle">let f = fun (x : int) -&gt; x + 1 in f 2</text>
+<rect x="378.2" y="60" width="199.6" height="34" rx="6" class="c-red"/>
+<text x="478" y="82" class="t t-s t-mono" text-anchor="middle">(fun (x : int) -&gt; x + 1) 2</text>
+<rect x="669.8" y="60" width="61" height="34" rx="6" class="c-red"/>
+<text x="700.3" y="82" class="t t-s t-mono" text-anchor="middle">2 + 1</text>
+<rect x="822.8" y="60" width="34.6" height="34" rx="6" class="c-enl"/>
+<text x="840.1" y="82" class="t t-s t-mono" text-anchor="middle">3</text>
+<path d="M286.2 77L372.2 77" class="ln s-red" marker-end="url(#c9d3-b)" />
+<text x="332.2" y="69" class="t t-s t-mono k-red" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">P-Let</text>
+<path d="M577.8 77L663.8 77" class="ln s-red" marker-end="url(#c9d3-b)" />
+<text x="623.8" y="69" class="t t-s t-mono k-red" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">P-App</text>
+<path d="M730.8 77L816.8 77" class="ln s-red" marker-end="url(#c9d3-b)" />
+<text x="776.8" y="69" class="t t-s t-mono k-red" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">P-Op</text>
+<path d="M150.1 94L150.1 140" class="ln ln-d" />
+<rect x="112.1" y="140" width="76" height="28" rx="14" class="c-enl"/>
+<text x="150.1" y="158" class="t t-s t-mono t-b k-enl" text-anchor="middle">: int</text>
+<path d="M478 94L478 140" class="ln ln-d" />
+<rect x="440" y="140" width="76" height="28" rx="14" class="c-enl"/>
+<text x="478" y="158" class="t t-s t-mono t-b k-enl" text-anchor="middle">: int</text>
+<path d="M700.3 94L700.3 140" class="ln ln-d" />
+<rect x="662.3" y="140" width="76" height="28" rx="14" class="c-enl"/>
+<text x="700.3" y="158" class="t t-s t-mono t-b k-enl" text-anchor="middle">: int</text>
+<path d="M840.1 94L840.1 140" class="ln ln-d" />
+<rect x="802.1" y="140" width="76" height="28" rx="14" class="c-enl"/>
+<text x="840.1" y="158" class="t t-s t-mono t-b k-enl" text-anchor="middle">: int</text>
+<text x="14" y="30" class="t t-xs t-b k-red" text-anchor="start">EL PROGRAMA, PASO A PASO (SEMÁNTICA DE PASO PEQUEÑO)</text>
+<text x="14" y="196" class="t t-xs t-b k-enl" text-anchor="start">TIPO DE CADA TÉRMINO</text>
+<rect x="14" y="214" width="440" height="54" rx="8" class="caja"/>
+<text x="26" y="234" class="t t-s t-b" text-anchor="start">Preservación: si e : τ y e → e', entonces e' : τ.</text>
+<text x="26" y="254" class="t t-s t-m" text-anchor="start">El tipo no cambia al ejecutar: las cuatro cajas de arriba tienen int.</text>
+<rect x="474" y="214" width="440" height="54" rx="8" class="caja"/>
+<text x="486" y="234" class="t t-s t-b" text-anchor="start">Progreso: si e : τ, entonces e es un valor o e → e'.</text>
+<text x="486" y="254" class="t t-s t-m" text-anchor="start">Cada caja que no es valor tiene su flecha: nadie se queda sin salida.</text>
+<rect x="14" y="292" width="900" height="52" rx="8" class="caja" style="stroke-dasharray:5 4;stroke:var(--warm)"/>
+<text x="30" y="313" class="t t-s t-mono k-apl" text-anchor="start">Términos atascados: true + 1, 3 4, if 1 then 2 else 3 …</text>
+<text x="30" y="332" class="t t-xs t-m" text-anchor="start">Ninguna flecha llega hasta aquí desde un programa bien tipado: por progreso no se salen del camino, por preservación no se cambian de tipo.</text>
+</svg></div><figcaption><b>Progreso y preservación.</b> Cuatro términos de <code>let f = fun (x : int) -&gt; x + 1 in f 2</code> en fila, unidos por flechas de paso con <code>P-Let</code>, <code>P-App</code> y <code>P-Op</code>: el programa, <code>(fun (x : int) -&gt; x + 1) 2</code>, <code>2 + 1</code> y el valor <code>3</code>. Debajo de cada uno, su tipo <code>int</code>: la preservación. De cada término que no es valor sale una flecha: el progreso. Abajo, una caja punteada con los términos atascados, a la que no llega ninguna flecha.</figcaption></figure><div class="prose"><p>La demostración necesita cuatro lemas preparatorios: <b>inversión</b> (<i>inversion</i>), <b>formas canónicas</b> (<i>canonical forms</i>), <b>debilitamiento</b> (<i>weakening</i>) y <b>sustitución</b> (<i>substitution</i>). El diagrama dice qué usa qué:</p></div><figure class="fig fig-esquema" id="09-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 360" style="min-width:780px" role="img" aria-label="Mapa de la demostración de seguridad de tipos. A la izquierda los lemas: inversión, formas canónicas, debilitamiento y sustitución. En el centro los dos teoremas: progreso, que usa inversión y formas canónicas, y preservación, que usa inversión y sustitución, la cual usa debilitamiento. A la derecha, el corolario de seguridad, que se obtiene de progreso y preservación, y la afirmación: un programa bien tipado no se atasca.">
+<defs><marker id="c9d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c9d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c9d4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c9d4-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c9d4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c9d4-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c9d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c9d4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="28" class="t t-xs t-b k-red" text-anchor="start">LEMAS</text>
+<text x="350" y="28" class="t t-xs t-b k-tra" text-anchor="start">TEOREMAS</text>
+<text x="680" y="28" class="t t-xs t-b k-enl" text-anchor="start">CONCLUSIÓN</text>
+<rect x="20" y="44" width="220" height="52" rx="10" class="c-red"/>
+<text x="130" y="66" class="t t-s t-b" text-anchor="middle">Lema 1: inversión</text>
+<text x="130" y="84" class="t t-xs t-m" text-anchor="middle">lee una derivación hacia atrás</text>
+<rect x="20" y="124" width="220" height="52" rx="10" class="c-red"/>
+<text x="130" y="146" class="t t-s t-b" text-anchor="middle">Lema 2: formas canónicas</text>
+<text x="130" y="164" class="t t-xs t-m" text-anchor="middle">qué valores tiene cada tipo</text>
+<rect x="20" y="224" width="220" height="52" rx="10" class="c-red"/>
+<text x="130" y="246" class="t t-s t-b" text-anchor="middle">Lema 3: debilitamiento</text>
+<text x="130" y="264" class="t t-xs t-m" text-anchor="middle">un contexto mayor sigue valiendo</text>
+<rect x="20" y="294" width="220" height="52" rx="10" class="c-red"/>
+<text x="130" y="316" class="t t-s t-b" text-anchor="middle">Lema 4: sustitución</text>
+<text x="130" y="334" class="t t-xs t-m" text-anchor="middle">e[x := v] conserva el tipo</text>
+<rect x="340" y="84" width="230" height="52" rx="10" class="c-tra"/>
+<text x="455" y="106" class="t t-s t-b" text-anchor="middle">Teorema 1: progreso</text>
+<text x="455" y="124" class="t t-xs t-m" text-anchor="middle">bien tipado: valor o da un paso</text>
+<rect x="340" y="244" width="230" height="52" rx="10" class="c-tra"/>
+<text x="455" y="266" class="t t-s t-b" text-anchor="middle">Teorema 2: preservación</text>
+<text x="455" y="284" class="t t-xs t-m" text-anchor="middle">dar un paso conserva el tipo</text>
+<rect x="660" y="164" width="220" height="52" rx="10" class="c-enl"/>
+<text x="770" y="186" class="t t-s t-b" text-anchor="middle">Corolario: seguridad</text>
+<text x="770" y="204" class="t t-xs t-m" text-anchor="middle">no se atasca nunca</text>
+<path d="M240 70L340 100" class="ln" marker-end="url(#c9d4-m)" />
+<path d="M240 150L340 120" class="ln" marker-end="url(#c9d4-m)" />
+<path d="M130 276L130 294" class="ln" marker-end="url(#c9d4-m)" />
+<path d="M240 320L340 290" class="ln" marker-end="url(#c9d4-m)" />
+<path d="M240 80C290 120 290 250 340 262" class="ln" marker-end="url(#c9d4-m)" />
+<path d="M570 110L660 180" class="ln" marker-end="url(#c9d4-m)" />
+<path d="M570 270L660 210" class="ln" marker-end="url(#c9d4-m)" />
+<text x="450" y="350" class="t t-s t-m" text-anchor="middle">Cada flecha dice «se usa en». La demostración del capítulo sigue este orden.</text>
+</svg></div><figcaption><b>Mapa de la demostración.</b> A la izquierda, cuatro lemas: inversión, formas canónicas, debilitamiento y sustitución. En el centro, progreso y preservación. A la derecha, el corolario de seguridad. Progreso usa inversión y formas canónicas; preservación usa inversión y sustitución, y sustitución usa debilitamiento.</figcaption></figure><div class="prose"><p>Un contexto <span class="math">\Gamma</span> es una función de variables a tipos con dominio finito. Escribimos <span class="math">\Gamma \subseteq \Gamma'</span> si <span class="math">\Gamma'</span> da el mismo tipo que <span class="math">\Gamma</span> en todas las variables que <span class="math">\Gamma</span> define.</p></div><div class="enunciado enunciado-lema" id="c9-lema-inversion"><p class="enunciado-t"><b>Lema 9.2</b> <span class="nombre">(inversión)</span></p><p>Si <span class="math">\Gamma \vdash e : \tau</span> y <span class="math">e</span> no es <span class="math">\mathsf{error}</span>, entonces según la forma de <span class="math">e</span>:</p><ol class="steps"><li><span><span class="math">e = n</span> implica <span class="math">\tau = \mathsf{int}</span>; <span class="math">e = b</span> implica <span class="math">\tau = \mathsf{bool}</span>; <span class="math">e = x</span> implica <span class="math">x : \tau \in \Gamma</span>.</span></li><li><span><span class="math">e = e_1 \oplus e_2</span> implica que hay <span class="math">\tau_1, \tau_2</span> con <span class="math">\oplus : \tau_1 \times \tau_2 \to \tau</span>, <span class="math">\Gamma \vdash e_1 : \tau_1</span> y <span class="math">\Gamma \vdash e_2 : \tau_2</span>.</span></li><li><span><span class="math">e = \mathbf{if}\ e_1\ \mathbf{then}\ e_2\ \mathbf{else}\ e_3</span> implica <span class="math">\Gamma \vdash e_1 : \mathsf{bool}</span>, <span class="math">\Gamma \vdash e_2 : \tau</span> y <span class="math">\Gamma \vdash e_3 : \tau</span>.</span></li><li><span><span class="math">e = \mathbf{let}\ x = e_1\ \mathbf{in}\ e_2</span> implica que hay <span class="math">\tau_1</span> con <span class="math">\Gamma \vdash e_1 : \tau_1</span> y <span class="math">\Gamma, x : \tau_1 \vdash e_2 : \tau</span>.</span></li><li><span><span class="math">e = \mathbf{fun}\ (x : \tau_1) \to e_1</span> implica que hay <span class="math">\tau_2</span> con <span class="math">\tau = \tau_1 \to \tau_2</span> y <span class="math">\Gamma, x : \tau_1 \vdash e_1 : \tau_2</span>.</span></li><li><span><span class="math">e = e_1\ e_2</span> implica que hay <span class="math">\tau_1</span> con <span class="math">\Gamma \vdash e_1 : \tau_1 \to \tau</span> y <span class="math">\Gamma \vdash e_2 : \tau_1</span>.</span></li><li><span><span class="math">e = \mathbf{let\ rec}\ f\ (x : \tau_1) : \tau_2 = e_1\ \mathbf{in}\ e_2</span> implica <span class="math">\Gamma, f : \tau_1 \to \tau_2, x : \tau_1 \vdash e_1 : \tau_2</span> y <span class="math">\Gamma, f : \tau_1 \to \tau_2 \vdash e_2 : \tau</span>.</span></li><li><span><span class="math">e = \mathsf{nil}[\tau']</span> implica <span class="math">\tau = \tau'\ \mathsf{list}</span>; <span class="math">e = e_1 :: e_2</span> implica <span class="math">\tau = \tau'\ \mathsf{list}</span> con <span class="math">\Gamma \vdash e_1 : \tau'</span> y <span class="math">\Gamma \vdash e_2 : \tau'\ \mathsf{list}</span>.</span></li><li><span><span class="math">e = \mathtt{cabeza}\ e_1</span> implica <span class="math">\Gamma \vdash e_1 : \tau\ \mathsf{list}</span>; <span class="math">e = \mathtt{cola}\ e_1</span> implica <span class="math">\tau = \tau'\ \mathsf{list}</span> y <span class="math">\Gamma \vdash e_1 : \tau'\ \mathsf{list}</span>; <span class="math">e = \mathtt{es\_vacia}\ e_1</span> implica <span class="math">\tau = \mathsf{bool}</span> y <span class="math">\Gamma \vdash e_1 : \tau'\ \mathsf{list}</span> para algún <span class="math">\tau'</span>.</span></li></ol></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c9-lema-inversion">Lema 9.2</a></summary><p>Para cada forma sintáctica hay una sola regla de tipado cuya conclusión tiene esa forma (salvo <span class="math">\mathsf{error}</span>, que se excluye). La última regla de cualquier derivación de <span class="math">\Gamma \vdash e : \tau</span> es por tanto esa regla, y sus premisas y su conclusión son exactamente lo que dice el enunciado. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-lema" id="c9-lema-canonicas"><p class="enunciado-t"><b>Lema 9.3</b> <span class="nombre">(formas canónicas)</span></p><p>Si <span class="math">v</span> es un valor y <span class="math">\Gamma \vdash v : \tau</span>, entonces: si <span class="math">\tau = \mathsf{int}</span>, <span class="math">v</span> es un número <span class="math">n</span>; si <span class="math">\tau = \mathsf{bool}</span>, <span class="math">v</span> es <span class="math">\mathsf{true}</span> o <span class="math">\mathsf{false}</span>; si <span class="math">\tau = \tau_1 \to \tau_2</span>, <span class="math">v = \mathbf{fun}\ (x : \tau_1) \to e</span> para algún <span class="math">x</span> y <span class="math">e</span>; si <span class="math">\tau = \tau'\ \mathsf{list}</span>, <span class="math">v = \mathsf{nil}[\tau']</span> o <span class="math">v = v_1 :: v_2</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c9-lema-canonicas">Lema 9.3</a></summary><p>Los valores son <span class="math">n</span>, <span class="math">b</span>, una función, <span class="math">\mathsf{nil}[\tau']</span> o <span class="math">v_1 :: v_2</span>. Por el lema de inversión, <span class="math">n</span> solo tiene tipo <span class="math">\mathsf{int}</span>, <span class="math">b</span> solo <span class="math">\mathsf{bool}</span>, una función <span class="math">\mathbf{fun}\ (x : \tau_1) \to e</span> solo tipos de la forma <span class="math">\tau_1 \to \tau_2</span>, y <span class="math">\mathsf{nil}[\tau']</span> y <span class="math">v_1 :: v_2</span> solo tipos de la forma <span class="math">\tau'\ \mathsf{list}</span>. Leído al revés, es el enunciado. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-lema" id="c9-lema-debil"><p class="enunciado-t"><b>Lema 9.4</b> <span class="nombre">(debilitamiento)</span></p><p>Si <span class="math">\Gamma \vdash e : \tau</span> y <span class="math">\Gamma \subseteq \Gamma'</span>, entonces <span class="math">\Gamma' \vdash e : \tau</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c9-lema-debil">Lema 9.4</a></summary><p>Por inducción sobre la derivación. En <code>T-Var</code>, <span class="math">\Gamma'</span> da a <span class="math">x</span> el mismo tipo que <span class="math">\Gamma</span>. En las reglas sin ligadores se aplica la hipótesis de inducción a cada premisa, con el mismo <span class="math">\Gamma'</span>, y se rearma con la misma regla. En las reglas con ligadores, si <span class="math">\Gamma \subseteq \Gamma'</span> entonces <span class="math">\Gamma, x : \tau_1 \subseteq \Gamma', x : \tau_1</span> (y lo mismo con <span class="math">f</span> y <span class="math">x</span>): se aplica la hipótesis con ese contexto y se rearma. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-lema" id="c9-lema-sust"><p class="enunciado-t"><b>Lema 9.5</b> <span class="nombre">(sustitución)</span></p><p>Si <span class="math">\Gamma, x : \sigma \vdash e : \tau</span> y <span class="math">\varnothing \vdash v : \sigma</span> con <span class="math">v</span> cerrado, entonces <span class="math">\Gamma \vdash e[x := v] : \tau</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c9-lema-sust">Lema 9.5</a></summary><p>Por inducción sobre la derivación de <span class="math">\Gamma, x : \sigma \vdash e : \tau</span>, con un caso por regla.</p><p><i><code>T-Var</code>.</i> Si <span class="math">e = y</span> con <span class="math">y \ne x</span>, entonces <span class="math">e[x := v] = y</span> y <span class="math">y : \tau \in \Gamma</span>: la misma regla concluye. Si <span class="math">e = x</span>, entonces <span class="math">\tau = \sigma</span> y <span class="math">e[x := v] = v</span>. Como <span class="math">\varnothing \vdash v : \sigma</span> y <span class="math">\varnothing \subseteq \Gamma</span>, el lema de debilitamiento da <span class="math">\Gamma \vdash v : \sigma</span>.</p><p><i><code>T-Fun</code>.</i> <span class="math">e = \mathbf{fun}\ (y : \tau_1) \to e_1</span> y <span class="math">\tau = \tau_1 \to \tau_2</span> con <span class="math">\Gamma, x : \sigma, y : \tau_1 \vdash e_1 : \tau_2</span>. Si <span class="math">y = x</span>, la sustitución no entra al cuerpo, <span class="math">e[x := v] = e</span>, y como <span class="math">(\Gamma, x : \sigma), x : \tau_1</span> y <span class="math">\Gamma, x : \tau_1</span> son la misma función, <span class="math">\Gamma \vdash e : \tau</span> vale por la misma derivación. Si <span class="math">y \ne x</span>, los contextos <span class="math">(\Gamma, x : \sigma), y : \tau_1</span> y <span class="math">(\Gamma, y : \tau_1), x : \sigma</span> son la misma función. La hipótesis de inducción da <span class="math">\Gamma, y : \tau_1 \vdash e_1[x := v] : \tau_2</span>, y <code>T-Fun</code> concluye <span class="math">\Gamma \vdash \mathbf{fun}\ (y : \tau_1) \to e_1[x := v] : \tau_1 \to \tau_2</span>. No hay captura de <span class="math">y</span> porque <span class="math">v</span> es cerrado.</p><p><i><code>T-Let</code>.</i> Para <span class="math">e = \mathbf{let}\ y = e_1\ \mathbf{in}\ e_2</span>, la hipótesis se aplica a <span class="math">e_1</span> en <span class="math">\Gamma</span>; para <span class="math">e_2</span>, igual que en <code>T-Fun</code>: si <span class="math">y = x</span> la sustitución no entra a <span class="math">e_2</span>, y si <span class="math">y \ne x</span> se permutan <span class="math">x</span> e <span class="math">y</span>.</p><p><i><code>T-LetRec</code>.</i> Igual que <code>T-Let</code>, con los ligadores <span class="math">f</span> y <span class="math">y</span>: cada uno que coincida con <span class="math">x</span> tapa la sustitución, y los demás se permutan con <span class="math">x : \sigma</span>.</p><p><i>El resto.</i> En <code>T-Num</code>, <code>T-Bool</code> y <code>T-Nil</code> no hay nada que sustituir. En <code>T-Op</code>, <code>T-If</code>, <code>T-App</code>, <code>T-Cons</code>, <code>T-Cabeza</code>, <code>T-Cola</code> y <code>T-EsVacia</code> se aplica la hipótesis de inducción a cada premisa, que usan el mismo contexto <span class="math">\Gamma, x : \sigma</span>, y se rearma con la misma regla. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Con estos cuatro lemas se demuestran los teoremas. Para el progreso, la observación clave es esta: en una expresión, algunas subexpresiones se evalúan antes que el resto, las que están en el hueco de un marco. Si alguna de ellas <b>no es un valor</b>, la expresión entera avanza.</p></div><div class="enunciado enunciado-teorema" id="c9-teo-progreso"><p class="enunciado-t"><b>Teorema 9.6</b> <span class="nombre">(progreso)</span></p><p>Si <span class="math">\varnothing \vdash e : \tau</span>, entonces <span class="math">e</span> es un valor, o <span class="math">e = \mathsf{error}</span>, o existe <span class="math">e'</span> con <span class="math">e \to e'</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c9-teo-progreso">Teorema 9.6</a></summary><p>Por inducción sobre la derivación de <span class="math">\varnothing \vdash e : \tau</span>. Un caso común a todas las reglas con subexpresiones que se evalúan: sean <span class="math">e_1, \dots, e_k</span> esas subexpresiones, en el orden de los marcos (de izquierda a derecha). Por hipótesis de inducción cada una es un valor, es <span class="math">\mathsf{error}</span> o da un paso. Si alguna <b>no</b> es un valor, tomamos la primera que no lo es, <span class="math">e_i</span>; todas las anteriores son valores, así que existe un marco <span class="math">F</span> con <span class="math">e = F[e_i]</span>. Si <span class="math">e_i = \mathsf{error}</span>, <code>P-Error</code> da <span class="math">e \to \mathsf{error}</span>. Si <span class="math">e_i \to e_i'</span>, <code>P-Marco</code> da <span class="math">e \to F[e_i']</span>. En los dos casos <span class="math">e</span> avanza. Resta el caso en que <b>todas son valores</b>.</p><p><i><code>T-Num</code>, <code>T-Bool</code>, <code>T-Fun</code>, <code>T-Nil</code>.</i> <span class="math">e</span> es un valor.</p><p><i><code>T-Var</code>.</i> Imposible: <span class="math">\varnothing</span> no tiene variables.</p><p><i><code>T-Op</code>.</i> <span class="math">e = e_1 \oplus e_2</span> con <span class="math">\varnothing \vdash e_1 : \tau_1</span>, <span class="math">\varnothing \vdash e_2 : \tau_2</span> y <span class="math">\oplus : \tau_1 \times \tau_2 \to \tau</span>. Si falla el caso común, <span class="math">e</span> avanza. Si <span class="math">e_1</span> y <span class="math">e_2</span> son valores, en todas las firmas <span class="math">\tau_1 = \tau_2</span> y ese tipo es <span class="math">\mathsf{int}</span> o <span class="math">\mathsf{bool}</span> (este último solo para <span class="math">==</span> y <span class="math">\ne</span>). El lema de formas canónicas da <span class="math">e_1 = c_1</span> y <span class="math">e_2 = c_2</span>, números en el primer caso y booleanos en el segundo. Si <span class="math">\oplus</span> es <span class="math">/</span> o <span class="math">\%</span> y <span class="math">c_2 = 0</span>, <code>P-Div0</code> da <span class="math">e \to \mathsf{error}</span>; en otro caso <code>P-Op</code> da el resultado.</p><p><i><code>T-If</code>.</i> La única subexpresión que se evalúa es <span class="math">e_1</span>. Si es un valor y <span class="math">\varnothing \vdash e_1 : \mathsf{bool}</span>, es <span class="math">\mathsf{true}</span> o <span class="math">\mathsf{false}</span> (formas canónicas), y <code>P-IfV</code> o <code>P-IfF</code> aplican.</p><p><i><code>T-Let</code>.</i> La que se evalúa es <span class="math">e_1</span>. Si es un valor, <code>P-Let</code> aplica.</p><p><i><code>T-App</code>.</i> Se evalúan <span class="math">e_1</span> y luego <span class="math">e_2</span>. Si ambos son valores, como <span class="math">\varnothing \vdash e_1 : \tau_1 \to \tau_2</span>, las formas canónicas dan <span class="math">e_1 = \mathbf{fun}\ (x : \tau_1) \to e_0</span>, y <code>P-App</code> aplica.</p><p><i><code>T-LetRec</code>.</i> <code>P-LetRec</code> aplica siempre: no hace falta mirar nada.</p><p><i><code>T-Cons</code>.</i> Se evalúan <span class="math">e_1</span> y <span class="math">e_2</span>. Si ambos son valores, <span class="math">e_1 :: e_2</span> es un valor.</p><p><i><code>T-Cabeza</code>, <code>T-Cola</code>, <code>T-EsVacia</code>.</i> La que se evalúa es <span class="math">e_1</span> con <span class="math">\varnothing \vdash e_1 : \tau\ \mathsf{list}</span>. Si es un valor, es <span class="math">\mathsf{nil}[\tau]</span> o <span class="math">v_1 :: v_2</span> (formas canónicas), y la regla correspondiente de listas aplica; para <code>cabeza nil</code> y <code>cola nil</code> la que aplica da <span class="math">\mathsf{error}</span>.</p><p><i><code>T-Error</code>.</i> <span class="math">e = \mathsf{error}</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-teorema" id="c9-teo-preservacion"><p class="enunciado-t"><b>Teorema 9.7</b> <span class="nombre">(preservación)</span></p><p>Si <span class="math">\varnothing \vdash e : \tau</span> y <span class="math">e \to e'</span>, entonces <span class="math">\varnothing \vdash e' : \tau</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c9-teo-preservacion">Teorema 9.7</a></summary><p>Por inducción sobre la derivación de <span class="math">e \to e'</span>, un caso por regla de paso.</p><p><i><code>P-Marco</code>.</i> <span class="math">e = F[e_1]</span>, <span class="math">e' = F[e_1']</span> y <span class="math">e_1 \to e_1'</span>. Por inversión según la forma del marco, <span class="math">e_1</span> tiene un tipo <span class="math">\sigma</span> con <span class="math">\varnothing \vdash e_1 : \sigma</span>, en el <b>mismo contexto vacío</b>, porque el hueco de un marco nunca está bajo un ligador. La hipótesis de inducción da <span class="math">\varnothing \vdash e_1' : \sigma</span>. Las demás premisas de la regla de tipado de <span class="math">F[e_1]</span> no cambian, así que la misma regla concluye <span class="math">\varnothing \vdash F[e_1'] : \tau</span>.</p><p><i><code>P-Error</code>, <code>P-Div0</code>, <code>P-Cabeza0</code> y <code>P-Cola0</code>.</i> <span class="math">e' = \mathsf{error}</span> y <code>T-Error</code> le da cualquier tipo, en particular <span class="math">\tau</span>.</p><p><i><code>P-Op</code>.</i> <span class="math">e = c_1 \oplus c_2</span> y, por inversión, <span class="math">\oplus : \tau_1 \times \tau_2 \to \tau</span> con <span class="math">\tau</span> el tipo que la firma da al resultado. Si <span class="math">\oplus</span> es aritmético, <span class="math">\tau = \mathsf{int}</span> y el resultado es un número; si es una comparación o una igualdad, <span class="math">\tau = \mathsf{bool}</span> y el resultado es un booleano. <code>T-Num</code> o <code>T-Bool</code> concluyen.</p><p><i><code>P-IfV</code>, <code>P-IfF</code>.</i> Por inversión <span class="math">\varnothing \vdash e_2 : \tau</span> y <span class="math">\varnothing \vdash e_3 : \tau</span>: la rama elegida tiene el tipo del <code>if</code>. Aquí se ve por qué <code>T-If</code> exige el mismo <span class="math">\tau</span> en las dos ramas.</p><p><i><code>P-Let</code>.</i> <span class="math">e = \mathbf{let}\ x = v\ \mathbf{in}\ e_2</span>. Por inversión, <span class="math">\varnothing \vdash v : \tau_1</span> y <span class="math">x : \tau_1 \vdash e_2 : \tau</span>. Como <span class="math">v</span> es cerrado, el lema de sustitución con <span class="math">\Gamma = \varnothing</span> da <span class="math">\varnothing \vdash e_2[x := v] : \tau</span>.</p><p><i><code>P-App</code>.</i> <span class="math">e = (\mathbf{fun}\ (x : \tau_1) \to e_0)\ v</span>. Por inversión de la aplicación, <span class="math">\varnothing \vdash \mathbf{fun}\ (x : \tau_1) \to e_0 : \tau_1' \to \tau</span> y <span class="math">\varnothing \vdash v : \tau_1'</span>; por inversión de la función, <span class="math">\tau_1' = \tau_1</span> y <span class="math">x : \tau_1 \vdash e_0 : \tau</span>. El lema de sustitución da <span class="math">\varnothing \vdash e_0[x := v] : \tau</span>.</p><p><i><code>P-LetRec</code>.</i> <span class="math">e = \mathbf{let\ rec}\ f\ (x : \tau_1) : \tau_2 = e_1\ \mathbf{in}\ e_2</span>. Por inversión, (a) <span class="math">f : \tau_1 \to \tau_2, x : \tau_1 \vdash e_1 : \tau_2</span> y (b) <span class="math">f : \tau_1 \to \tau_2 \vdash e_2 : \tau</span>. Suponemos, como siempre, que <span class="math">f</span> y <span class="math">x</span> son nombres distintos. Hay que ver que <span class="math">\mu = \mathbf{fun}\ (x : \tau_1) \to \mathbf{let\ rec}\ f\ (x : \tau_1) : \tau_2 = e_1\ \mathbf{in}\ e_1</span> es cerrado y tiene tipo <span class="math">\tau_1 \to \tau_2</span>. Para <code>T-Fun</code> hace falta <span class="math">x : \tau_1 \vdash \mathbf{let\ rec}\ f\ (x : \tau_1) : \tau_2 = e_1\ \mathbf{in}\ e_1 : \tau_2</span>; la regla <code>T-LetRec</code> pide dos premisas, en el contexto <span class="math">x : \tau_1</span>: <span class="math">f : \tau_1 \to \tau_2, x : \tau_1 \vdash e_1 : \tau_2</span> (es (a), con <span class="math">x</span> repetido, que no cambia el contexto) y <span class="math">x : \tau_1, f : \tau_1 \to \tau_2 \vdash e_1 : \tau_2</span> (es (a) también, con el mismo contexto en otro orden). Entonces <span class="math">\varnothing \vdash \mu : \tau_1 \to \tau_2</span>. El lema de sustitución aplicado a (b) con <span class="math">v = \mu</span> da <span class="math">\varnothing \vdash e_2[f := \mu] : \tau</span>.</p><p><i><code>P-Cabeza</code>, <code>P-Cola</code>.</i> Por inversión, <span class="math">\varnothing \vdash v_1 :: v_2 : \tau'\ \mathsf{list}</span> da <span class="math">\varnothing \vdash v_1 : \tau'</span> y <span class="math">\varnothing \vdash v_2 : \tau'\ \mathsf{list}</span>, que son los tipos de <code>cabeza</code> y de <code>cola</code>. En <code>P-Cabeza</code> con <span class="math">\tau = \tau'</span> y en <code>P-Cola</code> con <span class="math">\tau = \tau'\ \mathsf{list}</span>.</p><p><i><code>P-EsVacia</code>.</i> El resultado es un booleano, y el tipo de <code>es_vacia</code> es <span class="math">\mathsf{bool}</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-corolario" id="c9-cor-seguridad"><p class="enunciado-t"><b>Corolario 9.8</b> <span class="nombre">(seguridad de tipos)</span></p><p>Si <span class="math">\varnothing \vdash e : \tau</span> y <span class="math">e \to^* e'</span>, entonces <span class="math">e'</span> no está atascado.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c9-cor-seguridad">Corolario 9.8</a></summary><p>Se demuestra, por inducción sobre el número de pasos de <span class="math">e \to^* e'</span>, la afirmación «<span class="math">e'</span> tiene tipo <span class="math">\tau</span> y no está atascado». Con cero pasos, <span class="math">e' = e</span>: tiene tipo <span class="math">\tau</span> por hipótesis, y el progreso da que es un valor, <span class="math">\mathsf{error}</span> o da un paso, es decir, no está atascado. Si <span class="math">e \to^* e'' \to e'</span>, la hipótesis de inducción dice que <span class="math">\varnothing \vdash e'' : \tau</span>. La preservación aplicada al paso <span class="math">e'' \to e'</span> da <span class="math">\varnothing \vdash e' : \tau</span>, y el progreso aplicado a <span class="math">e'</span> da que no está atascado. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Ninguna mitad basta sola: sin preservación, un paso podría llevar a un término sin tipo; sin progreso, uno con tipo podría no tener paso. La técnica de «progreso más preservación» es de Wright y Felleisen (1994) y es el método estándar para demostrar la seguridad de los lenguajes.</p></div><div class="lab" id="09-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Ejecutar sin verificador: en qué paso se atasca un programa mal tipado</h3></div><p class="hint">Elige un programa. Con el verificador desactivado, el laboratorio lo ejecuta por sustitución, un paso a la vez, y marca en la tira cuáles términos conservan el tipo del programa. Con <code>let f = fun (x : int) -&gt; x + 1 in f true</code> el programa llega a <code>true + 1</code> en dos pasos y se atasca. Cambia a un programa bien tipado, por ejemplo <code>primos.ceiba</code>, y mira que los 1.000 términos (999 pasos) siguen teniendo tipo <code>int list</code>. Los ejemplos de división por cero y de <code>cabeza</code> de una lista vacía terminan en <code>error</code>, que no es un atasco.</p><style>
+[id="09-lab-2"] .c9b-src{width:100%;box-sizing:border-box;min-height:7rem;padding:10px 12px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:500 .84rem/1.5 var(--f-mono);resize:vertical;tab-size:2}
+[id="09-lab-2"] .c9b-term{margin:0;padding:10px 12px;background:var(--card);border:1.5px solid var(--line);border-radius:10px;font:500 .88rem/1.55 var(--f-mono);white-space:pre-wrap;word-break:break-word;min-height:3.2rem}
+[id="09-lab-2"] .c9b-term mark{background:var(--accent-soft);color:var(--ink);border-radius:3px;padding:0 2px;outline:1.5px solid var(--accent)}
+[id="09-lab-2"] .c9b-term.atasca{border-color:var(--warm);background:var(--warm-soft)}
+[id="09-lab-2"] .c9b-term.listo{border-color:var(--good);background:var(--good-soft)}
+[id="09-lab-2"] .c9b-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+[id="09-lab-2"] .c9b-card{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);display:grid;gap:2px;min-width:0}
+[id="09-lab-2"] .c9b-card b{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="09-lab-2"] .c9b-card span{font:600 .9rem var(--f-mono);overflow-wrap:anywhere}
+[id="09-lab-2"] .c9b-card.mal{border-color:var(--warm);background:var(--warm-soft)}
+[id="09-lab-2"] .c9b-tira{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px;overflow-x:auto}
+[id="09-lab-2"] .c9b-tira svg{display:block;width:100%;min-width:420px;height:auto}
+[id="09-lab-2"] .c9b-ok{fill:var(--good-soft);stroke:var(--good)}
+[id="09-lab-2"] .c9b-sin{fill:var(--paper);stroke:var(--muted)}
+[id="09-lab-2"] .c9b-mal{fill:var(--warm-soft);stroke:var(--warm)}
+[id="09-lab-2"] .c9b-x{font:700 15px var(--f-mono)}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="c9b-ej" aria-label="Programa de ejemplo"></select>
+  </label>
+</div>
+<textarea class="c9b-src" id="c9b-src" spellcheck="false" aria-label="Programa de Ceiba 0.5"></textarea>
+<div class="btns" role="group" aria-label="Verificador de tipos">
+  <button type="button" id="c9b-vona" aria-pressed="false">Verificador activado</button>
+  <button type="button" id="c9b-voff" aria-pressed="true">Verificador desactivado</button>
+</div>
+<div class="ctls">
+  <label class="ctl">Paso que se muestra <output id="c9b-k-o">0</output>
+    <input type="range" id="c9b-k" min="0" max="0" step="1" value="0"></label>
+</div>
+<div class="btns">
+  <button type="button" class="primary" id="c9b-sig">Un paso</button>
+  <button type="button" id="c9b-fin">Hasta el final</button>
+  <button type="button" id="c9b-ini">Volver al principio</button>
+</div>
+<div class="c9b-tira" id="c9b-tira"></div>
+<pre class="c9b-term" id="c9b-term" aria-live="polite"></pre>
+<div class="c9b-fila">
+  <div class="c9b-card" id="c9b-c1"><b>Regla que dio este paso</b><span></span></div>
+  <div class="c9b-card" id="c9b-c2"><b>Redex del siguiente paso</b><span></span></div>
+  <div class="c9b-card" id="c9b-c3"><b>Tipo del término</b><span></span></div>
+</div>
+<div class="readout texto" id="c9b-out" aria-live="polite"></div>
+<p class="hint">Cada celda de la tira es un término de la ejecución (la semántica de paso pequeño por sustitución). Verde: el término tiene el mismo tipo que el programa, que es lo que promete la preservación. Rojo: el término atascado, que ya no tiene tipo ni regla. Con el verificador activado, un programa mal tipado ni siquiera empieza. Pruébalo con el cuarto ejemplo: lo rechaza el verificador aunque la rama mala no se ejecute nunca.</p></div></section>
+<section><h2>Lo que se gana y lo que se pierde</h2><div class="prose"><p>La seguridad dice que lo que el verificador acepta no se atasca. La pregunta inversa es si acepta <b>todo</b> lo que no se atasca. No. El programa <code>if true then 1 else 1 + true</code> nunca se atasca: la condición es <code>true</code>, y la rama mala no se ejecuta. Pero <code>T-If</code> exige dos ramas con el mismo tipo, y <code>1 + true</code> no tiene tipo, así que el verificador lo rechaza: no ejecuta nada y no sabe cuál rama se elegirá.</p></div><figure class="fig fig-comparacion" id="09-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:780px" role="img" aria-label="Tres conjuntos anidados de programas. El más grande son todos los programas. Dentro, los programas que no se atascan. Dentro de ellos, los programas que el verificador acepta. Ejemplos: 1 + 2 y fun (x : int) -&gt; x + 1 están en el centro, aceptados. if true then 1 else 1 + true no se atasca nunca pero el verificador lo rechaza: es lo que se pierde. 1 + true y 3 4 se atascan y están fuera. El teorema de Rice dice que no hay un verificador que dibuje exactamente el borde del conjunto del medio.">
+<defs><marker id="c9d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c9d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c9d5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c9d5-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c9d5-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c9d5-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c9d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c9d5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="10" y="10" width="880" height="420" rx="18" class="caja" style="stroke-width:1.6"/>
+<text x="30" y="36" class="t t-xs t-b t-m" text-anchor="start">TODOS LOS PROGRAMAS</text>
+<rect x="150" y="56" width="610" height="356" rx="18" class="c-red" style="stroke-dasharray:6 4;fill-opacity:.35"/>
+<text x="170" y="82" class="t t-xs t-b k-red" text-anchor="start">PROGRAMAS QUE NO SE ATASCAN NUNCA</text>
+<rect x="280" y="116" width="350" height="220" rx="18" class="c-enl" style="fill-opacity:.55"/>
+<text x="300" y="142" class="t t-xs t-b k-enl" text-anchor="start">EL VERIFICADOR LOS ACEPTA</text>
+<rect x="428.5" y="160" width="53" height="26" rx="6" class="caja"/>
+<text x="455" y="177" class="t t-s t-mono" text-anchor="middle">1 + 2</text>
+<rect x="372.4" y="198" width="165.2" height="26" rx="6" class="caja"/>
+<text x="455" y="215" class="t t-s t-mono" text-anchor="middle">fun (x : int) -&gt; x + 1</text>
+<rect x="339.4" y="236" width="231.2" height="26" rx="6" class="caja"/>
+<text x="455" y="253" class="t t-s t-mono" text-anchor="middle">let rec fact (n : int) : int = …</text>
+<text x="455" y="300" class="t t-xs t-m" text-anchor="middle">seguridad: todo lo de aquí no se atasca</text>
+<rect x="352.6" y="356" width="204.8" height="26" rx="6" class="caja"/>
+<text x="455" y="373" class="t t-s t-mono" text-anchor="middle">if true then 1 else 1 + true</text>
+<text x="455" y="400" class="t t-xs t-m" text-anchor="middle">se ejecuta bien y el verificador lo rechaza</text>
+<rect x="30" y="130" width="100" height="26" rx="6" class="c-apl"/>
+<text x="80" y="147" class="t t-s t-mono k-apl" text-anchor="middle">1 + true</text>
+<rect x="30" y="190" width="100" height="26" rx="6" class="c-apl"/>
+<text x="80" y="207" class="t t-s t-mono k-apl" text-anchor="middle">3 4</text>
+<text x="80" y="244" class="t t-xs t-m" text-anchor="middle">se atascan</text>
+<rect x="780" y="130" width="100" height="100" rx="8" class="caja" style="stroke:none;fill:none"/>
+<text x="836" y="150" class="t t-s t-b" text-anchor="middle">Rice:</text>
+<text x="836" y="168" class="t t-xs t-m" text-anchor="middle">no hay verificador</text>
+<text x="836" y="182" class="t t-xs t-m" text-anchor="middle">que acepte justo</text>
+<text x="836" y="196" class="t t-xs t-m" text-anchor="middle">el conjunto rojo</text>
+</svg></div><figcaption><b>Lo que el verificador acepta y lo que no se atasca.</b> Tres rectángulos anidados. El más grande son todos los programas; fuera del siguiente quedan <code>1 + true</code> y <code>3 4</code>, que se atascan. El del medio son los programas que no se atascan nunca. Dentro de él, el verde: los programas que el verificador acepta, como <code>1 + 2</code>, <code>fun (x : int) -&gt; x + 1</code> y el factorial. Entre el verde y el medio queda <code>if true then 1 else 1 + true</code>: no se atasca y el verificador lo rechaza. A la derecha, el teorema de Rice dice que ningún verificador puede ocupar exactamente el rectángulo del medio.</figcaption></figure><div class="prose"><p>Esa distancia no es un defecto de <code>T-If</code>, sino un hecho matemático. «No se atasca» es una propiedad de <b>lo que hace</b> el programa, no de cómo está escrito: una propiedad semántica no trivial (algunos programas la cumplen y otros no). El <b>teorema de Rice</b> (<i>Rice's theorem</i>, 1953, <a href="https://aaramirez.github.io/teoria-de-la-computacion/09-indecidibilidad.html" target="_blank" rel="noopener">Teoría de la computación, capítulo 9</a>) dice que ninguna propiedad semántica no trivial de los programas es decidible. La reducción desde el problema de la parada es corta: dada una máquina <span class="math">M</span>, el programa <code>if M termina then 1 + true else 0</code> (donde «<code>M termina</code>» ejecuta <span class="math">M</span> y devuelve <code>true</code> si para) se atasca si y solo si <span class="math">M</span> para, porque si no para el programa simplemente no termina. Un verificador exacto de «no se atasca» decidiría la parada. Entonces no hay un verificador que acepte exactamente los programas que no se atascan y siempre termine. Un verificador seguro y decidible tiene que dejar fuera programas buenos. Es lo que se pierde, y no hay forma de evitarlo: solo se mueve la frontera, con reglas más complicadas o anotaciones más pesadas.</p><p>Lo que se gana: los errores aparecen al escribir y no en producción; el tipo de <code>es_primo</code> es documentación que no miente; refactorizar tiene red, porque el verificador lista cada sitio que se rompe; y el compilador puede omitir comprobaciones en ejecución.</p><p>Los lenguajes reales negocian esa frontera. TypeScript deja <code>any</code>, que apaga el verificador en un punto; el <b>tipado gradual</b> (<i>gradual typing</i>, Siek y Taha, 2006) formaliza esa mezcla. Rust ofrece <code>unsafe</code>, y Python, anotaciones opcionales con verificadores externos, como mypy.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Un verificador de tipos externo para Python: errores antes de ejecutar</h3></div><p>Vas a revisar un programa de Python con anotaciones usando mypy, un verificador de tipos estático, y después a ejecutarlo. Necesitas Python 3 y conexión para instalar mypy una vez.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -m venv tipos</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tipos\Scripts\python -m pip install mypy</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -m venv tipos</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tipos/bin/python -m pip install mypy</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Guarda este programa como <code>ejemplo_tipos.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">def siguiente(n: int) -&gt; int:</span>
+<span class="ln">    return n + 1</span>
+<span class="ln"></span>
+<span class="ln">def clasifica(n: int) -&gt; int:</span>
+<span class="ln">    return n if n &gt; 0 else "negativo"</span>
+<span class="ln"></span>
+<span class="ln">print(siguiente(3))</span>
+<span class="ln">print(clasifica(5))</span>
+<span class="ln">print(siguiente("a"))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Revísalo sin ejecutarlo:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>tipos\Scripts\python -m mypy ejemplo_tipos.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>tipos/bin/python -m mypy ejemplo_tipos.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ahora ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>tipos\Scripts\python ejemplo_tipos.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>tipos/bin/python ejemplo_tipos.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> mypy reporta dos errores sin correr nada: en la línea 5 (<code>Incompatible return value type (got "int | str", expected "int")</code>) y en la línea 9 (<code>Argument 1 to "siguiente" has incompatible type "str"; expected "int"</code>). Al ejecutar, <code>siguiente(3)</code> imprime 4 y <code>clasifica(5)</code> imprime 5: la línea 5 es un error para mypy pero no falla con el 5, igual que <code>if true then 1 else 1 + true</code> en Ceiba. Solo la última línea explota, con un <code>TypeError</code>: Python detecta el error tarde, mypy lo detectó temprano.</p></div></section>
+<section><h2>Normalización fuerte y la correspondencia de Curry-Howard</h2><div class="prose"><p>Todo lo anterior habla de atascarse. Hay una segunda propiedad, que no es de Ceiba 0.5 pero sí de su núcleo sin <code>let rec</code>: <b>todo programa bien tipado termina</b>. Es el teorema de <b>normalización fuerte</b> (<i>strong normalization</i>). Lo demostró William Tait en 1967 para el cálculo lambda simplemente tipado.</p></div><div class="enunciado enunciado-teorema" id="c9-teo-norm"><p class="enunciado-t"><b>Teorema 9.9</b> <span class="nombre">(de normalización fuerte, Tait (1967))</span></p><p>En el cálculo lambda simplemente tipado, sin <code>let rec</code>, si <span class="math">\varnothing \vdash e : \tau</span>, entonces toda secuencia de reducciones <span class="math">e \to e_1 \to e_2 \to \cdots</span> es finita.</p></div><div class="prose"><p>La demostración no es una inducción directa, porque tipar <span class="math">e_1\ e_2</span> no dice nada sobre <span class="math">e_1[x := e_2]</span> después de la sustitución. El truco de Tait es fortalecer la hipótesis con una <b>relación lógica</b> (<i>logical relation</i>), un predicado <span class="math">R_\tau</span> definido por inducción sobre el tipo: <span class="math">R_{\mathsf{int}}(e)</span> es «<span class="math">e</span> termina», y <span class="math">R_{\tau_1 \to \tau_2}(e)</span> es «<span class="math">e</span> termina y, para todo <span class="math">e_1</span> con <span class="math">R_{\tau_1}(e_1)</span>, vale <span class="math">R_{\tau_2}(e\ e_1)</span>». Todo término con <span class="math">R_\tau</span> termina, y todo término bien tipado cumple <span class="math">R</span>. Pierce la desarrolla en el capítulo 12 de su libro; aquí solo se esboza.</p><p>La consecuencia: en <span class="math">\lambda^{\to}</span> no se puede escribir <span class="math">\Omega</span> ni <span class="math">Y</span>, y todos los programas terminan. El costo: tampoco se puede escribir un programa que busque sin cota. Por eso Ceiba agrega <code>let rec</code> como pieza primitiva: con <code>T-LetRec</code> se tipa <code>let rec bucle (n : int) : int = bucle n in bucle 0</code>, que tiene tipo <code>int</code> y no termina. Se pierde la terminación y se conserva la seguridad, que es lo que se demostró. Es una decisión de diseño: <b>terminar siempre</b> o <b>poder expresar todo</b>.</p><p>Queda una observación que cierra el capítulo con un puente. Mira de nuevo la derivación de tipos de <code>fun (x : A) -&gt; fun (y : B) -&gt; x</code>:</p></div><figure class="fig fig-esquema" id="09-diagrama-6"><div class="lienzo"><svg viewBox="0 0 960 330" style="min-width:780px" role="img" aria-label="Correspondencia de Curry-Howard. A la izquierda, la derivación de tipos de fun (x : A) -&gt; fun (y : B) -&gt; x, que tiene tipo A a B a A: la raíz es T-Fun, su premisa también T-Fun y la hoja es T-Var. A la derecha, la demostración en deducción natural de la proposición A implica B implica A: la raíz es la regla de introducción de la implicación, su premisa también, y la hoja es la hipótesis A. Las dos figuras tienen la misma forma. Debajo, una tabla: tipo y proposición, programa y demostración, función y implicación, aplicación y modus ponens, reducir y simplificar la demostración.">
+<defs><marker id="c9d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c9d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c9d6-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c9d6-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c9d6-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c9d6-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c9d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c9d6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="14" y="24" class="t t-xs t-b k-red" text-anchor="start">UN PROGRAMA CON SU TIPO</text>
+<text x="500" y="24" class="t t-xs t-b k-tra" text-anchor="start">UNA DEMOSTRACIÓN DE LA PROPOSICIÓN CORRESPONDIENTE</text>
+<path d="M62.1 68L194.1 68" class="ln" style="stroke-width:1.2"/>
+<text x="200.1" y="72" class="t t-xs t-m" text-anchor="start">T-Var</text>
+<text x="128.1" y="82" class="t t-s t-mono" text-anchor="middle">x : A, y : B ⊢ x : A</text>
+<path d="M43 102L254.2 102" class="ln" style="stroke-width:1.2"/>
+<text x="260.2" y="106" class="t t-xs t-m" text-anchor="start">T-Fun</text>
+<text x="148.6" y="116" class="t t-s t-mono" text-anchor="middle">x : A ⊢ fun (y : B) -&gt; x : B → A</text>
+<path d="M14 136L324.2 136" class="ln" style="stroke-width:1.2"/>
+<text x="330.2" y="140" class="t t-xs t-m" text-anchor="start">T-Fun</text>
+<text x="169.1" y="150" class="t t-s t-mono" text-anchor="middle">∅ ⊢ fun (x : A) -&gt; fun (y : B) -&gt; x : A → B → A</text>
+<path d="M500 68L552.8 68" class="ln" style="stroke-width:1.2"/>
+<text x="558.8" y="72" class="t t-xs t-m" text-anchor="start">hipótesis</text>
+<text x="526.4" y="82" class="t t-s t-mono" text-anchor="middle">A, B ⊢ A</text>
+<path d="M500 102L620.2 102" class="ln" style="stroke-width:1.2"/>
+<text x="626.2" y="106" class="t t-xs t-m" text-anchor="start">→I</text>
+<text x="560.1" y="116" class="t t-s t-mono" text-anchor="middle">A ⊢ B → A</text>
+<path d="M500 136L641.4 136" class="ln" style="stroke-width:1.2"/>
+<text x="647.4" y="140" class="t t-xs t-m" text-anchor="start">→I</text>
+<text x="570.7" y="150" class="t t-s t-mono" text-anchor="middle">⊢ A → B → A</text>
+<path d="M468 50L468 150" class="ln ln-d" />
+<text x="468" y="166" class="t t-xs t-m" text-anchor="middle">mismo árbol</text>
+<rect x="14" y="176" width="930" height="140" rx="8" class="caja"/>
+<text x="30" y="198" class="t t-s t-mono k-red" text-anchor="start">tipo</text>
+<text x="230" y="198" class="t t-s t-b t-m" text-anchor="middle">↔</text>
+<text x="248" y="198" class="t t-s t-mono k-tra" text-anchor="start">proposición</text>
+<text x="30" y="234" class="t t-s t-mono k-red" text-anchor="start">programa</text>
+<text x="230" y="234" class="t t-s t-b t-m" text-anchor="middle">↔</text>
+<text x="248" y="234" class="t t-s t-mono k-tra" text-anchor="start">demostración</text>
+<text x="30" y="270" class="t t-s t-mono k-red" text-anchor="start">A → B (función)</text>
+<text x="230" y="270" class="t t-s t-b t-m" text-anchor="middle">↔</text>
+<text x="248" y="270" class="t t-s t-mono k-tra" text-anchor="start">A ⇒ B (implicación)</text>
+<text x="490" y="198" class="t t-s t-mono k-red" text-anchor="start">aplicar f a e</text>
+<text x="690" y="198" class="t t-s t-b t-m" text-anchor="middle">↔</text>
+<text x="708" y="198" class="t t-s t-mono k-tra" text-anchor="start">modus ponens</text>
+<text x="490" y="234" class="t t-s t-mono k-red" text-anchor="start">ejecutar un paso</text>
+<text x="690" y="234" class="t t-s t-b t-m" text-anchor="middle">↔</text>
+<text x="708" y="234" class="t t-s t-mono k-tra" text-anchor="start">simplificar la demostración</text>
+<text x="490" y="270" class="t t-s t-mono k-red" text-anchor="start">tipo sin habitantes</text>
+<text x="690" y="270" class="t t-s t-b t-m" text-anchor="middle">↔</text>
+<text x="708" y="270" class="t t-s t-mono k-tra" text-anchor="start">proposición falsa</text>
+</svg></div><figcaption><b>Curry-Howard.</b> A la izquierda, la derivación de tipos de <code>fun (x : A) -&gt; fun (y : B) -&gt; x</code>: dos veces <code>T-Fun</code> y una <code>T-Var</code>, y el tipo <span class="math">A \to B \to A</span>. A la derecha, la demostración en deducción natural de la proposición <span class="math">A \to B \to A</span>: dos veces la introducción de la implicación y una hipótesis. Los dos árboles tienen la misma forma. Abajo, la tabla de correspondencias: tipo con proposición, programa con demostración, función con implicación, aplicación con modus ponens, ejecutar un paso con simplificar la demostración, tipo sin habitantes con proposición falsa.</figcaption></figure><div class="prose"><p>Las dos columnas son el mismo árbol. Es la <b>correspondencia de Curry-Howard</b> (<i>Curry-Howard correspondence</i>): Haskell Curry (1934) y William Howard (1969, publicado en 1980) la precisaron para la deducción natural. Cada tipo es una proposición y cada programa de ese tipo es una demostración de ella; la flecha <span class="math">\to</span> es la implicación; aplicar una función es el modus ponens; ejecutar el programa es simplificar la demostración. La normalización fuerte de <span class="math">\lambda^{\to}</span> dice entonces que las demostraciones se pueden simplificar siempre hasta una forma normal, base de la consistencia de la lógica. Las reglas de tipado de este capítulo son, símbolo por símbolo, las reglas de la <a href="https://aaramirez.github.io/logica-simbolica/03-deduccion-natural.html" target="_blank" rel="noopener">deducción natural</a>, y los tipos que dependen de valores son el mundo de Lean y de Coq: <a href="https://aaramirez.github.io/logica-simbolica/13-asistentes-de-demostracion.html" target="_blank" rel="noopener">Lógica simbólica, capítulo 13</a> los usa para escribir programas que son demostraciones verificadas.</p></div><div class="caso"><b>Un caso real</b><p>Un banco mediano de la región migró una herramienta interna de un lenguaje dinámico a uno con tipos verificados. El verificador señaló decenas de funciones que mezclaban montos en enteros con montos en texto. Ninguna había fallado todavía: estaban en ramas casi nunca ejecutadas, que ninguna prueba habría recorrido, y las encontró leyendo el código, como <code>T-App</code> encuentra <code>f true</code>.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> TypeScript, Rust, OCaml y Haskell tienen un verificador que es, en lo esencial, el de este capítulo. La seguridad de tipos se ha demostrado para Standard ML (mecanizada por Lee, Crary y Harper en 2007) y para modelos de Rust como RustBelt. TypeScript, en cambio, no es seguro a propósito, para ser compatible con JavaScript (ver <a href="https://aaramirez.github.io/typescript/04-tipado-estructural.html" target="_blank" rel="noopener">TypeScript, capítulo 4</a>). El compilador de Ceiba se estudia en <a href="https://aaramirez.github.io/compiladores/temario.html" target="_blank" rel="noopener">Compiladores</a>.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c9-ejr-1"><p class="enunciado-t"><b>Ejercicio 9.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Escribe la derivación de tipos de <code>let doble = fun (x : int) -&gt; x + x in doble 21</code> y di cuántas reglas usa.</p></div><details class="pista"><summary>Pista</summary><p>Es parecida al árbol del diagrama 2. Cuenta una regla por nodo del árbol, hojas incluidas.</p></details><details class="solucion"><summary>Solución</summary><p>La raíz es <code>T-Let</code> con tipo <code>int</code>. Su primera premisa, <code>T-Fun</code>, usa <code>T-Op</code> con dos hojas <code>T-Var</code> (con <span class="math">x : \mathsf{int}</span>) y concluye <span class="math">\mathsf{int} \to \mathsf{int}</span>. Su segunda premisa, con <span class="math">\mathtt{doble} : \mathsf{int} \to \mathsf{int}</span>, es <code>T-App</code> con una hoja <code>T-Var</code> y una <code>T-Num</code>. Son 8 reglas: <code>T-Let</code>, <code>T-Fun</code>, <code>T-Op</code>, dos <code>T-Var</code> (las dos de <span class="math">x</span>), <code>T-App</code> y las hojas <code>T-Var</code> (de <code>doble</code>) y <code>T-Num</code>.</p></details><div class="ejercicio" id="c9-ejr-2"><p class="enunciado-t"><b>Ejercicio 9.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Para cada programa, di si tipa y, si no, qué regla falla y con qué mensaje: (a) <code>if 1 &lt; 2 then 3 else 4</code>; (b) <code>fun (x : bool) -&gt; x + 1</code>; (c) <code>[1, 2] :: ([] : int list)</code>.</p></div><details class="pista"><summary>Pista</summary><p>En (c), la cabeza de un <code>::</code> debe ser un elemento y la cola, una lista de <b>esos</b> elementos.</p></details><details class="solucion"><summary>Solución</summary><p>(a) Tipa: <code>1 &lt; 2</code> es <code>bool</code>, las ramas son <code>int</code>, el <code>if</code> es <code>int</code>. (b) No tipa: <code>T-Op</code> espera <code>int</code> en el operando izquierdo y <span class="math">x : \mathsf{bool}</span>; el mensaje es <code>Error de tipo: se esperaba int y llegó bool</code>. (c) No tipa: la cabeza <code>[1, 2]</code> es <code>int list</code>, así que la cola debería ser <code>int list list</code>; <code>T-Cons</code> falla con <code>Error de tipo: se esperaba int list list y llegó int list</code>.</p></details><div class="ejercicio" id="c9-ejr-3"><p class="enunciado-t"><b>Ejercicio 9.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Cambia <code>T-If</code> por una regla que permite ramas con tipos distintos: <span class="math">\Gamma \vdash e_1 : \mathsf{bool}</span>, <span class="math">\Gamma \vdash e_2 : \tau_2</span> y <span class="math">\Gamma \vdash e_3 : \tau_3</span> dan <span class="math">\Gamma \vdash \mathbf{if}\ e_1\ \mathbf{then}\ e_2\ \mathbf{else}\ e_3 : \tau_2</span>. Demuestra que la preservación deja de valer.</p></div><details class="pista"><summary>Pista</summary><p>Busca un <code>if</code> cuya condición sea <code>false</code> y cuyas ramas tengan tipos distintos.</p></details><details class="solucion"><summary>Solución</summary><p>Con la regla cambiada, <span class="math">\mathbf{if}\ \mathsf{false}\ \mathbf{then}\ 1\ \mathbf{else}\ \mathsf{true}</span> tiene tipo <span class="math">\mathsf{int}</span>, pero <code>P-IfF</code> lo reduce a <span class="math">\mathsf{true}</span>, de tipo <span class="math">\mathsf{bool}</span>. Se rompe el caso <code>P-IfF</code>, que usaba que la rama elegida tenía el tipo <span class="math">\tau</span> del <code>if</code>.</p></details><div class="ejercicio" id="c9-ejr-4"><p class="enunciado-t"><b>Ejercicio 9.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Quita de la semántica la regla <code>P-IfF</code>, pero deja <code>T-If</code> como estaba. Demuestra que el progreso deja de valer, y di en qué caso de la demostración se rompe.</p></div><details class="pista"><summary>Pista</summary><p>Mira el caso <code>T-If</code> de la demostración de progreso.</p></details><details class="solucion"><summary>Solución</summary><p>El término <span class="math">\mathbf{if}\ \mathsf{false}\ \mathbf{then}\ 1\ \mathbf{else}\ 2</span> tiene tipo <span class="math">\mathsf{int}</span> y, sin <code>P-IfF</code>, no es un valor, no es <span class="math">\mathsf{error}</span> y no da ningún paso: está atascado. En el caso <code>T-If</code> de la demostración, las formas canónicas dan <span class="math">\mathsf{true}</span> o <span class="math">\mathsf{false}</span>, y el caso de <span class="math">\mathsf{false}</span> queda sin regla que lo cubra.</p></details><div class="ejercicio" id="c9-ejr-5"><p class="enunciado-t"><b>Ejercicio 9.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra la <b>unicidad de tipos</b>: si <span class="math">\Gamma \vdash e : \tau</span> y <span class="math">\Gamma \vdash e : \tau'</span> y <span class="math">e</span> no contiene <span class="math">\mathsf{error}</span>, entonces <span class="math">\tau = \tau'</span>.</p></div><details class="pista"><summary>Pista</summary><p>Inducción sobre la estructura de <span class="math">e</span>, usando el lema de inversión: cada forma tiene una sola regla.</p></details><details class="solucion"><summary>Solución</summary><p>Por inducción sobre <span class="math">e</span>. Para <span class="math">n</span> y <span class="math">b</span>, el lema de inversión da un único tipo; para <span class="math">x</span>, el que <span class="math">\Gamma</span> le da, único porque <span class="math">\Gamma</span> es una función. Para <span class="math">e_1\ e_2</span>: por inversión, <span class="math">\Gamma \vdash e_1 : \tau_1 \to \tau</span> y <span class="math">\Gamma \vdash e_1 : \tau_1' \to \tau'</span>; por inducción en <span class="math">e_1</span>, <span class="math">\tau_1 \to \tau = \tau_1' \to \tau'</span>, luego <span class="math">\tau = \tau'</span>. Para <span class="math">\mathbf{fun}\ (x : \tau_1) \to e_1</span>: <span class="math">\tau_2 = \tau_2'</span> por inducción en <span class="math">e_1</span>. Los demás casos son iguales: el tipo de la conclusión queda determinado por los de las premisas. La anotación de los parámetros es lo que hace que <span class="math">\mathbf{fun}</span> y <span class="math">\mathsf{nil}</span> no tengan dos tipos.</p></details><div class="ejercicio" id="c9-ejr-6"><p class="enunciado-t"><b>Ejercicio 9.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Agrega pares a Ceiba 0.5: tipos <span class="math">\tau_1 \times \tau_2</span>, expresiones <span class="math">(e_1, e_2)</span>, <span class="math">\mathtt{fst}\ e</span> y <span class="math">\mathtt{snd}\ e</span>, valores <span class="math">(v_1, v_2)</span>. Da las reglas de tipado y de paso, y di qué casos nuevos aparecen en las demostraciones de progreso y preservación.</p></div><details class="pista"><summary>Pista</summary><p><code>T-Par</code>, <code>T-Fst</code> y <code>T-Snd</code>; marcos para evaluar de izquierda a derecha; y un caso nuevo en formas canónicas para el tipo producto.</p></details><details class="solucion"><summary>Solución</summary><p>Tipado: de <span class="math">\Gamma \vdash e_1 : \tau_1</span> y <span class="math">\Gamma \vdash e_2 : \tau_2</span> sale <span class="math">\Gamma \vdash (e_1, e_2) : \tau_1 \times \tau_2</span>; de <span class="math">\Gamma \vdash e : \tau_1 \times \tau_2</span> salen <span class="math">\mathtt{fst}\ e : \tau_1</span> y <span class="math">\mathtt{snd}\ e : \tau_2</span>. Paso: <span class="math">\mathtt{fst}\ (v_1, v_2) \to v_1</span> y <span class="math">\mathtt{snd}\ (v_1, v_2) \to v_2</span>, con los marcos <span class="math">(\square, e)</span>, <span class="math">(v, \square)</span>, <span class="math">\mathtt{fst}\ \square</span> y <span class="math">\mathtt{snd}\ \square</span>. Canónicas: un valor de tipo <span class="math">\tau_1 \times \tau_2</span> es <span class="math">(v_1, v_2)</span>. Progreso y preservación suman un caso por regla, por inversión del par y con las formas canónicas; no hay ligadores nuevos, y la sustitución solo suma casos.</p></details><div class="ejercicio" id="c9-ejr-7"><p class="enunciado-t"><b>Ejercicio 9.7</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Escribe un término de Ceiba 0.5 cuyo tipo sea <span class="math">(\mathsf{int} \to \mathsf{bool}) \to (\mathsf{bool} \to \mathsf{int}) \to \mathsf{int} \to \mathsf{int}</span>, y di qué proposición demuestra por Curry-Howard.</p></div><details class="pista"><summary>Pista</summary><p>Es la composición: <span class="math">A \to B</span>, <span class="math">B \to C</span> y <span class="math">A</span> dan <span class="math">C</span>. Elige <span class="math">A = \mathsf{int}</span>, <span class="math">B = \mathsf{bool}</span>, <span class="math">C = \mathsf{int}</span> y ordena los argumentos como pide el tipo.</p></details><details class="solucion"><summary>Solución</summary><p><code>fun (f : int -&gt; bool) -&gt; fun (g : bool -&gt; int) -&gt; fun (x : int) -&gt; g (f x)</code>. Por Curry-Howard demuestra <span class="math">(A \to B) \to (B \to C) \to A \to C</span> con <span class="math">A = C = \mathsf{int}</span> y <span class="math">B = \mathsf{bool}</span>: el silogismo hipotético, que de «si <span class="math">A</span> entonces <span class="math">B</span>» y «si <span class="math">B</span> entonces <span class="math">C</span>» concluye «si <span class="math">A</span> entonces <span class="math">C</span>». Los pasos del término son modus ponens: <span class="math">f\ x : B</span> y luego <span class="math">g\ (f\ x) : C</span>.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Un error de tipo es un término atascado: no es un valor y ninguna regla lo reduce. Un sistema de tipos es un conjunto de reglas <span class="math">\Gamma \vdash e : \tau</span>, guiadas por la sintaxis, que se comprueban sin ejecutar y rechazan los programas que podrían atascarse; el verificador de Ceiba 0.5 es una recursión sobre el árbol, una función por regla. Su corrección es un teorema de dos mitades, progreso y preservación, que se demuestra con cuatro lemas. Como decidir qué programas se atascan es imposible, el verificador rechaza algunos buenos, y esa frontera es lo que cada lenguaje negocia. Sin <code>let rec</code> todo programa bien tipado termina, y las reglas de tipado son las de la deducción natural: tipos como proposiciones, programas como demostraciones. Bien tipado no se atasca: progreso y preservación son el contrato de cualquier sistema de tipos.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué es un término atascado?</summary><p>Un término que no es un valor, no es el error controlado y al que ninguna regla de paso reduce, como <code>true + 1</code> o <code>3 4</code>. Es la definición formal de error de tipo.</p></details><details><summary>¿Qué dicen el progreso y la preservación?</summary><p>Progreso: un programa cerrado con tipo es un valor, un error controlado o da un paso. Preservación: si da un paso, el resultado conserva el tipo. Juntos, ningún estado alcanzable se atasca.</p></details><details><summary>¿Por qué <code>let rec</code> exige anotar el tipo de retorno?</summary><p>Porque el verificador necesita suponer el tipo de la función para revisar el cuerpo, que la usa; esa suposición es la anotación, y después comprueba que el cuerpo la cumple.</p></details><details><summary>¿Por qué un verificador seguro rechaza programas que no se atascan?</summary><p>Por el teorema de Rice, decidir exactamente cuáles no se atascan es imposible; un verificador seguro que siempre termina deja fuera algunos buenos, como <code>if true then 1 else 1 + true</code>.</p></details><details><summary>¿Por qué se pierde la normalización al agregar <code>let rec</code>?</summary><p>Porque <code>T-LetRec</code> tipa programas como <code>let rec bucle (n : int) : int = bucle n in bucle 0</code>, que no terminan.</p></details><details><summary>¿Qué relación hay entre una derivación de tipos y una demostración?</summary><p>Son el mismo árbol: es la correspondencia de Curry-Howard. Los tipos son proposiciones, los programas son demostraciones, y aplicar una función es modus ponens.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué son los contextos de evaluación de Felleisen y Hieb y por qué sustituyeron a las reglas de congruencia en muchas semánticas?<small>Pista: busca «evaluation contexts Felleisen Hieb».</small></li><li>¿Qué comprobaciones inserta un lenguaje gradual al pasar un valor de tipo <code>any</code> a un tipo concreto, y quién tiene la culpa cuando fallan?<small>Pista: busca «blame calculus Wadler Findler».</small></li><li>¿Por qué <code>never</code> en TypeScript es el tipo que está debajo de todos los demás, y cómo lo usa el verificador para comprobar que un <code>switch</code> cubre todos los casos?<small>Pista: busca «TypeScript never exhaustiveness checking bottom type».</small></li><li>¿Cómo se escribe en Lean o Agda un vector cuyo tipo incluye la longitud, y por qué <code>cabeza</code> de un vector no vacío no necesita el caso de la lista vacía?<small>Pista: busca «dependent types length-indexed vector Agda».</small></li><li>¿Qué relaciones lógicas se usan para demostrar que dos programas son equivalentes y no solo que terminan?<small>Pista: busca «logical relations parametricity Reynolds».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Types and Programming Languages, de Benjamin Pierce <small>el libro de referencia: los capítulos 8 a 11 y 12 siguen este capítulo, en inglés</small></a><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation, de Shriram Krishnamurthi <small>libro libre con verificadores de tipos escritos en un intérprete, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Simply_typed_lambda_calculus" target="_blank" rel="noopener">Simply typed lambda calculus en Wikipedia <small>definición, normalización y relación con la lógica, en inglés</small></a><a class="vid" href="https://es.wikipedia.org/wiki/Correspondencia_de_Curry-Howard" target="_blank" rel="noopener">La correspondencia de Curry-Howard en Wikipedia <small>tipos como proposiciones, en castellano</small></a><a class="vid" href="https://softwarefoundations.cis.upenn.edu/plf-current/Stlc.html" target="_blank" rel="noopener">Programming Language Foundations, de Software Foundations <small>progreso y preservación del cálculo lambda simplemente tipado, verificados en Coq, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const {$,bindOut}=window.Lab;
+  /* ===== Ceiba: analizador, tipos e impresión (compartido por los laboratorios de los caps. 9 y 10) ===== */
+const KW = new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+class ErrCeiba extends Error { constructor(msg, extra){ super(msg); this.extra = extra || null; } }
+
+function lex(src){
+  const toks = []; let i = 0; const n = src.length; let ls = 0;     // ls: inicio de la línea actual
+  const push = (t) => { t.c0 = t.pos === ls; toks.push(t); };
+  while (i < n) {
+    const c = src[i];
+    if (c === '\n') { i++; ls = i; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '-' && src[i+1] === '-') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (/[0-9]/.test(c)) { let j = i; while (j < n && /[0-9]/.test(src[j])) j++; push({k:'num', v:+src.slice(i,j), pos:i}); i = j; continue; }
+    if (c === "'" && /[A-Za-z]/.test(src[i+1] || '')) { let j = i+1; while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++; push({k:'tvar', v:src.slice(i,j), pos:i}); i = j; continue; }
+    if (/[\p{L}_]/u.test(c)) { let j = i; while (j < n && /[\p{L}\p{N}_']/u.test(src[j])) j++; const w = src.slice(i,j); push({k: KW.has(w) ? 'kw' : 'id', v:w, pos:i}); i = j; continue; }
+    const tres = src.slice(i, i+2);
+    if (['->','::','==','!=','<=','>=','&&','||'].includes(tres)) { push({k:'sym', v:tres, pos:i}); i += 2; continue; }
+    if ('+-*/%<>=():[],'.includes(c)) { push({k:'sym', v:c, pos:i}); i++; continue; }
+    throw new ErrCeiba('Error de sintaxis: símbolo inesperado «' + c + '»');
+  }
+  toks.push({k:'eof', v:'fin del programa', pos:n, c0:true});
+  return toks;
+}
+
+const BIN = { '||':[40,'d'], '&&':[50,'d'], '==':[60,'n'], '!=':[60,'n'], '<':[60,'n'], '<=':[60,'n'], '>':[60,'n'], '>=':[60,'n'],
+  '::':[70,'d'], '+':[80,'i'], '-':[80,'i'], '*':[90,'i'], '/':[90,'i'], '%':[90,'i'] };
+const PRIMS = new Set(['cabeza','cola','es_vacia']);
+
+function parsear(src, opts){
+  opts = opts || {};
+  const T = lex(src); let p = 0;
+  const pk = () => T[p];
+  const es = (k, v) => T[p].k === k && (v === undefined || T[p].v === v);
+  const sig = () => T[p++];
+  const falla = (m) => { throw new ErrCeiba('Error de sintaxis: ' + m); };
+  const espera = (k, v) => { if (!es(k, v)) falla('se esperaba «' + (v || k) + '» y llegó «' + pk().v + '»'); return sig(); };
+  const tInt = {t:'int'}, tBool = {t:'bool'};
+
+  function tipo(){
+    const a = tpost();
+    if (es('sym','->')) { sig(); return {t:'fun', dom:a, cod:tipo()}; }
+    return a;
+  }
+  function tpost(){
+    let a = tatom();
+    while (es('id','list') || es('id','ref')) { const w = sig().v; a = w === 'list' ? {t:'lista', elem:a} : {t:'ref', elem:a}; }
+    return a;
+  }
+  function tatom(){
+    if (es('tvar')) return {t:'var', nombre: sig().v};
+    if (es('id')) {
+      const w = pk().v;
+      if (['int','bool','unit','string'].includes(w)) { sig(); return {t:w}; }
+      falla('tipo desconocido «' + w + '»');
+    }
+    if (es('sym','(')) { sig(); const t = tipo(); espera('sym',')'); return t; }
+    falla('se esperaba un tipo y llegó «' + pk().v + '»');
+  }
+
+  // parámetros: x   o   (x : tipo)
+  function params(){
+    const ps = [];
+    for (;;) {
+      if (es('id')) { ps.push({x: sig().v, ty: null}); }
+      else if (es('sym','(') && T[p+1].k === 'id' && T[p+2].k === 'sym' && T[p+2].v === ':') {
+        sig(); const x = sig().v; sig(); const ty = tipo(); espera('sym',')'); ps.push({x, ty});
+      } else break;
+    }
+    return ps;
+  }
+  const asc = (e, ty) => ty ? {k:'App', f:{k:'Fun', x:'_a', ty, b:{k:'Var', x:'_a'}, asc:true}, a:e, asc:true} : e;
+  function funDe(ps, cuerpo){ return ps.reduceRight((b, q) => ({k:'Fun', x:q.x, ty:q.ty, b}), cuerpo); }
+  function cabecera(){          // después de «let»: [rec] nombre params [: tipo] = expr
+    const rec = es('kw','rec') ? (sig(), true) : false;
+    const f = espera('id').v;
+    const ps = params();
+    let ret = null;
+    if (es('sym',':')) { sig(); ret = tipo(); }
+    espera('sym','=');
+    const v = expr(0);
+    if (!rec) return {rec, f, v: funDe(ps, asc(v, ret))};
+    if (ps.length === 0) falla('let rec necesita al menos un parámetro');
+    const [p1, ...resto] = ps;
+    let tr = null;
+    if (ret) tr = resto.every(q => q.ty) ? resto.reduceRight((c, q) => ({t:'fun', dom:q.ty, cod:c}), ret) : null;
+    else if (resto.length === 0) tr = null;
+    return {rec, f, x:p1.x, tx:p1.ty, tr, v: funDe(resto, v)};
+  }
+  const mk = (d, b) => d.rec ? {k:'LetRec', f:d.f, x:d.x, tx:d.tx, tr:d.tr, v:d.v, b} : {k:'Let', x:d.f, v:d.v, b};
+
+  function expr(bp){
+    let izq = nud();
+    for (;;) {
+      const t = pk();
+      if (t.k !== 'sym' || !BIN[t.v] || t.c0) break;
+      const [pr, as] = BIN[t.v];
+      if (pr < bp) break;
+      sig();
+      let der;
+      if (as === 'd') der = expr(pr);
+      else der = expr(pr + 1);
+      if (as === 'n' && pk().k === 'sym' && BIN[pk().v] && BIN[pk().v][0] === 60) falla('los operadores de comparación no se pueden encadenar: usa paréntesis');
+      izq = t.v === '::' ? {k:'Cons', h:izq, t:der} : {k:'Op', op:t.v, l:izq, r:der};
+    }
+    return izq;
+  }
+  function nud(){
+    const t = pk();
+    if (t.k === 'kw') {
+      if (t.v === 'let') { sig(); const d = cabecera(); espera('kw','in'); return mk(d, expr(0)); }
+      if (t.v === 'fun') {
+        sig(); const ps = params(); if (!ps.length) falla('fun necesita al menos un parámetro');
+        espera('sym','->'); return funDe(ps, expr(0));
+      }
+      if (t.v === 'if') { sig(); const c = expr(0); espera('kw','then'); const a = expr(0); espera('kw','else'); return {k:'If', c, t:a, f:expr(0)}; }
+      if (t.v === 'not') { sig(); return {k:'Not', e: prefijo()}; }
+    }
+    if (t.k === 'sym' && t.v === '-') { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  function prefijo(){
+    if (es('kw','not')) { sig(); return {k:'Not', e: prefijo()}; }
+    if (es('sym','-')) { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  const iniciaAtomo = () => { const t = pk(); return !t.c0 && (t.k === 'num' || t.k === 'id' || (t.k === 'kw' && (t.v === 'true' || t.v === 'false')) || (t.k === 'sym' && (t.v === '(' || t.v === '['))); };
+  function aplic(){
+    let f = atomo();
+    while (iniciaAtomo()) f = {k:'App', f, a: atomo()};
+    return f;
+  }
+  function atomo(){
+    const t = sig();
+    if (t.k === 'num') return {k:'Num', n:t.v};
+    if (t.k === 'id') return {k:'Var', x:t.v};
+    if (t.k === 'kw' && t.v === 'true') return {k:'Bool', b:true};
+    if (t.k === 'kw' && t.v === 'false') return {k:'Bool', b:false};
+    if (t.k === 'sym' && t.v === '(') {
+      const e = expr(0);
+      if (es('sym',':')) {
+        sig(); const ty = tipo(); espera('sym',')');
+        if (e.k === 'Nil') { if (ty.t !== 'lista') falla('la lista vacía se anota con un tipo «t list»'); return {k:'Nil', elem: ty.elem}; }
+        return asc(e, ty);
+      }
+      espera('sym',')'); return e;
+    }
+    if (t.k === 'sym' && t.v === '[') {
+      if (es('sym',']')) { sig(); return {k:'Nil', elem:null}; }
+      const xs = [expr(0)];
+      while (es('sym',',')) { sig(); xs.push(expr(0)); }
+      espera('sym',']');
+      return xs.reduceRight((c, x) => ({k:'Cons', h:x, t:c}), {k:'Nil', elem:null, lit:true});
+    }
+    p--; falla('no se esperaba «' + t.v + '»');
+  }
+
+  if (opts.tipo) { const t = tipo(); if (!es('eof')) falla('no se esperaba «' + pk().v + '»'); return t; }
+  // programa: declaraciones y expresión final, traducidas a let … in anidados
+  const decls = [];
+  while (es('kw','let')) {
+    const guarda = p; sig();
+    const d = cabecera();
+    if (es('kw','in')) { p = guarda; break; }
+    decls.push(d);
+  }
+  if (es('eof')) falla('falta la expresión final del programa');
+  let e = expr(0);
+  if (!es('eof')) falla('no se esperaba «' + pk().v + '»');
+  for (let i = decls.length - 1; i >= 0; i--) e = mk(decls[i], e);
+  return {e, decls: decls.map(d => d.f)};
+}
+
+/* ----- tipos ----- */
+const TI = {t:'int'}, TB = {t:'bool'};
+const tfun = (a, b) => ({t:'fun', dom:a, cod:b});
+const tlista = (a) => ({t:'lista', elem:a});
+function igualT(a, b){
+  if (a.t !== b.t) return false;
+  if (a.t === 'fun') return igualT(a.dom, b.dom) && igualT(a.cod, b.cod);
+  if (a.t === 'lista' || a.t === 'ref') return igualT(a.elem, b.elem);
+  if (a.t === 'var') return a.nombre === b.nombre;
+  return true;
+}
+function ftvT(t, acc){
+  acc = acc || new Set();
+  if (t.t === 'var') acc.add(t.nombre);
+  else if (t.t === 'fun') { ftvT(t.dom, acc); ftvT(t.cod, acc); }
+  else if (t.t === 'lista' || t.t === 'ref') ftvT(t.elem, acc);
+  return acc;
+}
+// imprime un tipo; renombra las variables a 'a, 'b, … por orden de aparición (como OCaml) salvo que tal=true
+function tipoStr(t, tal, mapa){
+  mapa = mapa || new Map(); const nom = n => { if (tal) return n; if (!mapa.has(n)) { const i = mapa.size; mapa.set(n, "'" + (i < 26 ? String.fromCharCode(97 + i) : 'a' + i)); } return mapa.get(n); };
+  const f = (t, ctx) => { // ctx: 0 libre, 1 argumento izquierdo de flecha, 2 operando de list
+    switch (t.t) {
+      case 'var': return nom(t.nombre);
+      case 'fun': { const s = f(t.dom, 1) + ' -> ' + f(t.cod, 0); return ctx > 0 ? '(' + s + ')' : s; }
+      case 'lista': return f(t.elem, 2) + ' list';
+      case 'ref': return f(t.elem, 2) + ' ref';
+      default: return t.t;
+    }
+  };
+  return f(t, 0);
+}
+function esquemaStr(vars, t){ return (vars.length ? '∀' + vars.map(v => v).join(' ') + '. ' : '') + tipoStr(t); }
+
+/* ----- expresiones ----- */
+const PREC = { '||':40, '&&':50, '==':60, '!=':60, '<':60, '<=':60, '>':60, '>=':60, '::':70, '+':80, '-':80, '*':90, '/':90, '%':90 };
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// expresión a texto. marca: nodo a resaltar (se envuelve en <mark>), solo si html=true
+function exprStr(e, o){
+  o = o || {};
+  const html = !!o.html, marca = o.marca || null, X = html ? esc : (s => s);
+  const f = (e, ctx) => {
+    let s, p = 200, parenLibre = false;
+    switch (e.k) {
+      case 'Num': s = X(String(e.n)); if (e.n < 0) p = 100; break;
+      case 'Bool': s = String(e.b); break;
+      case 'Var': s = X(e.x); break;
+      case 'Error': s = 'error'; break;
+      case 'Nil': s = e.elem && o.anot ? '([] : ' + X(tipoStr(tlista(e.elem), true)) + ')' : '[]'; break;
+      case 'Cons': {
+        const xs = []; let c = e;
+        while (c.k === 'Cons') { xs.push(c.h); c = c.t; }
+        if (c.k === 'Nil' && !o.anot) { s = '[' + xs.map(x => f(x, 0)).join(', ') + ']'; break; }
+        p = 70; s = xs.map(x => f(x, 71)).join(' :: ') + ' :: ' + f(c, 70); break;
+      }
+      case 'Op': { p = PREC[e.op]; const nonA = p === 60, der = e.op === '&&' || e.op === '||'; s = f(e.l, nonA || der ? p + 1 : p) + ' ' + X(e.op) + ' ' + f(e.r, nonA || !der ? p + 1 : p); break; }
+      case 'Not': p = 100; s = 'not ' + f(e.e, 100); break;
+      case 'Neg': p = 100; s = '-' + f(e.e, 101); break;
+      case 'App': {
+        if (e.asc && e.f.asc) { s = '(' + f(e.a, 0) + ' : ' + X(tipoStr(e.f.ty, true)) + ')'; break; }
+        p = 110; s = f(e.f, 110) + ' ' + f(e.a, 111); break;
+      }
+      case 'If': p = 0; s = 'if ' + f(e.c, 0) + ' then ' + f(e.t, 0) + ' else ' + f(e.f, 0); break;
+      case 'Let': p = 0; s = 'let ' + X(e.x) + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      case 'Fun': {
+        p = 0; const ps = []; let c = e;
+        while (c.k === 'Fun' && !c.asc) { ps.push(c.ty ? '(' + X(c.x) + ' : ' + X(tipoStr(c.ty, true)) + ')' : X(c.x)); c = c.b; }
+        s = 'fun ' + ps.join(' ') + ' -> ' + f(c, 0); break;
+      }
+      case 'LetRec': {
+        p = 0;
+        const px = e.tx ? '(' + X(e.x) + ' : ' + X(tipoStr(e.tx, true)) + ')' : X(e.x);
+        const rt = e.tr ? ' : ' + X(tipoStr(e.tr, true)) : '';
+        s = 'let rec ' + X(e.f) + ' ' + px + rt + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      }
+      default: s = '?';
+    }
+    if (p < ctx) s = '(' + s + ')';
+    if (marca && e === marca) s = '<mark>' + s + '</mark>';
+    return s;
+  };
+  return f(e, 0);
+}
+function acorta(s, n){ return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+/* ===== Ceiba 0.5: el verificador de tipos (derivación de tipos) ===== */
+class ErrTipo extends ErrCeiba {}
+const COMP = new Set(['<','<=','>','>=','==','!=']);
+const ANY = {t:'cualquiera'};
+const igual05 = (a, b) => a.t === 'cualquiera' || b.t === 'cualquiera' || (a.t === b.t && (
+  a.t === 'fun' ? igual05(a.dom, b.dom) && igual05(a.cod, b.cod) : (a.t === 'lista' || a.t === 'ref') ? igual05(a.elem, b.elem) : true));
+const tStr = t => t.t === 'cualquiera' ? 'cualquier tipo' : tipoStr(t, true);
+const desajuste = (esp, real) => 'Error de tipo: se esperaba ' + tStr(esp) + ' y llegó ' + tStr(real);
+
+// Contexto Γ: lista enlazada {n, t, p}
+const ext = (g, n, t) => ({n, t, p:g});
+function busca(g, n){ for (; g; g = g.p) if (g.n === n) return g.t; return null; }
+function gStr(g, max){
+  const vistos = new Set(), xs = [];
+  for (let c = g; c; c = c.p) if (!vistos.has(c.n)) { vistos.add(c.n); xs.unshift(c.n + ' : ' + tStr(c.t)); }
+  if (!xs.length) return '∅';
+  if (max && xs.length > max) return '…, ' + xs.slice(-max).join(', ');
+  return xs.join(', ');
+}
+
+// Devuelve {raiz, error}. raiz es el nodo de la derivación; si hay error, error = {msg, nodo}.
+function derivar05(prog){
+  const cont = {hijos:[]};
+  function T(e, g, padre){
+    const nodo = {regla:'', e, g, ty:null, hijos:[], err:null};
+    padre.hijos.push(nodo);
+    const falla = (msg) => { nodo.err = msg; throw new ErrTipo(msg, nodo); };
+    const sub = (e2, g2) => T(e2, g2, nodo);
+    const quiere = (esp, real) => { if (!igual05(esp, real)) falla(desajuste(esp, real)); };
+    switch (e.k) {
+      case 'Num': nodo.regla = 'T-Num'; nodo.ty = TI; break;
+      case 'Bool': nodo.regla = 'T-Bool'; nodo.ty = TB; break;
+      case 'Error': nodo.regla = 'T-Error'; nodo.ty = ANY; break;
+      case 'Var': {
+        nodo.regla = 'T-Var';
+        const t = busca(g, e.x);
+        if (t) { nodo.ty = t; break; }
+        if (PRIMS.has(e.x)) falla('Error de tipo: en Ceiba 0.5 «' + e.x + '» solo se usa aplicada a una lista');
+        falla('Error: variable no ligada: ' + e.x);
+        break;
+      }
+      case 'Op': {
+        nodo.regla = 'T-Op';
+        if (e.op === '==' || e.op === '!=') {   // mismo tipo en ambos lados, int o bool
+          const a = sub(e.l, g);
+          if (a.ty.t !== 'int' && a.ty.t !== 'bool' && a.ty.t !== 'cualquiera') falla(desajuste(TI, a.ty));
+          const b = sub(e.r, g); quiere(a.ty.t === 'cualquiera' ? b.ty : a.ty, b.ty);
+          nodo.ty = TB; break;
+        }
+        const lg = e.op === '&&' || e.op === '||';
+        const a = sub(e.l, g); quiere(lg ? TB : TI, a.ty);
+        const b = sub(e.r, g); quiere(lg ? TB : TI, b.ty);
+        nodo.ty = (lg || COMP.has(e.op)) ? TB : TI; break;
+      }
+      case 'Not': { nodo.regla = 'T-Not'; const a = sub(e.e, g); quiere(TB, a.ty); nodo.ty = TB; break; }
+      case 'Neg': { nodo.regla = 'T-Neg'; const a = sub(e.e, g); quiere(TI, a.ty); nodo.ty = TI; break; }
+      case 'If': {
+        nodo.regla = 'T-If';
+        const c = sub(e.c, g); quiere(TB, c.ty);
+        const a = sub(e.t, g);
+        const b = sub(e.f, g); quiere(a.ty, b.ty);
+        nodo.ty = a.ty.t === 'cualquiera' ? b.ty : a.ty; break;
+      }
+      case 'Let': {
+        nodo.regla = 'T-Let';
+        const a = sub(e.v, g);
+        const b = sub(e.b, ext(g, e.x, a.ty));
+        nodo.ty = b.ty; break;
+      }
+      case 'Fun': {
+        nodo.regla = 'T-Fun';
+        if (!e.ty) falla('Error de tipo: falta anotar el parámetro ' + e.x);
+        const b = sub(e.b, ext(g, e.x, e.ty));
+        nodo.ty = tfun(e.ty, b.ty); break;
+      }
+      case 'App': {
+        if (e.asc) {
+          nodo.regla = 'T-Anot';
+          const a = sub(e.a, g); quiere(e.f.ty, a.ty); nodo.ty = e.f.ty; break;
+        }
+        if (e.f.k === 'Var' && PRIMS.has(e.f.x) && !busca(g, e.f.x)) {
+          nodo.regla = e.f.x === 'cabeza' ? 'T-Cabeza' : e.f.x === 'cola' ? 'T-Cola' : 'T-EsVacia';
+          const a = sub(e.a, g);
+          if (a.ty.t !== 'lista' && a.ty.t !== 'cualquiera') falla('Error de tipo: se esperaba una lista y llegó ' + tStr(a.ty));
+          nodo.ty = e.f.x === 'cabeza' ? (a.ty.t === 'lista' ? a.ty.elem : ANY) : e.f.x === 'cola' ? a.ty : TB; break;
+        }
+        nodo.regla = 'T-App';
+        const f = sub(e.f, g);
+        if (f.ty.t !== 'fun' && f.ty.t !== 'cualquiera') falla('Error de tipo: se esperaba una función y llegó ' + tStr(f.ty));
+        const a = sub(e.a, g);
+        if (f.ty.t === 'cualquiera') { nodo.ty = ANY; break; }
+        quiere(f.ty.dom, a.ty);
+        nodo.ty = f.ty.cod; break;
+      }
+      case 'LetRec': {
+        nodo.regla = 'T-LetRec';
+        if (!e.tx) falla('Error de tipo: falta anotar el parámetro ' + e.x);
+        if (!e.tr) falla('Error de tipo: falta anotar el tipo de retorno de ' + e.f);
+        const g1 = ext(g, e.f, tfun(e.tx, e.tr));
+        const a = sub(e.v, ext(g1, e.x, e.tx)); quiere(e.tr, a.ty);
+        const b = sub(e.b, g1);
+        nodo.ty = b.ty; break;
+      }
+      case 'Nil': {
+        nodo.regla = 'T-Nil';
+        if (!e.elem) falla('Error de tipo: falta anotar la lista vacía');
+        nodo.ty = tlista(e.elem); break;
+      }
+      case 'Cons': {
+        nodo.regla = 'T-Cons';
+        const a = sub(e.h, g);
+        if (e.t.k === 'Nil' && !e.t.elem) e.t.elem = a.ty;
+        const b = sub(e.t, g); quiere(tlista(a.ty), b.ty);
+        nodo.ty = b.ty; break;
+      }
+      default: falla('Error: construcción desconocida');
+    }
+    return nodo;
+  }
+  try { const n = T(prog, null, cont); return {raiz: n, error: null}; }
+  catch (x) { if (x instanceof ErrTipo) return {raiz: cont.hijos[0], error: {msg: x.message, nodo: x.extra}}; throw x; }
+}
+
+// Esquemas de las reglas, en texto, para la lectura del laboratorio
+const REGLAS05 = {
+  'T-Num': ['', 'Γ ⊢ n : int'], 'T-Bool': ['', 'Γ ⊢ b : bool'], 'T-Error': ['', 'Γ ⊢ error : τ'],
+  'T-Var': ['x : τ ∈ Γ', 'Γ ⊢ x : τ'],
+  'T-Op': ['Γ ⊢ e₁ : τ₁   Γ ⊢ e₂ : τ₂   (⊕ : τ₁ × τ₂ → τ)', 'Γ ⊢ e₁ ⊕ e₂ : τ'],
+  'T-Not': ['Γ ⊢ e : bool', 'Γ ⊢ not e : bool'], 'T-Neg': ['Γ ⊢ e : int', 'Γ ⊢ -e : int'],
+  'T-If': ['Γ ⊢ e₁ : bool   Γ ⊢ e₂ : τ   Γ ⊢ e₃ : τ', 'Γ ⊢ if e₁ then e₂ else e₃ : τ'],
+  'T-Let': ['Γ ⊢ e₁ : τ₁   Γ, x : τ₁ ⊢ e₂ : τ₂', 'Γ ⊢ let x = e₁ in e₂ : τ₂'],
+  'T-Fun': ['Γ, x : τ₁ ⊢ e : τ₂', 'Γ ⊢ fun (x : τ₁) -> e : τ₁ -> τ₂'],
+  'T-App': ['Γ ⊢ e₁ : τ₁ -> τ₂   Γ ⊢ e₂ : τ₁', 'Γ ⊢ e₁ e₂ : τ₂'],
+  'T-LetRec': ['Γ, f : τ₁ -> τ₂, x : τ₁ ⊢ e₁ : τ₂   Γ, f : τ₁ -> τ₂ ⊢ e₂ : τ', 'Γ ⊢ let rec f (x : τ₁) : τ₂ = e₁ in e₂ : τ'],
+  'T-Nil': ['', 'Γ ⊢ ([] : τ list) : τ list'],
+  'T-Cons': ['Γ ⊢ e₁ : τ   Γ ⊢ e₂ : τ list', 'Γ ⊢ e₁ :: e₂ : τ list'],
+  'T-Cabeza': ['Γ ⊢ e : τ list', 'Γ ⊢ cabeza e : τ'], 'T-Cola': ['Γ ⊢ e : τ list', 'Γ ⊢ cola e : τ list'],
+  'T-EsVacia': ['Γ ⊢ e : τ list', 'Γ ⊢ es_vacia e : bool'],
+  'T-Anot': ['Γ ⊢ e : τ', 'Γ ⊢ (e : τ) : τ']
+};
+
+  const EJ=[
+    ['primos.ceiba con anotaciones (0.5)',`-- primos.ceiba, versión 0.5 (con anotaciones)
+let rec filter (p : int -> bool) (xs : int list) : int list =
+  if es_vacia xs then ([] : int list)
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango (a : int) (b : int) : int list =
+  if a > b then ([] : int list) else a :: rango (a + 1) b
+
+let es_primo (n : int) =
+  let rec sin_divisor (d : int) : bool =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)`],
+    ['Una suma bien tipada','let doble = fun (x : int) -> x + x in doble 21'],
+    ['Suma de un entero y un booleano','1 + true'],
+    ['Pasar un booleano a una función de enteros','let f = fun (x : int) -> x + 1 in f true'],
+    ['Condición que no es booleana','if 1 then 2 else 3'],
+    ['Ramas con tipos distintos','if true then 1 else false'],
+    ['Una rama que nunca se ejecuta (el verificador la rechaza igual)','if true then 1 else 1 + true'],
+    ['Aplicar algo que no es una función','let x = 5 in x 3'],
+    ['Falta una anotación','fun x -> x + 1'],
+    ['Lista con elementos de dos tipos','[1, 2, true]'],
+    ['Un término que se aplica a sí mismo','fun (x : int) -> x x'],
+    ['Dos anotaciones: K = fun x -> fun y -> x','let k = fun (x : int) (y : bool) -> x in k 1 true']
+  ];
+  const sel=$('#c9a-ej');
+  EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e[0];sel.appendChild(o);});
+  const abierto=new Map();      // nodo -> true/false si el lector lo cambió
+  let raiz=null,seleccionado=null,todo=false;
+  const H=22,SANG=16,CW=7.3;
+
+  function filas(){
+    const out=[];
+    const prof=+$('#c9a-prof').value;
+    const rec=(n,d)=>{
+      const abre=todo?true:(abierto.has(n)?abierto.get(n):d<prof-1);
+      out.push({n,d,abre});
+      if(abre)n.hijos.forEach(h=>rec(h,d+1));
+    };
+    rec(raiz,0);
+    return out;
+  }
+  function textoNodo(n){
+    const e=acorta(exprStr(n.e),56);
+    const t=n.ty?tStr(n.ty):'—';
+    return {e,t};
+  }
+  function dibuja(){
+    const fs=filas();
+    let maxc=0;
+    const info=fs.map(f=>{const t=textoNodo(f.n);const rg=f.n.regla;const cols=f.d*SANG/CW+ 4+rg.length+2+t.e.length+3+t.t.length;maxc=Math.max(maxc,cols);return t;});
+    const W=Math.ceil(maxc*CW+60),Hh=fs.length*H+8;
+    let s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+Hh+'" width="'+W+'" height="'+Hh+'" role="img" aria-label="Derivación de tipos como árbol de reglas: cada fila es una regla y sus hijos son sus premisas">';
+    const ys=new Map();
+    fs.forEach((f,i)=>ys.set(f.n,i*H+H/2+4));
+    // conectores
+    fs.forEach((f)=>{
+      if(!f.abre||!f.n.hijos.length)return;
+      const x0=f.d*SANG+12,y0=ys.get(f.n)+8;
+      f.n.hijos.forEach(h=>{if(!ys.has(h))return;const y1=ys.get(h);s+='<path class="c9a-con" d="M'+x0+' '+y0+'V'+y1+'H'+(x0+SANG-4)+'"/>';});
+    });
+    fs.forEach((f,i)=>{
+      const n=f.n,y=ys.get(n),x=f.d*SANG+4;
+      const mal=n.err,ok=!!n.ty&&!n.err&&n.hijos.every(h=>h.ty);
+      const cls=mal?'c9a-no':(n.ty?'c9a-ok':'c9a-no');
+      const cr=mal?'c9a-rgno':(n.ty?'c9a-rgok':'c9a-rgno');
+      const rw=n.regla.length*6.6+10;
+      s+='<g class="c9a-fila'+(n===seleccionado?' c9a-sel':'')+'" data-i="'+i+'" tabindex="0" role="button" aria-label="'+esc(n.regla+': '+info[i].e+' : '+info[i].t)+'">';
+      s+='<rect class="c9a-hit" x="0" y="'+(y-H/2)+'" width="'+W+'" height="'+H+'"/>';
+      if(n.hijos.length)s+='<text class="c9a-mas" x="'+(x-2)+'" y="'+(y+4)+'" data-t="'+i+'">'+(f.abre?'−':'+')+'</text>';
+      s+='<rect class="'+cls+'" x="'+(x+10)+'" y="'+(y-8)+'" width="'+rw+'" height="16" rx="4"/>';
+      s+='<text class="c9a-rg '+(mal?'k-warm':'')+'" x="'+(x+15)+'" y="'+(y+4)+'" style="fill:'+(mal?'var(--warm)':n.ty?'var(--good)':'var(--warm)')+'">'+esc(n.regla)+'</text>';
+      s+='<text class="c9a-t" x="'+(x+10+rw+8)+'" y="'+(y+4)+'">'+esc(info[i].e)+' <tspan class="c9a-ty">: '+esc(info[i].t)+'</tspan></text>';
+      s+='</g>';
+    });
+    s+='</svg>';
+    $('#c9a-caja').innerHTML=s;
+    $('#c9a-caja').querySelectorAll('.c9a-fila').forEach(g=>{
+      const i=+g.dataset.i;
+      const act=ev=>{
+        if(ev.target&&ev.target.dataset&&ev.target.dataset.t!==undefined){const n=fs[i].n;if(!n.hijos.length)return;const nuevo=!fs[i].abre;abierto.set(n,nuevo);todo=false;seleccionado=n;dibuja();detalle();return;}
+        seleccionado=fs[i].n;dibuja();detalle();
+      };
+      g.addEventListener('click',act);
+      g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();act(ev);}});
+    });
+  }
+  function detalle(){
+    const n=seleccionado;const el=$('#c9a-sel');
+    if(!n){el.innerHTML='<b>Regla seleccionada</b><span>Pulsa una fila del árbol.</span>';return;}
+    const r=REGLAS05[n.regla]||['',''];
+    el.innerHTML='<b>Regla seleccionada</b>'
+      +'<span>'+esc(n.regla)+(r[0]?'   premisas: '+esc(r[0]):'')+'</span>'
+      +'<span>conclusión: '+esc(r[1])+'</span>'
+      +'<span>aquí: '+esc(gStr(n.g,0))+' ⊢ '+esc(acorta(exprStr(n.e),90))+' : '+esc(n.ty?tStr(n.ty):'(sin tipo)')+'</span>'
+      +(n.err?'<span style="color:var(--warm)">'+esc(n.err)+'</span>':'');
+  }
+  function cuenta(n){return 1+n.hijos.reduce((a,h)=>a+cuenta(h),0);}
+  function marca(n){const s=new Set();const rec=m=>{s.add(m.regla);m.hijos.forEach(rec);};rec(n);return s;}
+  function correr(){
+    const src=$('#c9a-src').value;
+    let msg;
+    try{
+      const {e}=parsear(src);
+      const d=derivar05(e);
+      raiz=d.raiz;seleccionado=d.error?d.error.nodo:null;abierto.clear();todo=false;
+      if(d.error){
+        // abrir el camino hasta el nodo que falla
+        const camino=(n,obj)=>{if(n===obj)return [n];for(const h of n.hijos){const c=camino(h,obj);if(c)return [n,...c];}return null;};
+        (camino(raiz,d.error.nodo)||[]).forEach(n=>abierto.set(n,true));
+        msg=d.error.msg+'. La regla '+d.error.nodo.regla+' no pudo concluir, así que ninguna de sus conclusiones, hacia arriba, existe: el programa se rechaza antes de ejecutarse.';
+      }else{
+        msg='Bien tipado: el programa tiene tipo '+tStr(raiz.ty)+'. La derivación tiene '+cuenta(raiz)+' reglas aplicadas ('+marca(raiz).size+' reglas distintas). Como cada forma de expresión tiene una sola regla, el verificador no adivina: lee el programa de abajo hacia arriba y el tipo sale solo.';
+      }
+      $('#c9a-caja').style.display='';
+      dibuja();detalle();
+    }catch(x){
+      if(!(x instanceof ErrCeiba))throw x;
+      raiz=null;$('#c9a-caja').innerHTML='';$('#c9a-sel').innerHTML='';
+      msg=x.message;
+    }
+    $('#c9a-out').innerHTML='<span>'+esc(msg)+'</span>';
+  }
+  let tmr=null;
+  $('#c9a-src').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(correr,150);});
+  sel.addEventListener('change',()=>{$('#c9a-src').value=EJ[+sel.value][1];correr();});
+  $('#c9a-prof').addEventListener('input',()=>{abierto.clear();todo=false;if(raiz)dibuja();});
+  bindOut('#c9a-prof');
+  $('#c9a-abre').addEventListener('click',()=>{todo=true;if(raiz)dibuja();});
+  $('#c9a-cierra').addEventListener('click',()=>{todo=false;abierto.clear();if(raiz)dibuja();});
+  $('#c9a-src').value=EJ[0][1];
+  correr();
+})();
+</script>
+<script>
+(function(){
+  const {$,bindOut}=window.Lab;
+  /* ===== Ceiba: analizador, tipos e impresión (compartido por los laboratorios de los caps. 9 y 10) ===== */
+const KW = new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+class ErrCeiba extends Error { constructor(msg, extra){ super(msg); this.extra = extra || null; } }
+
+function lex(src){
+  const toks = []; let i = 0; const n = src.length; let ls = 0;     // ls: inicio de la línea actual
+  const push = (t) => { t.c0 = t.pos === ls; toks.push(t); };
+  while (i < n) {
+    const c = src[i];
+    if (c === '\n') { i++; ls = i; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '-' && src[i+1] === '-') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (/[0-9]/.test(c)) { let j = i; while (j < n && /[0-9]/.test(src[j])) j++; push({k:'num', v:+src.slice(i,j), pos:i}); i = j; continue; }
+    if (c === "'" && /[A-Za-z]/.test(src[i+1] || '')) { let j = i+1; while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++; push({k:'tvar', v:src.slice(i,j), pos:i}); i = j; continue; }
+    if (/[\p{L}_]/u.test(c)) { let j = i; while (j < n && /[\p{L}\p{N}_']/u.test(src[j])) j++; const w = src.slice(i,j); push({k: KW.has(w) ? 'kw' : 'id', v:w, pos:i}); i = j; continue; }
+    const tres = src.slice(i, i+2);
+    if (['->','::','==','!=','<=','>=','&&','||'].includes(tres)) { push({k:'sym', v:tres, pos:i}); i += 2; continue; }
+    if ('+-*/%<>=():[],'.includes(c)) { push({k:'sym', v:c, pos:i}); i++; continue; }
+    throw new ErrCeiba('Error de sintaxis: símbolo inesperado «' + c + '»');
+  }
+  toks.push({k:'eof', v:'fin del programa', pos:n, c0:true});
+  return toks;
+}
+
+const BIN = { '||':[40,'d'], '&&':[50,'d'], '==':[60,'n'], '!=':[60,'n'], '<':[60,'n'], '<=':[60,'n'], '>':[60,'n'], '>=':[60,'n'],
+  '::':[70,'d'], '+':[80,'i'], '-':[80,'i'], '*':[90,'i'], '/':[90,'i'], '%':[90,'i'] };
+const PRIMS = new Set(['cabeza','cola','es_vacia']);
+
+function parsear(src, opts){
+  opts = opts || {};
+  const T = lex(src); let p = 0;
+  const pk = () => T[p];
+  const es = (k, v) => T[p].k === k && (v === undefined || T[p].v === v);
+  const sig = () => T[p++];
+  const falla = (m) => { throw new ErrCeiba('Error de sintaxis: ' + m); };
+  const espera = (k, v) => { if (!es(k, v)) falla('se esperaba «' + (v || k) + '» y llegó «' + pk().v + '»'); return sig(); };
+  const tInt = {t:'int'}, tBool = {t:'bool'};
+
+  function tipo(){
+    const a = tpost();
+    if (es('sym','->')) { sig(); return {t:'fun', dom:a, cod:tipo()}; }
+    return a;
+  }
+  function tpost(){
+    let a = tatom();
+    while (es('id','list') || es('id','ref')) { const w = sig().v; a = w === 'list' ? {t:'lista', elem:a} : {t:'ref', elem:a}; }
+    return a;
+  }
+  function tatom(){
+    if (es('tvar')) return {t:'var', nombre: sig().v};
+    if (es('id')) {
+      const w = pk().v;
+      if (['int','bool','unit','string'].includes(w)) { sig(); return {t:w}; }
+      falla('tipo desconocido «' + w + '»');
+    }
+    if (es('sym','(')) { sig(); const t = tipo(); espera('sym',')'); return t; }
+    falla('se esperaba un tipo y llegó «' + pk().v + '»');
+  }
+
+  // parámetros: x   o   (x : tipo)
+  function params(){
+    const ps = [];
+    for (;;) {
+      if (es('id')) { ps.push({x: sig().v, ty: null}); }
+      else if (es('sym','(') && T[p+1].k === 'id' && T[p+2].k === 'sym' && T[p+2].v === ':') {
+        sig(); const x = sig().v; sig(); const ty = tipo(); espera('sym',')'); ps.push({x, ty});
+      } else break;
+    }
+    return ps;
+  }
+  const asc = (e, ty) => ty ? {k:'App', f:{k:'Fun', x:'_a', ty, b:{k:'Var', x:'_a'}, asc:true}, a:e, asc:true} : e;
+  function funDe(ps, cuerpo){ return ps.reduceRight((b, q) => ({k:'Fun', x:q.x, ty:q.ty, b}), cuerpo); }
+  function cabecera(){          // después de «let»: [rec] nombre params [: tipo] = expr
+    const rec = es('kw','rec') ? (sig(), true) : false;
+    const f = espera('id').v;
+    const ps = params();
+    let ret = null;
+    if (es('sym',':')) { sig(); ret = tipo(); }
+    espera('sym','=');
+    const v = expr(0);
+    if (!rec) return {rec, f, v: funDe(ps, asc(v, ret))};
+    if (ps.length === 0) falla('let rec necesita al menos un parámetro');
+    const [p1, ...resto] = ps;
+    let tr = null;
+    if (ret) tr = resto.every(q => q.ty) ? resto.reduceRight((c, q) => ({t:'fun', dom:q.ty, cod:c}), ret) : null;
+    else if (resto.length === 0) tr = null;
+    return {rec, f, x:p1.x, tx:p1.ty, tr, v: funDe(resto, v)};
+  }
+  const mk = (d, b) => d.rec ? {k:'LetRec', f:d.f, x:d.x, tx:d.tx, tr:d.tr, v:d.v, b} : {k:'Let', x:d.f, v:d.v, b};
+
+  function expr(bp){
+    let izq = nud();
+    for (;;) {
+      const t = pk();
+      if (t.k !== 'sym' || !BIN[t.v] || t.c0) break;
+      const [pr, as] = BIN[t.v];
+      if (pr < bp) break;
+      sig();
+      let der;
+      if (as === 'd') der = expr(pr);
+      else der = expr(pr + 1);
+      if (as === 'n' && pk().k === 'sym' && BIN[pk().v] && BIN[pk().v][0] === 60) falla('los operadores de comparación no se pueden encadenar: usa paréntesis');
+      izq = t.v === '::' ? {k:'Cons', h:izq, t:der} : {k:'Op', op:t.v, l:izq, r:der};
+    }
+    return izq;
+  }
+  function nud(){
+    const t = pk();
+    if (t.k === 'kw') {
+      if (t.v === 'let') { sig(); const d = cabecera(); espera('kw','in'); return mk(d, expr(0)); }
+      if (t.v === 'fun') {
+        sig(); const ps = params(); if (!ps.length) falla('fun necesita al menos un parámetro');
+        espera('sym','->'); return funDe(ps, expr(0));
+      }
+      if (t.v === 'if') { sig(); const c = expr(0); espera('kw','then'); const a = expr(0); espera('kw','else'); return {k:'If', c, t:a, f:expr(0)}; }
+      if (t.v === 'not') { sig(); return {k:'Not', e: prefijo()}; }
+    }
+    if (t.k === 'sym' && t.v === '-') { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  function prefijo(){
+    if (es('kw','not')) { sig(); return {k:'Not', e: prefijo()}; }
+    if (es('sym','-')) { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  const iniciaAtomo = () => { const t = pk(); return !t.c0 && (t.k === 'num' || t.k === 'id' || (t.k === 'kw' && (t.v === 'true' || t.v === 'false')) || (t.k === 'sym' && (t.v === '(' || t.v === '['))); };
+  function aplic(){
+    let f = atomo();
+    while (iniciaAtomo()) f = {k:'App', f, a: atomo()};
+    return f;
+  }
+  function atomo(){
+    const t = sig();
+    if (t.k === 'num') return {k:'Num', n:t.v};
+    if (t.k === 'id') return {k:'Var', x:t.v};
+    if (t.k === 'kw' && t.v === 'true') return {k:'Bool', b:true};
+    if (t.k === 'kw' && t.v === 'false') return {k:'Bool', b:false};
+    if (t.k === 'sym' && t.v === '(') {
+      const e = expr(0);
+      if (es('sym',':')) {
+        sig(); const ty = tipo(); espera('sym',')');
+        if (e.k === 'Nil') { if (ty.t !== 'lista') falla('la lista vacía se anota con un tipo «t list»'); return {k:'Nil', elem: ty.elem}; }
+        return asc(e, ty);
+      }
+      espera('sym',')'); return e;
+    }
+    if (t.k === 'sym' && t.v === '[') {
+      if (es('sym',']')) { sig(); return {k:'Nil', elem:null}; }
+      const xs = [expr(0)];
+      while (es('sym',',')) { sig(); xs.push(expr(0)); }
+      espera('sym',']');
+      return xs.reduceRight((c, x) => ({k:'Cons', h:x, t:c}), {k:'Nil', elem:null, lit:true});
+    }
+    p--; falla('no se esperaba «' + t.v + '»');
+  }
+
+  if (opts.tipo) { const t = tipo(); if (!es('eof')) falla('no se esperaba «' + pk().v + '»'); return t; }
+  // programa: declaraciones y expresión final, traducidas a let … in anidados
+  const decls = [];
+  while (es('kw','let')) {
+    const guarda = p; sig();
+    const d = cabecera();
+    if (es('kw','in')) { p = guarda; break; }
+    decls.push(d);
+  }
+  if (es('eof')) falla('falta la expresión final del programa');
+  let e = expr(0);
+  if (!es('eof')) falla('no se esperaba «' + pk().v + '»');
+  for (let i = decls.length - 1; i >= 0; i--) e = mk(decls[i], e);
+  return {e, decls: decls.map(d => d.f)};
+}
+
+/* ----- tipos ----- */
+const TI = {t:'int'}, TB = {t:'bool'};
+const tfun = (a, b) => ({t:'fun', dom:a, cod:b});
+const tlista = (a) => ({t:'lista', elem:a});
+function igualT(a, b){
+  if (a.t !== b.t) return false;
+  if (a.t === 'fun') return igualT(a.dom, b.dom) && igualT(a.cod, b.cod);
+  if (a.t === 'lista' || a.t === 'ref') return igualT(a.elem, b.elem);
+  if (a.t === 'var') return a.nombre === b.nombre;
+  return true;
+}
+function ftvT(t, acc){
+  acc = acc || new Set();
+  if (t.t === 'var') acc.add(t.nombre);
+  else if (t.t === 'fun') { ftvT(t.dom, acc); ftvT(t.cod, acc); }
+  else if (t.t === 'lista' || t.t === 'ref') ftvT(t.elem, acc);
+  return acc;
+}
+// imprime un tipo; renombra las variables a 'a, 'b, … por orden de aparición (como OCaml) salvo que tal=true
+function tipoStr(t, tal, mapa){
+  mapa = mapa || new Map(); const nom = n => { if (tal) return n; if (!mapa.has(n)) { const i = mapa.size; mapa.set(n, "'" + (i < 26 ? String.fromCharCode(97 + i) : 'a' + i)); } return mapa.get(n); };
+  const f = (t, ctx) => { // ctx: 0 libre, 1 argumento izquierdo de flecha, 2 operando de list
+    switch (t.t) {
+      case 'var': return nom(t.nombre);
+      case 'fun': { const s = f(t.dom, 1) + ' -> ' + f(t.cod, 0); return ctx > 0 ? '(' + s + ')' : s; }
+      case 'lista': return f(t.elem, 2) + ' list';
+      case 'ref': return f(t.elem, 2) + ' ref';
+      default: return t.t;
+    }
+  };
+  return f(t, 0);
+}
+function esquemaStr(vars, t){ return (vars.length ? '∀' + vars.map(v => v).join(' ') + '. ' : '') + tipoStr(t); }
+
+/* ----- expresiones ----- */
+const PREC = { '||':40, '&&':50, '==':60, '!=':60, '<':60, '<=':60, '>':60, '>=':60, '::':70, '+':80, '-':80, '*':90, '/':90, '%':90 };
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// expresión a texto. marca: nodo a resaltar (se envuelve en <mark>), solo si html=true
+function exprStr(e, o){
+  o = o || {};
+  const html = !!o.html, marca = o.marca || null, X = html ? esc : (s => s);
+  const f = (e, ctx) => {
+    let s, p = 200, parenLibre = false;
+    switch (e.k) {
+      case 'Num': s = X(String(e.n)); if (e.n < 0) p = 100; break;
+      case 'Bool': s = String(e.b); break;
+      case 'Var': s = X(e.x); break;
+      case 'Error': s = 'error'; break;
+      case 'Nil': s = e.elem && o.anot ? '([] : ' + X(tipoStr(tlista(e.elem), true)) + ')' : '[]'; break;
+      case 'Cons': {
+        const xs = []; let c = e;
+        while (c.k === 'Cons') { xs.push(c.h); c = c.t; }
+        if (c.k === 'Nil' && !o.anot) { s = '[' + xs.map(x => f(x, 0)).join(', ') + ']'; break; }
+        p = 70; s = xs.map(x => f(x, 71)).join(' :: ') + ' :: ' + f(c, 70); break;
+      }
+      case 'Op': { p = PREC[e.op]; const nonA = p === 60, der = e.op === '&&' || e.op === '||'; s = f(e.l, nonA || der ? p + 1 : p) + ' ' + X(e.op) + ' ' + f(e.r, nonA || !der ? p + 1 : p); break; }
+      case 'Not': p = 100; s = 'not ' + f(e.e, 100); break;
+      case 'Neg': p = 100; s = '-' + f(e.e, 101); break;
+      case 'App': {
+        if (e.asc && e.f.asc) { s = '(' + f(e.a, 0) + ' : ' + X(tipoStr(e.f.ty, true)) + ')'; break; }
+        p = 110; s = f(e.f, 110) + ' ' + f(e.a, 111); break;
+      }
+      case 'If': p = 0; s = 'if ' + f(e.c, 0) + ' then ' + f(e.t, 0) + ' else ' + f(e.f, 0); break;
+      case 'Let': p = 0; s = 'let ' + X(e.x) + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      case 'Fun': {
+        p = 0; const ps = []; let c = e;
+        while (c.k === 'Fun' && !c.asc) { ps.push(c.ty ? '(' + X(c.x) + ' : ' + X(tipoStr(c.ty, true)) + ')' : X(c.x)); c = c.b; }
+        s = 'fun ' + ps.join(' ') + ' -> ' + f(c, 0); break;
+      }
+      case 'LetRec': {
+        p = 0;
+        const px = e.tx ? '(' + X(e.x) + ' : ' + X(tipoStr(e.tx, true)) + ')' : X(e.x);
+        const rt = e.tr ? ' : ' + X(tipoStr(e.tr, true)) : '';
+        s = 'let rec ' + X(e.f) + ' ' + px + rt + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      }
+      default: s = '?';
+    }
+    if (p < ctx) s = '(' + s + ')';
+    if (marca && e === marca) s = '<mark>' + s + '</mark>';
+    return s;
+  };
+  return f(e, 0);
+}
+function acorta(s, n){ return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+/* ===== Ceiba 0.5: el verificador de tipos (derivación de tipos) ===== */
+class ErrTipo extends ErrCeiba {}
+const COMP = new Set(['<','<=','>','>=','==','!=']);
+const ANY = {t:'cualquiera'};
+const igual05 = (a, b) => a.t === 'cualquiera' || b.t === 'cualquiera' || (a.t === b.t && (
+  a.t === 'fun' ? igual05(a.dom, b.dom) && igual05(a.cod, b.cod) : (a.t === 'lista' || a.t === 'ref') ? igual05(a.elem, b.elem) : true));
+const tStr = t => t.t === 'cualquiera' ? 'cualquier tipo' : tipoStr(t, true);
+const desajuste = (esp, real) => 'Error de tipo: se esperaba ' + tStr(esp) + ' y llegó ' + tStr(real);
+
+// Contexto Γ: lista enlazada {n, t, p}
+const ext = (g, n, t) => ({n, t, p:g});
+function busca(g, n){ for (; g; g = g.p) if (g.n === n) return g.t; return null; }
+function gStr(g, max){
+  const vistos = new Set(), xs = [];
+  for (let c = g; c; c = c.p) if (!vistos.has(c.n)) { vistos.add(c.n); xs.unshift(c.n + ' : ' + tStr(c.t)); }
+  if (!xs.length) return '∅';
+  if (max && xs.length > max) return '…, ' + xs.slice(-max).join(', ');
+  return xs.join(', ');
+}
+
+// Devuelve {raiz, error}. raiz es el nodo de la derivación; si hay error, error = {msg, nodo}.
+function derivar05(prog){
+  const cont = {hijos:[]};
+  function T(e, g, padre){
+    const nodo = {regla:'', e, g, ty:null, hijos:[], err:null};
+    padre.hijos.push(nodo);
+    const falla = (msg) => { nodo.err = msg; throw new ErrTipo(msg, nodo); };
+    const sub = (e2, g2) => T(e2, g2, nodo);
+    const quiere = (esp, real) => { if (!igual05(esp, real)) falla(desajuste(esp, real)); };
+    switch (e.k) {
+      case 'Num': nodo.regla = 'T-Num'; nodo.ty = TI; break;
+      case 'Bool': nodo.regla = 'T-Bool'; nodo.ty = TB; break;
+      case 'Error': nodo.regla = 'T-Error'; nodo.ty = ANY; break;
+      case 'Var': {
+        nodo.regla = 'T-Var';
+        const t = busca(g, e.x);
+        if (t) { nodo.ty = t; break; }
+        if (PRIMS.has(e.x)) falla('Error de tipo: en Ceiba 0.5 «' + e.x + '» solo se usa aplicada a una lista');
+        falla('Error: variable no ligada: ' + e.x);
+        break;
+      }
+      case 'Op': {
+        nodo.regla = 'T-Op';
+        if (e.op === '==' || e.op === '!=') {   // mismo tipo en ambos lados, int o bool
+          const a = sub(e.l, g);
+          if (a.ty.t !== 'int' && a.ty.t !== 'bool' && a.ty.t !== 'cualquiera') falla(desajuste(TI, a.ty));
+          const b = sub(e.r, g); quiere(a.ty.t === 'cualquiera' ? b.ty : a.ty, b.ty);
+          nodo.ty = TB; break;
+        }
+        const lg = e.op === '&&' || e.op === '||';
+        const a = sub(e.l, g); quiere(lg ? TB : TI, a.ty);
+        const b = sub(e.r, g); quiere(lg ? TB : TI, b.ty);
+        nodo.ty = (lg || COMP.has(e.op)) ? TB : TI; break;
+      }
+      case 'Not': { nodo.regla = 'T-Not'; const a = sub(e.e, g); quiere(TB, a.ty); nodo.ty = TB; break; }
+      case 'Neg': { nodo.regla = 'T-Neg'; const a = sub(e.e, g); quiere(TI, a.ty); nodo.ty = TI; break; }
+      case 'If': {
+        nodo.regla = 'T-If';
+        const c = sub(e.c, g); quiere(TB, c.ty);
+        const a = sub(e.t, g);
+        const b = sub(e.f, g); quiere(a.ty, b.ty);
+        nodo.ty = a.ty.t === 'cualquiera' ? b.ty : a.ty; break;
+      }
+      case 'Let': {
+        nodo.regla = 'T-Let';
+        const a = sub(e.v, g);
+        const b = sub(e.b, ext(g, e.x, a.ty));
+        nodo.ty = b.ty; break;
+      }
+      case 'Fun': {
+        nodo.regla = 'T-Fun';
+        if (!e.ty) falla('Error de tipo: falta anotar el parámetro ' + e.x);
+        const b = sub(e.b, ext(g, e.x, e.ty));
+        nodo.ty = tfun(e.ty, b.ty); break;
+      }
+      case 'App': {
+        if (e.asc) {
+          nodo.regla = 'T-Anot';
+          const a = sub(e.a, g); quiere(e.f.ty, a.ty); nodo.ty = e.f.ty; break;
+        }
+        if (e.f.k === 'Var' && PRIMS.has(e.f.x) && !busca(g, e.f.x)) {
+          nodo.regla = e.f.x === 'cabeza' ? 'T-Cabeza' : e.f.x === 'cola' ? 'T-Cola' : 'T-EsVacia';
+          const a = sub(e.a, g);
+          if (a.ty.t !== 'lista' && a.ty.t !== 'cualquiera') falla('Error de tipo: se esperaba una lista y llegó ' + tStr(a.ty));
+          nodo.ty = e.f.x === 'cabeza' ? (a.ty.t === 'lista' ? a.ty.elem : ANY) : e.f.x === 'cola' ? a.ty : TB; break;
+        }
+        nodo.regla = 'T-App';
+        const f = sub(e.f, g);
+        if (f.ty.t !== 'fun' && f.ty.t !== 'cualquiera') falla('Error de tipo: se esperaba una función y llegó ' + tStr(f.ty));
+        const a = sub(e.a, g);
+        if (f.ty.t === 'cualquiera') { nodo.ty = ANY; break; }
+        quiere(f.ty.dom, a.ty);
+        nodo.ty = f.ty.cod; break;
+      }
+      case 'LetRec': {
+        nodo.regla = 'T-LetRec';
+        if (!e.tx) falla('Error de tipo: falta anotar el parámetro ' + e.x);
+        if (!e.tr) falla('Error de tipo: falta anotar el tipo de retorno de ' + e.f);
+        const g1 = ext(g, e.f, tfun(e.tx, e.tr));
+        const a = sub(e.v, ext(g1, e.x, e.tx)); quiere(e.tr, a.ty);
+        const b = sub(e.b, g1);
+        nodo.ty = b.ty; break;
+      }
+      case 'Nil': {
+        nodo.regla = 'T-Nil';
+        if (!e.elem) falla('Error de tipo: falta anotar la lista vacía');
+        nodo.ty = tlista(e.elem); break;
+      }
+      case 'Cons': {
+        nodo.regla = 'T-Cons';
+        const a = sub(e.h, g);
+        if (e.t.k === 'Nil' && !e.t.elem) e.t.elem = a.ty;
+        const b = sub(e.t, g); quiere(tlista(a.ty), b.ty);
+        nodo.ty = b.ty; break;
+      }
+      default: falla('Error: construcción desconocida');
+    }
+    return nodo;
+  }
+  try { const n = T(prog, null, cont); return {raiz: n, error: null}; }
+  catch (x) { if (x instanceof ErrTipo) return {raiz: cont.hijos[0], error: {msg: x.message, nodo: x.extra}}; throw x; }
+}
+
+// Esquemas de las reglas, en texto, para la lectura del laboratorio
+const REGLAS05 = {
+  'T-Num': ['', 'Γ ⊢ n : int'], 'T-Bool': ['', 'Γ ⊢ b : bool'], 'T-Error': ['', 'Γ ⊢ error : τ'],
+  'T-Var': ['x : τ ∈ Γ', 'Γ ⊢ x : τ'],
+  'T-Op': ['Γ ⊢ e₁ : τ₁   Γ ⊢ e₂ : τ₂   (⊕ : τ₁ × τ₂ → τ)', 'Γ ⊢ e₁ ⊕ e₂ : τ'],
+  'T-Not': ['Γ ⊢ e : bool', 'Γ ⊢ not e : bool'], 'T-Neg': ['Γ ⊢ e : int', 'Γ ⊢ -e : int'],
+  'T-If': ['Γ ⊢ e₁ : bool   Γ ⊢ e₂ : τ   Γ ⊢ e₃ : τ', 'Γ ⊢ if e₁ then e₂ else e₃ : τ'],
+  'T-Let': ['Γ ⊢ e₁ : τ₁   Γ, x : τ₁ ⊢ e₂ : τ₂', 'Γ ⊢ let x = e₁ in e₂ : τ₂'],
+  'T-Fun': ['Γ, x : τ₁ ⊢ e : τ₂', 'Γ ⊢ fun (x : τ₁) -> e : τ₁ -> τ₂'],
+  'T-App': ['Γ ⊢ e₁ : τ₁ -> τ₂   Γ ⊢ e₂ : τ₁', 'Γ ⊢ e₁ e₂ : τ₂'],
+  'T-LetRec': ['Γ, f : τ₁ -> τ₂, x : τ₁ ⊢ e₁ : τ₂   Γ, f : τ₁ -> τ₂ ⊢ e₂ : τ', 'Γ ⊢ let rec f (x : τ₁) : τ₂ = e₁ in e₂ : τ'],
+  'T-Nil': ['', 'Γ ⊢ ([] : τ list) : τ list'],
+  'T-Cons': ['Γ ⊢ e₁ : τ   Γ ⊢ e₂ : τ list', 'Γ ⊢ e₁ :: e₂ : τ list'],
+  'T-Cabeza': ['Γ ⊢ e : τ list', 'Γ ⊢ cabeza e : τ'], 'T-Cola': ['Γ ⊢ e : τ list', 'Γ ⊢ cola e : τ list'],
+  'T-EsVacia': ['Γ ⊢ e : τ list', 'Γ ⊢ es_vacia e : bool'],
+  'T-Anot': ['Γ ⊢ e : τ', 'Γ ⊢ (e : τ) : τ']
+};
+
+/* ===== Ceiba 0.5: semántica de paso pequeño por sustitución (estricta, de izquierda a derecha) ===== */
+const ERR = {k:'Error'};
+const esValor = e => e.k === 'Num' || e.k === 'Bool' || e.k === 'Fun' || e.k === 'Nil' || (e.k === 'Cons' && esValor(e.h) && esValor(e.t));
+const esFinal = e => esValor(e) || e.k === 'Error';
+
+// e[x := v], con v cerrado (no puede capturar nada)
+function subst(e, x, v){
+  const s = (t) => subst(t, x, v);
+  switch (e.k) {
+    case 'Var': return e.x === x ? v : e;
+    case 'Op': return {...e, l:s(e.l), r:s(e.r)};
+    case 'Not': case 'Neg': return {...e, e:s(e.e)};
+    case 'If': return {...e, c:s(e.c), t:s(e.t), f:s(e.f)};
+    case 'Let': return {...e, v:s(e.v), b: e.x === x ? e.b : s(e.b)};
+    case 'Fun': return e.x === x ? e : {...e, b:s(e.b)};
+    case 'App': return {...e, f:s(e.f), a:s(e.a)};
+    case 'LetRec': return {...e, v: (e.f === x || e.x === x) ? e.v : s(e.v), b: e.f === x ? e.b : s(e.b)};
+    case 'Cons': return {...e, h:s(e.h), t:s(e.t)};
+    default: return e;
+  }
+}
+
+function aritm(op, a, b){
+  switch (op) {
+    case '+': return {k:'Num', n:a + b}; case '-': return {k:'Num', n:a - b}; case '*': return {k:'Num', n:a * b};
+    case '/': return b === 0 ? null : {k:'Num', n:Math.trunc(a / b)};
+    case '%': return b === 0 ? null : {k:'Num', n:a % b};
+    case '<': return {k:'Bool', b:a < b}; case '<=': return {k:'Bool', b:a <= b}; case '>': return {k:'Bool', b:a > b};
+    case '>=': return {k:'Bool', b:a >= b}; case '==': return {k:'Bool', b:a === b}; case '!=': return {k:'Bool', b:a !== b};
+  }
+  return null;
+}
+
+// Un paso: {e, regla, redex}, o null si no hay paso (el término es un valor, un error o está atascado)
+function paso(e){
+  if (esFinal(e)) return null;
+  const via = (hijo, rearma) => {            // reducir dentro de un marco
+    if (hijo.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+    const r = paso(hijo);
+    return r ? {e:rearma(r.e), regla:r.regla, redex:r.redex} : null;
+  };
+  switch (e.k) {
+    case 'Op': {
+      if (!esFinal(e.l)) return via(e.l, x => ({...e, l:x}));
+      if (e.l.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      if (e.op === '&&' || e.op === '||') {
+        if (e.l.k !== 'Bool') return null;
+        const corto = e.op === '&&' ? !e.l.b : e.l.b;
+        return {e: corto ? e.l : e.r, regla: e.op === '&&' ? (e.l.b ? 'P-AndV' : 'P-AndF') : (e.l.b ? 'P-OrV' : 'P-OrF'), redex:e};
+      }
+      if (!esFinal(e.r)) return via(e.r, x => ({...e, r:x}));
+      if (e.r.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      if ((e.op === '==' || e.op === '!=') && e.l.k === 'Bool' && e.r.k === 'Bool')
+        return {e:{k:'Bool', b:(e.op === '==') === (e.l.b === e.r.b)}, regla:'P-Op', redex:e};
+      if (e.l.k !== 'Num' || e.r.k !== 'Num') return null;
+      const v = aritm(e.op, e.l.n, e.r.n);
+      return v ? {e:v, regla:'P-Op', redex:e} : {e:ERR, regla:'P-Div0', redex:e};
+    }
+    case 'Not': {
+      if (!esFinal(e.e)) return via(e.e, x => ({...e, e:x}));
+      if (e.e.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      return e.e.k === 'Bool' ? {e:{k:'Bool', b:!e.e.b}, regla:'P-Not', redex:e} : null;
+    }
+    case 'Neg': {
+      if (!esFinal(e.e)) return via(e.e, x => ({...e, e:x}));
+      if (e.e.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      return e.e.k === 'Num' ? {e:{k:'Num', n:-e.e.n}, regla:'P-Neg', redex:e} : null;
+    }
+    case 'If': {
+      if (!esFinal(e.c)) return via(e.c, x => ({...e, c:x}));
+      if (e.c.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      if (e.c.k !== 'Bool') return null;
+      return {e: e.c.b ? e.t : e.f, regla: e.c.b ? 'P-IfV' : 'P-IfF', redex:e};
+    }
+    case 'Let': {
+      if (!esFinal(e.v)) return via(e.v, x => ({...e, v:x}));
+      if (e.v.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      return {e:subst(e.b, e.x, e.v), regla:'P-Let', redex:e};
+    }
+    case 'App': {
+      if (e.f.k === 'Var' && PRIMS.has(e.f.x)) {
+        if (!esFinal(e.a)) return via(e.a, x => ({...e, a:x}));
+        if (e.a.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+        const a = e.a, nom = e.f.x;
+        if (a.k !== 'Nil' && a.k !== 'Cons') return null;
+        if (nom === 'es_vacia') return {e:{k:'Bool', b:a.k === 'Nil'}, regla: a.k === 'Nil' ? 'P-EsVaciaNil' : 'P-EsVaciaCons', redex:e};
+        if (a.k === 'Nil') return {e:ERR, regla: nom === 'cabeza' ? 'P-CabezaNil' : 'P-ColaNil', redex:e};
+        return {e: nom === 'cabeza' ? a.h : a.t, regla: nom === 'cabeza' ? 'P-Cabeza' : 'P-Cola', redex:e};
+      }
+      if (!esFinal(e.f)) return via(e.f, x => ({...e, f:x}));
+      if (e.f.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      if (!esFinal(e.a)) return via(e.a, x => ({...e, a:x}));
+      if (e.a.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      if (e.f.k !== 'Fun') return null;
+      return {e:subst(e.f.b, e.f.x, e.a), regla:'P-App', redex:e};
+    }
+    case 'LetRec': {
+      const mu = {k:'Fun', x:e.x, ty:e.tx, b:{k:'LetRec', f:e.f, x:e.x, tx:e.tx, tr:e.tr, v:e.v, b:e.v}};
+      return {e:subst(e.b, e.f, mu), regla:'P-LetRec', redex:e};
+    }
+    case 'Cons': {
+      if (!esFinal(e.h)) return via(e.h, x => ({...e, h:x}));
+      if (e.h.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      if (!esFinal(e.t)) return via(e.t, x => ({...e, t:x}));
+      if (e.t.k === 'Error') return {e:ERR, regla:'P-Error', redex:e};
+      return null;
+    }
+    default: return null;     // Var libre
+  }
+}
+
+// Variables libres no ligadas: devuelve el nombre de la primera o null
+function libre(e, lig){
+  lig = lig || new Set();
+  switch (e.k) {
+    case 'Var': return (lig.has(e.x) || PRIMS.has(e.x)) ? null : e.x;
+    case 'Op': return libre(e.l, lig) || libre(e.r, lig);
+    case 'Not': case 'Neg': return libre(e.e, lig);
+    case 'If': return libre(e.c, lig) || libre(e.t, lig) || libre(e.f, lig);
+    case 'Let': return libre(e.v, lig) || libre(e.b, new Set([...lig, e.x]));
+    case 'Fun': return libre(e.b, new Set([...lig, e.x]));
+    case 'App': return libre(e.f, lig) || libre(e.a, lig);
+    case 'LetRec': return libre(e.v, new Set([...lig, e.f, e.x])) || libre(e.b, new Set([...lig, e.f]));
+    case 'Cons': return libre(e.h, lig) || libre(e.t, lig);
+    default: return null;
+  }
+}
+
+// Corre hasta el final (o el tope). Devuelve {estados:[{e, regla, redex}], fin:'valor'|'error'|'atascado'|'tope'}
+function correr(e, tope){
+  const estados = [{e, regla:null, redex:null}];
+  let cur = e;
+  for (let i = 0; i < tope; i++) {
+    const r = paso(cur);
+    if (!r) break;
+    estados[estados.length - 1].redex = r.redex;
+    estados.push({e:r.e, regla:r.regla, redex:null});
+    cur = r.e;
+  }
+  const fin = esValor(cur) ? 'valor' : cur.k === 'Error' ? 'error' : paso(cur) ? 'tope' : 'atascado';
+  return {estados, fin};
+}
+
+  const EJ=[
+    ['Pasar un booleano a una función de enteros','let f = fun (x : int) -> x + 1 in f true'],
+    ['Una suma bien tipada','let doble = fun (x : int) -> x + x in doble 21 + 1'],
+    ['Condición que no es booleana','if 3 then 1 else 2'],
+    ['Una rama mala que nunca se ejecuta','if true then 1 else 1 + true'],
+    ['Aplicar un entero como si fuera función','let x = 5 in x 3'],
+    ['Un término que se aplica a sí mismo','(fun (x : int) -> x x) 3'],
+    ['Error controlado: división por cero (bien tipado)','1 + 10 / (5 - 5)'],
+    ['Error controlado: cabeza de la lista vacía (bien tipado)','cabeza ([] : int list) + 1'],
+    ['Factorial con let rec','let rec fact (n : int) : int = if n == 0 then 1 else n * fact (n - 1) in fact 5'],
+    ['primos.ceiba con anotaciones (0.5)',`let rec filter (p : int -> bool) (xs : int list) : int list =
+  if es_vacia xs then ([] : int list)
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango (a : int) (b : int) : int list =
+  if a > b then ([] : int list) else a :: rango (a + 1) b
+
+let es_primo (n : int) =
+  let rec sin_divisor (d : int) : bool =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)`]
+  ];
+  const sel=$('#c9b-ej');
+  EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e[0];sel.appendChild(o);});
+  const TOPE=4000;
+  let verif=false,prog=null,tipoProg=null,errTipo=null,tr=null,tipos=[],k=0,errSint=null;
+  const NS='http://www.w3.org/2000/svg';
+
+  function preparar(){
+    errSint=null;prog=null;tr=null;tipos=[];tipoProg=null;errTipo=null;
+    try{
+      const {e}=parsear($('#c9b-src').value);
+      prog=e;
+      const lib=libre(e);
+      if(lib){errSint='Error: variable no ligada: '+lib;prog=null;return;}
+      const d=derivar05(e);
+      if(d.error)errTipo=d.error.msg;else tipoProg=d.raiz.ty;
+      if(verif&&errTipo){tr=null;return;}
+      tr=correr(e,TOPE);
+      tipos=tr.estados.map(s=>{const d2=derivar05(s.e);return d2.error?null:d2.raiz.ty;});
+    }catch(x){if(!(x instanceof ErrCeiba))throw x;errSint=x.message;prog=null;}
+  }
+  function tira(){
+    const N=tr.estados.length;
+    const W=700,w=Math.max(Math.min(26,Math.floor(640/N*10)/10),2.2),x0=20,H=56;
+    let s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Tira de '+N+' términos de la ejecución; verde si conservan el tipo del programa, rojo si se atascan">';
+    tr.estados.forEach((st,i)=>{
+      const t=tipos[i];
+      const ult=i===N-1;
+      let cls='c9b-sin';
+      if(t&&tipoProg&&igualT(t,tipoProg))cls='c9b-ok';
+      else if(ult&&tr.fin==='atascado')cls='c9b-mal';
+      else if(t)cls='c9b-ok';
+      s+='<rect class="'+cls+'" x="'+(x0+i*w)+'" y="14" width="'+Math.max(w-1,1.2)+'" height="22" rx="2"/>';
+    });
+    const ux=x0+(N-1)*w+w/2;
+    const sym=tr.fin==='valor'?'✓':tr.fin==='atascado'?'×':tr.fin==='error'?'!':'…';
+    s+='<text class="c9b-x" x="'+Math.min(ux,W-8)+'" y="50" text-anchor="middle" style="fill:'+(tr.fin==='atascado'?'var(--warm)':'var(--ink)')+'">'+sym+'</text>';
+    const cx=x0+k*w+w/2;
+    s+='<path d="M'+(cx-4)+' 2L'+(cx+4)+' 2L'+cx+' 10Z" style="fill:var(--accent)"/>';
+    s+='</svg>';
+    $('#c9b-tira').innerHTML=s;
+  }
+  function pinta(){
+    const out=$('#c9b-out');
+    if(errSint){
+      $('#c9b-tira').innerHTML='';$('#c9b-term').textContent='';$('#c9b-term').className='c9b-term';
+      ['c9b-c1','c9b-c2','c9b-c3'].forEach(i=>$('#'+i+' span').textContent='—');
+      $('#c9b-k').max=0;$('#c9b-k').value=0;$('#c9b-k-o').textContent=0;
+      out.innerHTML='<span>'+esc(errSint)+'</span>';return;
+    }
+    if(!tr){
+      $('#c9b-tira').innerHTML='';
+      $('#c9b-term').textContent=exprStr(prog);$('#c9b-term').className='c9b-term atasca';
+      $('#c9b-c1 span').textContent='ninguna: no se ejecuta';$('#c9b-c2 span').textContent='—';$('#c9b-c3 span').textContent='sin tipo';
+      $('#c9b-k').max=0;$('#c9b-k').value=0;$('#c9b-k-o').textContent=0;
+      out.innerHTML='<span>'+esc(errTipo)+'. Con el verificador activado el programa se rechaza antes de ejecutarse y no puede atascarse en ningún paso. Desactiva el verificador para ver qué habría pasado.</span>';
+      return;
+    }
+    const N=tr.estados.length;
+    $('#c9b-k').max=N-1;$('#c9b-k').value=k;$('#c9b-k-o').textContent=k;
+    const st=tr.estados[k];
+    const txt=exprStr(st.e);
+    const largo=txt.length>900;
+    $('#c9b-term').innerHTML=largo?esc(acorta(txt,900)):exprStr(st.e,{html:true,marca:st.redex});
+    const ult=k===N-1;
+    $('#c9b-term').className='c9b-term'+(ult&&tr.fin==='atascado'?' atasca':ult&&tr.fin==='valor'?' listo':'');
+    $('#c9b-c1 span').textContent=st.regla||'(programa inicial)';
+    $('#c9b-c2 span').textContent=st.redex?acorta(exprStr(st.redex),110):(tr.fin==='atascado'&&ult?'ninguno: no hay regla':'ninguno');
+    $('#c9b-c3 span').textContent=tipos[k]?tStr(tipos[k]):'sin tipo';
+    $('#c9b-c3').classList.toggle('mal',!tipos[k]);
+    tira();
+    let m;
+    const ultimo=tr.estados[N-1].e;
+    if(!ult){
+      m='Paso '+k+' de '+(N-1)+'. '+(tipos[k]?'El término tiene el tipo '+tStr(tipos[k])+(tipoProg&&igualT(tipos[k],tipoProg)?', el mismo del programa: eso es la preservación.':'.'):'El término ya no tiene tipo.');
+    }else if(tr.fin==='atascado'){
+      m='Se atascó en el paso '+k+': el término '+acorta(exprStr(ultimo),80)+' no es un valor y ninguna regla de paso lo reduce.'+(errTipo?' El verificador lo habría rechazado antes con «'+errTipo+'». En el intérprete del capítulo 3 esto sale como ese mismo error, pero a mitad de la ejecución.':'');
+    }else if(tr.fin==='valor'){
+      m='Terminó en el valor '+acorta(exprStr(ultimo),80)+' tras '+k+' pasos.'+(errTipo?' Sin el verificador el programa funcionó, pero el verificador lo rechaza ('+errTipo+'): es un programa que no se atasca y no tipa, el precio de un verificador que decide.':' Todos los términos intermedios tienen el tipo '+tStr(tipoProg)+': no hubo ningún paso sin tipo.');
+    }else if(tr.fin==='error'){
+      m='Terminó en el error controlado «error» tras '+k+' pasos (una división por cero o la cabeza de una lista vacía). No es un atasco: hay una regla que lo produce. Un programa bien tipado puede terminar así, pero nunca se atasca.';
+    }else m='Pasaron '+TOPE+' pasos sin terminar: el laboratorio se detiene aquí.';
+    out.innerHTML='<span>'+esc(m)+'</span>';
+  }
+  function todo(){preparar();k=0;pinta();}
+  function ponVerif(v){verif=v;$('#c9b-vona').setAttribute('aria-pressed',v);$('#c9b-voff').setAttribute('aria-pressed',!v);todo();}
+  $('#c9b-vona').addEventListener('click',()=>ponVerif(true));
+  $('#c9b-voff').addEventListener('click',()=>ponVerif(false));
+  $('#c9b-sig').addEventListener('click',()=>{if(tr&&k<tr.estados.length-1){k++;pinta();}});
+  $('#c9b-fin').addEventListener('click',()=>{if(tr){k=tr.estados.length-1;pinta();}});
+  $('#c9b-ini').addEventListener('click',()=>{k=0;if(prog||errSint)pinta();});
+  $('#c9b-k').addEventListener('input',()=>{k=+$('#c9b-k').value;pinta();});
+  let tmr=null;
+  $('#c9b-src').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(todo,200);});
+  sel.addEventListener('change',()=>{$('#c9b-src').value=EJ[+sel.value][1];todo();});
+  $('#c9b-src').value=EJ[0][1];
+  todo();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1641 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sintaxis · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="sintaxis-concreta-y-abstracta">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 02 DE 14</span><h1>Sintaxis concreta y abstracta</h1><p class="lede">Un programa llega como una fila de caracteres, pero lo que se interpreta, se tipa y se compila es un árbol. Este capítulo fija la gramática de Ceiba en BNF, muestra por qué `1 - 2 - 3` y el `else` colgante obligan a decidir cómo se agrupa, escribe esas decisiones como precedencia y asociatividad, y define el árbol de sintaxis abstracta como un tipo de datos algebraico. Todo lo que sigue en el curso razona sobre ese árbol.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Del texto al árbol: la sintaxis concreta y la abstracta</h2><div class="analogia"><b>Imagínalo así</b><p>En la escuela te enseñaron a analizar oraciones: «el gato come pescado» tiene un sujeto, un verbo y un complemento, y se dibuja como un árbol. Hasta que alguien hace ese análisis, la frase es solo una fila de palabras. Y a veces la fila admite dos árboles: «vi al hombre con el telescopio» puede significar que usé un telescopio o que el hombre lo tenía. Un lenguaje de programación necesita lo mismo, pero sin margen de duda: antes de que un programa signifique algo, una máquina tiene que convertir la fila de caracteres en un árbol, siempre el mismo.</p></div><div class="prose"><p>Un programa llega al intérprete como un archivo: caracteres, espacios, saltos de línea. Ese texto es la <b>sintaxis concreta</b> (<i>concrete syntax</i>): lo que el programador escribe, con sus paréntesis, sus palabras clave y su sangría. Pero la semántica del <a href="01-un-lenguaje-es-un-acuerdo.html">capítulo anterior</a> y todo lo que viene hablan de otra cosa: de un <b>árbol</b> donde cada nodo es una construcción del lenguaje (una suma, un condicional, una función) y los hijos de un nodo son sus partes. Ese árbol es la <b>sintaxis abstracta</b> (<i>abstract syntax</i>), idea de John McCarthy (1962): una representación que conserva el significado y tira todo lo demás.</p></div><div class="enunciado enunciado-definicion" id="c2-def-sintaxis"><p class="enunciado-t"><b>Definición 2.1</b> <span class="nombre">(sintaxis concreta y sintaxis abstracta)</span></p><p>La <b>sintaxis concreta</b> de un lenguaje es el conjunto de textos (cadenas de caracteres) que son programas válidos. La <b>sintaxis abstracta</b> es el conjunto de árboles que representan sus construcciones. El <b>analizador</b> (<i>parser</i>) es una función parcial del primero al segundo: lleva cada texto válido a su árbol y no está definida para los textos con error de sintaxis. El <b>impresor</b> (<i>pretty printer</i>) hace el camino de vuelta, de un árbol a un texto que el analizador reconoce.</p></div><div class="prose"><p>El camino tiene dos pasos, y se ve en la figura. El <b>análisis léxico</b> (<i>lexical analysis</i>) corta el texto en <b>fichas</b> (<i>tokens</i>): cada ficha tiene una clase (número, nombre, operador, paréntesis) y descarta los espacios y los comentarios. El <b>análisis sintáctico</b> (<i>syntactic analysis</i> o <i>parsing</i>) agrupa las fichas en un árbol según una gramática. Con <code>(1 + 2) * 3</code>, las siete fichas se agrupan en un producto cuyo operando izquierdo es una suma. Los paréntesis cumplieron su función, que era decir cómo agrupar, y ya no aparecen: en el árbol, el agrupamiento está en la forma.</p></div><figure class="fig fig-esquema" id="02-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 490" style="min-width:760px" role="img" aria-label="Del texto al árbol. El texto «(1 + 2) * 3» pasa por el análisis léxico y queda como siete fichas: paréntesis, 1, más, 2, paréntesis, por y 3. El análisis sintáctico las agrupa en un árbol: la raíz es el producto, de una suma de 1 y 2 y de un 3, y los paréntesis ya no aparecen. Ese árbol de sintaxis abstracta es lo que reciben el intérprete, el verificador de tipos y el compilador. Abajo, tres sintaxis distintas del condicional, la de C con signos de interrogación, la de Ceiba con if y la de Lisp con paréntesis, producen el mismo nodo If con tres hijos.">
+<defs><marker id="c2d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c2d1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker></defs>
+<rect x="20.0" y="14.0" width="260.0" height="46.0" rx="8" class="caja"/>
+<text x="150.0" y="34.0" class="t t-b" text-anchor="middle">TEXTO</text>
+<text x="150.0" y="51.0" class="t t-s t-m" text-anchor="middle">lo que escribes</text>
+<rect x="320.0" y="14.0" width="260.0" height="46.0" rx="8" class="c-red"/>
+<text x="450.0" y="34.0" class="t t-b" text-anchor="middle">FICHAS</text>
+<text x="450.0" y="51.0" class="t t-s t-m" text-anchor="middle">análisis léxico</text>
+<rect x="620.0" y="14.0" width="260.0" height="46.0" rx="8" class="c-tra"/>
+<text x="750.0" y="34.0" class="t t-b" text-anchor="middle">ÁRBOL</text>
+<text x="750.0" y="51.0" class="t t-s t-m" text-anchor="middle">análisis sintáctico</text>
+<path d="M282.0 37.0L316.0 37.0" class="ln s-red" style="stroke-width:1.8" marker-end="url(#c2d1-r)"/>
+<path d="M582.0 37.0L616.0 37.0" class="ln s-red" style="stroke-width:1.8" marker-end="url(#c2d1-r)"/>
+<rect x="20.0" y="76.0" width="260.0" height="160.0" rx="7" class="caja"/>
+<text x="150.0" y="120.0" class="t t-mono t-b" text-anchor="middle" style="font-size:20px">(1 + 2) * 3</text>
+<text x="150.0" y="160.0" class="t t-s t-m" text-anchor="middle">una cadena de caracteres:</text>
+<text x="150.0" y="178.0" class="t t-s t-m" text-anchor="middle">espacios y paréntesis incluidos</text>
+<text x="150.0" y="222.0" class="t t-xs t-b k-red" text-anchor="middle">sintaxis concreta</text>
+<rect x="320.0" y="76.0" width="260.0" height="160.0" rx="7" class="caja"/>
+<rect x="336.0" y="108.0" width="28.0" height="30.0" rx="5" class="caja"/>
+<text x="350.0" y="128.0" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">(</text>
+<rect x="368.0" y="108.0" width="28.0" height="30.0" rx="5" class="c-enl"/>
+<text x="382.0" y="128.0" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">1</text>
+<rect x="400.0" y="108.0" width="28.0" height="30.0" rx="5" class="c-red"/>
+<text x="414.0" y="128.0" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">+</text>
+<rect x="432.0" y="108.0" width="28.0" height="30.0" rx="5" class="c-enl"/>
+<text x="446.0" y="128.0" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">2</text>
+<rect x="464.0" y="108.0" width="28.0" height="30.0" rx="5" class="caja"/>
+<text x="478.0" y="128.0" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">)</text>
+<rect x="496.0" y="108.0" width="28.0" height="30.0" rx="5" class="c-red"/>
+<text x="510.0" y="128.0" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">*</text>
+<rect x="528.0" y="108.0" width="28.0" height="30.0" rx="5" class="c-enl"/>
+<text x="542.0" y="128.0" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">3</text>
+<text x="450.0" y="168.0" class="t t-s t-m" text-anchor="middle">cada ficha tiene una clase:</text>
+<text x="450.0" y="184.0" class="t t-s t-m" text-anchor="middle">número, operador o paréntesis</text>
+<text x="450.0" y="222.0" class="t t-xs t-b k-red" text-anchor="middle">todavía una lista plana</text>
+<rect x="620.0" y="76.0" width="260.0" height="160.0" rx="7" class="caja"/>
+<path d="M712.0 114.0L683.0 136.0" class="ln "/>
+<path d="M683.0 162.0L654.0 184.0" class="ln "/>
+<path d="M683.0 162.0L712.0 184.0" class="ln "/>
+<path d="M712.0 114.0L770.0 136.0" class="ln "/>
+<rect x="672.0" y="88.0" width="80.0" height="26.0" rx="7" class="c-red"/>
+<text x="712.0" y="105.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "*"</text>
+<rect x="653.4" y="136.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="683.0" y="153.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "+"</text>
+<rect x="628.0" y="184.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="654.0" y="201.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="686.0" y="184.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="712.0" y="201.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="744.0" y="136.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="770.0" y="153.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<text x="750.0" y="227.0" class="t t-xs t-b k-tra" text-anchor="middle">sintaxis abstracta: sin paréntesis</text>
+<path d="M750.0 240.0L750.0 270.0" class="ln s-tra" style="stroke-width:1.8" marker-end="url(#c2d1-r)"/>
+<rect x="540.0" y="274.0" width="340.0" height="56.0" rx="7" class="caja"/>
+<text x="710.0" y="294.0" class="t t-s" text-anchor="middle">lo reciben el intérprete (cap. 3),</text>
+<text x="710.0" y="310.0" class="t t-s" text-anchor="middle">el verificador de tipos (cap. 9)</text>
+<text x="710.0" y="324.0" class="t t-s" text-anchor="middle">y el compilador (curso Compiladores)</text>
+<text x="20.0" y="270.0" class="t t-xs t-b k-red" text-anchor="start">TRES SINTAXIS, UN ÁRBOL</text>
+<rect x="20.0" y="284.0" width="330.0" height="36.0" rx="7" class="caja"/>
+<text x="34.0" y="307.0" class="t t-s t-b t-m" text-anchor="start">C</text>
+<text x="110.0" y="307.0" class="t t-mono " text-anchor="start" style="font-size:12px">c ? a : b</text>
+<path d="M352.0 302.0L590.0 346.0" class="ln s-tra" style="stroke-width:1.4" marker-end="url(#c2d1-r)"/>
+<rect x="20.0" y="328.0" width="330.0" height="36.0" rx="7" class="caja"/>
+<text x="34.0" y="351.0" class="t t-s t-b t-m" text-anchor="start">Ceiba</text>
+<text x="110.0" y="351.0" class="t t-mono " text-anchor="start" style="font-size:12px">if c then a else b</text>
+<path d="M352.0 346.0L590.0 346.0" class="ln s-tra" style="stroke-width:1.4" marker-end="url(#c2d1-r)"/>
+<rect x="20.0" y="372.0" width="330.0" height="36.0" rx="7" class="caja"/>
+<text x="34.0" y="395.0" class="t t-s t-b t-m" text-anchor="start">Lisp</text>
+<text x="110.0" y="395.0" class="t t-mono " text-anchor="start" style="font-size:12px">(if c a b)</text>
+<path d="M352.0 390.0L590.0 346.0" class="ln s-tra" style="stroke-width:1.4" marker-end="url(#c2d1-r)"/>
+<path d="M643.0 366.0L557.0 406.0" class="ln "/>
+<text x="600.0" y="389.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cond</text>
+<path d="M643.0 366.0L643.0 406.0" class="ln "/>
+<text x="643.0" y="389.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">entonces</text>
+<path d="M643.0 366.0L729.0 406.0" class="ln "/>
+<text x="686.0" y="389.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">sino</text>
+<rect x="626.0" y="340.0" width="34.0" height="26.0" rx="7" class="c-tra"/>
+<text x="643.0" y="357.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">If</text>
+<rect x="540.0" y="406.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="557.0" y="423.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">c</text>
+<rect x="626.0" y="406.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="643.0" y="423.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">a</text>
+<rect x="712.0" y="406.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="729.0" y="423.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">b</text>
+<text x="20.0" y="440.0" class="t t-s t-m" text-anchor="start">Los paréntesis, las palabras clave y los espacios sirven para escribir el árbol en una línea;</text>
+<text x="20.0" y="456.0" class="t t-s t-m" text-anchor="start">una vez construido el árbol, ya no hacen falta. Por eso los demás capítulos razonan sobre árboles.</text>
+</svg></div><figcaption><b>Del texto al árbol.</b> Arriba, los tres estados de un programa: el texto <code>(1 + 2) * 3</code> (sintaxis concreta), las siete fichas que produce el análisis léxico y el árbol que produce el análisis sintáctico (sintaxis abstracta, sin paréntesis). El árbol es lo que reciben el intérprete, el verificador de tipos y el compilador. Abajo, tres sintaxis concretas del condicional, en C, en Ceiba y en Lisp, que producen el mismo nodo <code>If</code> con tres hijos: <code>cond</code>, <code>entonces</code> y <code>sino</code>.</figcaption></figure><div class="prose"><p>Dos sintaxis concretas distintas pueden tener la misma sintaxis abstracta, y es la razón de fondo para estudiar la segunda. El condicional se escribe <code>c ? a : b</code> en C, <code>if c then a else b</code> en Ceiba y <code>(if c a b)</code> en Lisp, pero es el mismo nodo con las mismas tres partes, y significa lo mismo. Lisp escribe el árbol casi tal cual con paréntesis, y por eso es tan fácil escribir programas que manipulan programas.</p><h3>Las fichas de Ceiba</h3><p>Antes de la gramática, las reglas del texto. Ceiba tiene tres clases de ficha (enteros, nombres y símbolos) y los comentarios, que el análisis léxico descarta. Se describen en la notación que se explica en la sección siguiente:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">entero      ::= dígito { dígito }</span>
+<span class="ln">nombre      ::= ( letra | "_" ) { letra | dígito | "_" | "'" }     (* menos las palabras reservadas *)</span>
+<span class="ln">comentario  ::= "--" { cualquier carácter salvo el fin de línea }  (* se descarta *)</span>
+<span class="ln">símbolo     ::= "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "&lt;" | "&lt;=" | "&gt;" | "&gt;="</span>
+<span class="ln">              | "&amp;&amp;" | "||" | "::" | "-&gt;" | "=" | "(" | ")" | "[" | "]" | ","</span>
+<span class="ln">              | ":" | "|" | "{" | "}" | "."                    (* desde 0.5 y 0.7 *)</span>
+<span class="ln">              | ";" | ":=" | "^" | "!"                         (* desde 0.8 *)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Las dos últimas líneas de <code>símbolo</code> son de versiones posteriores. Las <b>palabras reservadas</b> (<i>reserved words</i>) de Ceiba 0.3 son <code>let</code>, <code>rec</code>, <code>in</code>, <code>fun</code>, <code>if</code>, <code>then</code>, <code>else</code>, <code>true</code>, <code>false</code> y <code>not</code>. Están en inglés, como en OCaml, mientras que los nombres que escribe el programador, <code>es_primo</code> o <code>sin_divisor</code>, van en español con guion bajo. Cada versión de Ceiba agrega palabras: <code>match</code> y <code>type</code> llegan en el capítulo 11.</p><p>Hay una regla léxica más, que es la que permite escribir <code>primos.ceiba</code> sin signos de puntuación entre declaraciones: <b>una línea que empieza en la primera columna, fuera de paréntesis, abre una declaración nueva</b>. Es una <b>regla de disposición</b> (<i>layout rule</i>), como la sangría de Python o la de Haskell. El analizador léxico la convierte en una ficha invisible, <code>SEP</code>, y la gramática la usa para separar declaraciones. Por eso las líneas de continuación de <code>filter</code> van con sangría: sin ella, serían otra declaración.</p></div></section>
+<section><h2>BNF y EBNF: escribir la gramática de Ceiba</h2><div class="prose"><p>Para decir con precisión qué textos son programas hace falta una notación. La que usan casi todos los lenguajes es la <b>forma de Backus-Naur</b> (<i>Backus-Naur form</i>, BNF). John Backus la propuso en 1959 para describir ALGOL 58 (<i>Algorithmic Language</i>), y Peter Naur la usó en 1960 en el informe de ALGOL 60, el primer lenguaje cuya sintaxis se definió con rigor. Es una gramática libre de contexto con otra apariencia: cada <b>regla</b> (<i>production</i>) dice de qué se compone una construcción, <code>::=</code> se lee «se define como» y <code>|</code> separa alternativas. Los nombres a la izquierda son <b>no terminales</b> (<i>non-terminals</i>) y las fichas entre comillas son <b>terminales</b> (<i>terminals</i>).</p><p>La <b>BNF extendida</b> (<i>Extended BNF</i>, EBNF) agrega tres abreviaturas que ahorran reglas recursivas: <code>{ x }</code> es «cero o más veces <code>x</code>», <code>[ x ]</code> es «<code>x</code> opcional» y los paréntesis agrupan. Niklaus Wirth la propuso en 1977 y hay una norma, ISO/IEC 14977 (de 1996, de la <i>International Organization for Standardization</i>). Ceiba usa EBNF con estas abreviaturas y con <code>::=</code>.</p></div><div class="enunciado enunciado-definicion" id="c2-def-bnf"><p class="enunciado-t"><b>Definición 2.2</b> <span class="nombre">(gramática de un lenguaje)</span></p><p>Una <b>gramática</b> en BNF es una gramática libre de contexto <span class="math">G = (N, \Sigma, P, S)</span>: un conjunto <span class="math">N</span> de no terminales, un alfabeto <span class="math">\Sigma</span> de terminales (aquí, las fichas), un conjunto <span class="math">P</span> de reglas <span class="math">A ::= \alpha</span> y un símbolo inicial <span class="math">S</span>. Una <b>derivación</b> (<i>derivation</i>) parte de <span class="math">S</span> y reemplaza un no terminal por el lado derecho de una de sus reglas, una y otra vez, hasta quedar solo con terminales; el <b>lenguaje</b> <span class="math">L(G)</span> es el conjunto de las secuencias de terminales que se alcanzan así. Cada derivación se dibuja como un <b>árbol de derivación</b> (<i>parse tree</i>).</p></div><div class="prose"><p>La teoría de estas gramáticas, con sus derivaciones, su ambigüedad y los algoritmos que las reconocen, está en <a href="https://aaramirez.github.io/teoria-de-la-computacion/06-gramaticas.html" target="_blank" rel="noopener">Teoría de la computación</a>. Aquí la usamos como herramienta de diseño. La primera gramática de Ceiba 0.3 es la más compacta que se puede escribir:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">programa    ::= { declaración SEP } expr</span>
+<span class="ln">declaración ::= "let" [ "rec" ] nombre { nombre } "=" expr</span>
+<span class="ln"></span>
+<span class="ln">expr ::= "let" [ "rec" ] nombre { nombre } "=" expr "in" expr</span>
+<span class="ln">       | "fun" nombre { nombre } "-&gt;" expr</span>
+<span class="ln">       | "if" expr "then" expr "else" expr</span>
+<span class="ln">       | expr binop expr</span>
+<span class="ln">       | "not" expr | "-" expr</span>
+<span class="ln">       | expr expr                                  (* aplicación *)</span>
+<span class="ln">       | entero | "true" | "false" | nombre</span>
+<span class="ln">       | "[" [ expr { "," expr } ] "]"</span>
+<span class="ln">       | "(" expr ")"</span>
+<span class="ln">binop ::= "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "&lt;" | "&lt;=" | "&gt;" | "&gt;=" | "&amp;&amp;" | "||" | "::"</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Esta es la <b>gramática A</b>. Cabe en doce líneas y cualquier lector entiende qué quiere decir. Su defecto está a la vista: <code>expr binop expr</code> no dice cómo agrupar <code>1 - 2 - 3</code>.</p></div></section>
+<section><h2>Ambigüedad: <code>1 - 2 - 3</code> y el <code>else</code> colgante</h2><div class="prose"><p>Con la gramática A, el texto <code>1 - 2 - 3</code> se deriva de dos maneras. Se puede agrupar la primera resta con el 1 y el 2, o la segunda con el 2 y el 3.</p></div><div class="enunciado enunciado-definicion" id="c2-def-ambigua"><p class="enunciado-t"><b>Definición 2.3</b> <span class="nombre">(gramática ambigua)</span></p><p>Una gramática es <b>ambigua</b> (<i>ambiguous</i>) si algún texto de su lenguaje tiene dos árboles de derivación distintos. Es una propiedad de la gramática y no del lenguaje: otra gramática puede generar los mismos textos sin ambigüedad.</p></div><div class="prose"><p>Para un compilador es un defecto grave, porque dos árboles son dos significados. Aquí los valores son distintos: <span class="math">(1 - 2) - 3 = -4</span> y <span class="math">1 - (2 - 3) = 2</span>. La ambigüedad crece rápido. Con un solo operador y <span class="math">n</span> operandos, los árboles posibles son los <b>números de Catalan</b> (<i>Catalan numbers</i>): <span class="math">C_{n-1}</span>, es decir 1, 2, 5, 14, 42, … para 2, 3, 4, 5 y 6 operandos. <code>1 - 2 * 3 - 4</code> tiene cinco árboles y cinco valores distintos: −7, −9, 1, −1 y 3.</p></div><figure class="fig fig-esquema" id="02-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 640" style="min-width:760px" role="img" aria-label="Dos ambigüedades. Arriba, la expresión 1 menos 2 menos 3 con la gramática compacta tiene dos árboles. En el A se agrupa por la izquierda, (1 menos 2) menos 3, y vale menos 4. En el B se agrupa por la derecha, 1 menos (2 menos 3), y vale 2. Abajo, el else colgante de un lenguaje de juguete con if sin else: en «if a then if b then x else y», el else puede pertenecer al if de adentro, árbol A, o al de afuera, árbol B. Ceiba evita el segundo problema porque su if siempre lleva else.">
+<defs><marker id="c2d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="14.0" y="24.0" class="t t-xs t-b k-red" text-anchor="start">1 - 2 - 3: UNA CADENA, DOS ÁRBOLES</text>
+<rect x="10.0" y="36.0" width="210.0" height="214.0" rx="7" class="caja"/>
+<path d="M106.0 74.0L76.0 108.0" class="ln "/>
+<path d="M76.0 134.0L46.0 168.0" class="ln "/>
+<path d="M76.0 134.0L106.0 168.0" class="ln "/>
+<path d="M106.0 74.0L166.0 108.0" class="ln "/>
+<rect x="76.4" y="48.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="106.0" y="65.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="46.4" y="108.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="76.0" y="125.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="20.0" y="168.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="46.0" y="185.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="80.0" y="168.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="106.0" y="185.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="140.0" y="108.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="166.0" y="125.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<text x="115.0" y="216.0" class="t t-s t-b k-red" text-anchor="middle">A: por la izquierda</text>
+<text x="115.0" y="236.0" class="t t-mono " text-anchor="middle" style="font-size:12px">(1 - 2) - 3 = -4</text>
+<rect x="230.0" y="36.0" width="210.0" height="214.0" rx="7" class="caja"/>
+<path d="M326.0 74.0L266.0 108.0" class="ln "/>
+<path d="M326.0 74.0L356.0 108.0" class="ln "/>
+<path d="M356.0 134.0L326.0 168.0" class="ln "/>
+<path d="M356.0 134.0L386.0 168.0" class="ln "/>
+<rect x="296.4" y="48.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="326.0" y="65.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="240.0" y="108.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="266.0" y="125.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="326.4" y="108.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="356.0" y="125.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="300.0" y="168.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="326.0" y="185.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="360.0" y="168.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="386.0" y="185.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<text x="335.0" y="216.0" class="t t-s t-b k-red" text-anchor="middle">B: por la derecha</text>
+<text x="335.0" y="236.0" class="t t-mono " text-anchor="middle" style="font-size:12px">1 - (2 - 3) = 2</text>
+<text x="470.0" y="60.0" class="t t-b" text-anchor="start">La gramática compacta</text>
+<text x="470.0" y="84.0" class="t t-mono " text-anchor="start" style="font-size:12px">expr ::= expr "-" expr | entero</text>
+<text x="470.0" y="112.0" class="t t-s" text-anchor="start">no dice cómo agrupar dos restas seguidas:</text>
+<text x="470.0" y="128.0" class="t t-s" text-anchor="start">los dos árboles son derivaciones válidas.</text>
+<text x="470.0" y="160.0" class="t t-s" text-anchor="start">Con tres operadores distintos y cuatro</text>
+<text x="470.0" y="176.0" class="t t-s" text-anchor="start">operandos, 1 - 2 * 3 - 4 tiene cinco árboles</text>
+<text x="470.0" y="192.0" class="t t-s" text-anchor="start">y cinco valores: -7, -9, 1, -1 y 3.</text>
+<text x="470.0" y="222.0" class="t t-s t-b k-warm" text-anchor="start">Dos significados para el mismo texto.</text>
+<text x="14.0" y="274.0" class="t t-xs t-b k-red" text-anchor="start">EL else COLGANTE (UN LENGUAJE DE JUGUETE CON if SIN else)</text>
+<text x="14.0" y="298.0" class="t t-mono t-b" text-anchor="start" style="font-size:14px">if a then if b then x else y</text>
+<rect x="10.0" y="312.0" width="435.0" height="227.0" rx="7" class="caja"/>
+<path d="M215.0 352.0L77.0 388.0" class="ln "/>
+<text x="146.0" y="373.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cond</text>
+<path d="M215.0 352.0L261.0 388.0" class="ln "/>
+<text x="238.0" y="373.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">entonces</text>
+<path d="M261.0 414.0L169.0 450.0" class="ln "/>
+<text x="215.0" y="435.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cond</text>
+<path d="M261.0 414.0L261.0 450.0" class="ln "/>
+<text x="261.0" y="435.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">entonces</text>
+<path d="M261.0 414.0L353.0 450.0" class="ln "/>
+<text x="307.0" y="435.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">sino</text>
+<rect x="198.0" y="326.0" width="34.0" height="26.0" rx="7" class="c-tra"/>
+<text x="215.0" y="343.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">If</text>
+<rect x="60.0" y="388.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="77.0" y="405.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">a</text>
+<rect x="244.0" y="388.0" width="34.0" height="26.0" rx="7" class="c-tra"/>
+<text x="261.0" y="405.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">If</text>
+<rect x="152.0" y="450.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="169.0" y="467.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">b</text>
+<rect x="244.0" y="450.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="261.0" y="467.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">x</text>
+<rect x="336.0" y="450.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="353.0" y="467.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">y</text>
+<text x="227.0" y="506.0" class="t t-s t-b k-tra" text-anchor="middle">A: el else es del if de adentro</text>
+<text x="227.0" y="524.0" class="t t-s t-m" text-anchor="middle">(la regla de C y Java)</text>
+<rect x="455.0" y="312.0" width="435.0" height="227.0" rx="7" class="caja"/>
+<path d="M675.0 352.0L537.0 388.0" class="ln "/>
+<text x="606.0" y="373.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cond</text>
+<path d="M675.0 352.0L675.0 388.0" class="ln "/>
+<text x="675.0" y="373.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">entonces</text>
+<path d="M675.0 414.0L629.0 450.0" class="ln "/>
+<text x="652.0" y="435.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cond</text>
+<path d="M675.0 414.0L721.0 450.0" class="ln "/>
+<text x="698.0" y="435.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">entonces</text>
+<path d="M675.0 352.0L813.0 388.0" class="ln "/>
+<text x="744.0" y="373.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">sino</text>
+<rect x="658.0" y="326.0" width="34.0" height="26.0" rx="7" class="c-tra"/>
+<text x="675.0" y="343.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">If</text>
+<rect x="520.0" y="388.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="537.0" y="405.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">a</text>
+<rect x="658.0" y="388.0" width="34.0" height="26.0" rx="7" class="c-tra"/>
+<text x="675.0" y="405.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">If</text>
+<rect x="612.0" y="450.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="629.0" y="467.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">b</text>
+<rect x="704.0" y="450.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="721.0" y="467.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">x</text>
+<rect x="796.0" y="388.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="813.0" y="405.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">y</text>
+<text x="672.0" y="506.0" class="t t-s t-b k-tra" text-anchor="middle">B: el else es del if de afuera</text>
+<text x="672.0" y="524.0" class="t t-s t-m" text-anchor="middle">(la otra lectura posible)</text>
+<text x="14.0" y="566.0" class="t t-xs t-b k-red" text-anchor="start">TRES SALIDAS</text>
+<text x="14.0" y="586.0" class="t t-s" text-anchor="start">1. Reescribir la gramática por niveles, para que haya un solo árbol (precedencia y asociatividad).</text>
+<text x="14.0" y="604.0" class="t t-s" text-anchor="start">2. Dejar la gramática ambigua y agregar una regla aparte: «el else va con el if más cercano».</text>
+<text x="14.0" y="622.0" class="t t-s" text-anchor="start">3. Cambiar la sintaxis: Ceiba exige else siempre; otros lenguajes usan llaves, end o sangría.</text>
+</svg></div><figcaption><b>Dos ambigüedades.</b> Arriba, <code>1 - 2 - 3</code> con la gramática A tiene dos árboles: el A agrupa por la izquierda y vale −4; el B, por la derecha, y vale 2. Abajo, el <code>else</code> colgante de un lenguaje de juguete donde el <code>if</code> puede no tener <code>else</code>: en <code>if a then if b then x else y</code>, el <code>else</code> pertenece al <code>if</code> de adentro (A) o al de afuera (B). Ceiba no tiene el segundo problema, porque su <code>if</code> siempre lleva <code>else</code>.</figcaption></figure><div class="prose"><p>La otra ambigüedad famosa es el <b><code>else</code> colgante</b> (<i>dangling else</i>). Imagina un lenguaje de juguete donde <code>if c then a</code> puede escribirse sin <code>else</code>. Entonces <code>if a then if b then x else y</code> admite dos lecturas, según a qué <code>if</code> se pegue el <code>else</code>, y los dos programas hacen cosas distintas. Hay tres salidas, y cada lenguaje elige una:</p><ul><li><b>Una regla aparte.</b> C, Java y Pascal dejan la gramática ambigua y agregan una regla: el <code>else</code> va con el <code>if</code> más cercano.</li><li><b>Cambiar la sintaxis.</b> Python usa la sangría; Rust y Go obligan a escribir llaves en cada rama; ALGOL 60 prohibía un <code>if</code> directamente después de <code>then</code>.</li><li><b>Exigir el <code>else</code>.</b> Es la de Ceiba, y no es un capricho: en Ceiba todo es una expresión, y toda expresión tiene un valor. Un <code>if</code> sin <code>else</code> no sabría qué valor tener cuando la condición es falsa. Como cada <code>if</code> de Ceiba trae sus dos ramas, cada <code>else</code> se pega al <code>if</code> que lo abre y el problema no existe. El capítulo 12 agrega <code>unit</code> y podrá reabrir la discusión.</li></ul><p>Para la ambigüedad de <code>1 - 2 - 3</code> la salida es otra y ocupa la siguiente sección.</p></div></section>
+<section><h2>Precedencia y asociatividad</h2><div class="prose"><p>Hay dos maneras de arreglar la gramática A. La primera es una regla aparte, como la del <code>else</code>: «el <code>*</code> ata más que el <code>-</code>, y el <code>-</code> agrupa por la izquierda». La segunda es meter la decisión en la propia gramática, y es la que usaremos, porque deja una sola definición de lo que es un programa.</p></div><div class="enunciado enunciado-definicion" id="c2-def-precedencia"><p class="enunciado-t"><b>Definición 2.4</b> <span class="nombre">(precedencia y asociatividad)</span></p><p>La <b>precedencia</b> (<i>precedence</i>) ordena los operadores por cuánto atan a sus operandos: el que ata más queda más abajo en el árbol. En <code>1 + 2 * 3</code>, el <code>*</code> ata más y el árbol es <span class="math">1 + (2 \cdot 3)</span>. La <b>asociatividad</b> (<i>associativity</i>) dice cómo se agrupan operadores seguidos del mismo nivel: <b>a la izquierda</b> (<code>1 - 2 - 3</code> es <span class="math">(1 - 2) - 3</span>), <b>a la derecha</b> (<code>1 :: 2 :: []</code> es <code>1 :: (2 :: [])</code>) o <b>ninguna</b>, que prohíbe encadenarlos y exige paréntesis.</p></div><div class="prose"><p>Ceiba tiene doce niveles, de los que atan menos a los que atan más. Es la tabla que usan todos los capítulos, y los operadores que todavía no existen aparecen en su lugar para que no cambie después.</p></div><figure class="fig fig-esquema" id="02-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 514" style="min-width:820px" role="img" aria-label="La escalera de precedencia de Ceiba, de la que une menos a la que une más, en doce niveles. Nivel 1: let, fun, if y match, que se extienden a la derecha todo lo posible. Nivel 2: punto y coma, asociativo a la derecha. Nivel 3: asignación, no asociativa. Nivel 4: o lógico, a la derecha. Nivel 5: y lógico, a la derecha. Nivel 6: las seis comparaciones, no asociativas. Nivel 7: construcción de lista, a la derecha. Nivel 8: más, menos y concatenación, a la izquierda. Nivel 9: por, entre y resto, a la izquierda. Nivel 10: not y menos unario. Nivel 11: la aplicación de funciones, a la izquierda. Nivel 12: la desreferencia, el campo de un registro y los átomos. Cada fila trae un ejemplo y cómo se lee.">
+<defs><marker id="c2d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="20.0" y="24.0" class="t t-xs t-b k-red" text-anchor="start">NIVEL</text>
+<text x="78.0" y="24.0" class="t t-xs t-b k-red" text-anchor="start">OPERADORES</text>
+<text x="360.0" y="24.0" class="t t-xs t-b k-red" text-anchor="start">ASOCIATIVIDAD</text>
+<text x="520.0" y="24.0" class="t t-xs t-b k-red" text-anchor="start">EJEMPLO</text>
+<text x="700.0" y="24.0" class="t t-xs t-b k-red" text-anchor="start">SE LEE COMO</text>
+<path d="M20.0 32.0L880.0 32.0" class="ln"/>
+<rect x="20.0" y="40.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.31"/>
+<text x="44.0" y="59.0" class="t t-b" text-anchor="middle">1</text>
+<text x="78.0" y="59.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">let  fun  if  match</text>
+<text x="360.0" y="59.0" class="t t-s t-b t-m" text-anchor="start">se extienden a la derecha</text>
+<text x="520.0" y="59.0" class="t t-mono " text-anchor="start" style="font-size:12px">if c then a else b + 1</text>
+<text x="700.0" y="59.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">else (b + 1)</text>
+<rect x="20.0" y="74.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.38"/>
+<text x="44.0" y="93.0" class="t t-b" text-anchor="middle">2</text>
+<text x="78.0" y="93.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">;</text>
+<text x="360.0" y="93.0" class="t t-s t-b k-tra" text-anchor="start">derecha</text>
+<text x="520.0" y="93.0" class="t t-mono " text-anchor="start" style="font-size:12px">a; b; c</text>
+<text x="700.0" y="93.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">a; (b; c)</text>
+<rect x="20.0" y="108.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.44"/>
+<text x="44.0" y="127.0" class="t t-b" text-anchor="middle">3</text>
+<text x="78.0" y="127.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">:=</text>
+<text x="360.0" y="127.0" class="t t-s t-b k-tra" text-anchor="start">ninguna</text>
+<text x="520.0" y="127.0" class="t t-mono " text-anchor="start" style="font-size:12px">r := !r + 1</text>
+<text x="700.0" y="127.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">r := ((!r) + 1)</text>
+<rect x="20.0" y="142.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.50"/>
+<text x="44.0" y="161.0" class="t t-b" text-anchor="middle">4</text>
+<text x="78.0" y="161.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">||</text>
+<text x="360.0" y="161.0" class="t t-s t-b k-tra" text-anchor="start">derecha</text>
+<text x="520.0" y="161.0" class="t t-mono " text-anchor="start" style="font-size:12px">a || b || c</text>
+<text x="700.0" y="161.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">a || (b || c)</text>
+<rect x="20.0" y="176.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.56"/>
+<text x="44.0" y="195.0" class="t t-b" text-anchor="middle">5</text>
+<text x="78.0" y="195.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">&amp;&amp;</text>
+<text x="360.0" y="195.0" class="t t-s t-b k-tra" text-anchor="start">derecha</text>
+<text x="520.0" y="195.0" class="t t-mono " text-anchor="start" style="font-size:12px">a &amp;&amp; b &amp;&amp; c</text>
+<text x="700.0" y="195.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">a &amp;&amp; (b &amp;&amp; c)</text>
+<rect x="20.0" y="210.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.62"/>
+<text x="44.0" y="229.0" class="t t-b" text-anchor="middle">6</text>
+<text x="78.0" y="229.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">==  !=  &lt;  &lt;=  &gt;  &gt;=</text>
+<text x="360.0" y="229.0" class="t t-s t-b k-tra" text-anchor="start">ninguna</text>
+<text x="520.0" y="229.0" class="t t-mono " text-anchor="start" style="font-size:12px">a &lt; b &lt; c</text>
+<text x="700.0" y="229.0" class="t t-mono k-warm" text-anchor="start" style="font-size:12px">error de sintaxis</text>
+<rect x="20.0" y="244.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.69"/>
+<text x="44.0" y="263.0" class="t t-b" text-anchor="middle">7</text>
+<text x="78.0" y="263.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">::</text>
+<text x="360.0" y="263.0" class="t t-s t-b k-tra" text-anchor="start">derecha</text>
+<text x="520.0" y="263.0" class="t t-mono " text-anchor="start" style="font-size:12px">1 :: 2 :: []</text>
+<text x="700.0" y="263.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">1 :: (2 :: [])</text>
+<rect x="20.0" y="278.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.75"/>
+<text x="44.0" y="297.0" class="t t-b" text-anchor="middle">8</text>
+<text x="78.0" y="297.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">+  -  ^</text>
+<text x="360.0" y="297.0" class="t t-s t-b k-enl" text-anchor="start">izquierda</text>
+<text x="520.0" y="297.0" class="t t-mono " text-anchor="start" style="font-size:12px">1 - 2 - 3</text>
+<text x="700.0" y="297.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">(1 - 2) - 3</text>
+<rect x="20.0" y="312.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.81"/>
+<text x="44.0" y="331.0" class="t t-b" text-anchor="middle">9</text>
+<text x="78.0" y="331.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">*  /  %</text>
+<text x="360.0" y="331.0" class="t t-s t-b k-enl" text-anchor="start">izquierda</text>
+<text x="520.0" y="331.0" class="t t-mono " text-anchor="start" style="font-size:12px">8 / 2 / 2</text>
+<text x="700.0" y="331.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">(8 / 2) / 2</text>
+<rect x="20.0" y="346.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.88"/>
+<text x="44.0" y="365.0" class="t t-b" text-anchor="middle">10</text>
+<text x="78.0" y="365.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">not  - (unario)</text>
+<text x="360.0" y="365.0" class="t t-s t-b t-m" text-anchor="start">prefijo</text>
+<text x="520.0" y="365.0" class="t t-mono " text-anchor="start" style="font-size:12px">- f x</text>
+<text x="700.0" y="365.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">-(f x)</text>
+<rect x="20.0" y="380.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:0.94"/>
+<text x="44.0" y="399.0" class="t t-b" text-anchor="middle">11</text>
+<text x="78.0" y="399.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">aplicación  f x y</text>
+<text x="360.0" y="399.0" class="t t-s t-b k-enl" text-anchor="start">izquierda</text>
+<text x="520.0" y="399.0" class="t t-mono " text-anchor="start" style="font-size:12px">f x y</text>
+<text x="700.0" y="399.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">(f x) y</text>
+<rect x="20.0" y="414.0" width="48.0" height="28.0" rx="5" class="c-red" style="opacity:1.00"/>
+<text x="44.0" y="433.0" class="t t-b" text-anchor="middle">12</text>
+<text x="78.0" y="433.0" class="t t-mono t-b" text-anchor="start" style="font-size:12px">!e   r.campo   átomos</text>
+<text x="360.0" y="433.0" class="t t-s t-b t-m" text-anchor="start">—</text>
+<text x="520.0" y="433.0" class="t t-mono " text-anchor="start" style="font-size:12px">f !r</text>
+<text x="700.0" y="433.0" class="t t-mono t-m" text-anchor="start" style="font-size:12px">f (!r)</text>
+<path d="M884.0 40.0L884.0 446.0" class="ln s-red" style="stroke-width:2" marker-end="url(#c2d3-r)"/>
+<text x="20.0" y="474.0" class="t t-s t-m" text-anchor="start">Los niveles de arriba atan menos: la expresión se parte primero por ellos. Un operador del nivel 9 queda más abajo en el árbol que uno del 8.</text>
+<text x="20.0" y="490.0" class="t t-s t-m" text-anchor="start">Un nivel de «ninguna» no admite dos operadores seguidos: hay que escribir paréntesis.</text>
+</svg></div><figcaption><b>La escalera de precedencia de Ceiba.</b> Doce niveles, del 1 (el que ata menos) al 12 (el que ata más). Cada fila trae los operadores, su asociatividad (derecha en violeta, izquierda en verde), un ejemplo y cómo se lee. Los niveles 3 y 6 son los que no admiten encadenar: <code>a &lt; b &lt; c</code> es un error de sintaxis. Las formas <code>let</code>, <code>fun</code>, <code>if</code> y <code>match</code> del nivel 1 se extienden a la derecha todo lo posible: <code>if c then a else b + 1</code> es <code>else (b + 1)</code>.</figcaption></figure><div class="prose"><p>Para pasar de la tabla a la gramática, se escribe <b>un no terminal por nivel</b>. Cada regla dice cómo se agrupa su nivel y delega sus operandos al nivel de arriba. La asociatividad sale de la forma de la regla: una repetición <code>{ … }</code> da la izquierda, una recursión por la derecha da la derecha y un operando opcional sin recursión da «ninguna».</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">programa ::= { declaración SEP } expr</span>
+<span class="ln">declaración ::= "let" [ "rec" ] nombre { nombre } "=" expr</span>
+<span class="ln"></span>
+<span class="ln">expr   ::= "let" [ "rec" ] nombre { nombre } "=" expr "in" expr</span>
+<span class="ln">         | "fun" nombre { nombre } "-&gt;" expr</span>
+<span class="ln">         | "if" expr "then" expr "else" expr</span>
+<span class="ln">         | sec</span>
+<span class="ln">sec    ::= asig [ ";" expr ]                         (* nivel 2, derecha, desde 0.8 *)</span>
+<span class="ln">asig   ::= disy [ ":=" disy ]                        (* nivel 3, ninguna, desde 0.8 *)</span>
+<span class="ln">disy   ::= conj [ "||" disy ]                        (* nivel 4, derecha *)</span>
+<span class="ln">conj   ::= comp [ "&amp;&amp;" conj ]                        (* nivel 5, derecha *)</span>
+<span class="ln">comp   ::= cons [ opcomp cons ]                      (* nivel 6, ninguna *)</span>
+<span class="ln">cons   ::= adit [ "::" cons ]                        (* nivel 7, derecha *)</span>
+<span class="ln">adit   ::= mult { ( "+" | "-" | "^" ) mult }         (* nivel 8, izquierda; "^" desde 0.8 *)</span>
+<span class="ln">mult   ::= unario { ( "*" | "/" | "%" ) unario }     (* nivel 9, izquierda *)</span>
+<span class="ln">unario ::= ( "not" | "-" ) unario | aplic            (* nivel 10 *)</span>
+<span class="ln">aplic  ::= atomo { atomo }                           (* nivel 11, izquierda *)</span>
+<span class="ln">atomo  ::= entero | "true" | "false" | nombre</span>
+<span class="ln">         | "(" expr ")" | "[" [ expr { "," expr } ] "]"</span>
+<span class="ln">         | "!" atomo                                 (* nivel 12, desde 0.8 *)</span>
+<span class="ln">opcomp ::= "==" | "!=" | "&lt;" | "&lt;=" | "&gt;" | "&gt;="</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 21 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Esta es la <b>gramática B</b>, la definitiva de Ceiba. Tres detalles de la gramática B merecen atención:</p><ul><li><b>Un <code>let</code>, un <code>fun</code> o un <code>if</code> solo puede estar donde se espera una <code>expr</code></b>, es decir, al empezar una expresión o después de <code>then</code>, <code>else</code>, <code>in</code>, <code>=</code>, <code>-&gt;</code>, <code>;</code> o un paréntesis. Como operando de un operador hay que ponerlo entre paréntesis: <code>1 + (if c then 2 else 3)</code>. Si se permitiera sin ellos, <code>1 + if c then 2 else 3 + 4</code> tendría dos árboles y volvería la ambigüedad. OCaml la resuelve con la regla «lo más largo posible»; Ceiba, con la gramática.</li><li><b><code>-</code> unario ata más que <code>*</code></b>, por eso <code>- 2 * 3</code> es <span class="math">(-2) \cdot 3</span>. Y <code>f -1</code> se lee como la resta <code>f - 1</code>: para pasar un negativo se escribe <code>f (-1)</code>.</li><li><b>La aplicación no tiene operador.</b> <code>f x y</code> es <code>aplic</code> con tres átomos, y como el nivel 11 asocia a la izquierda es <code>(f x) y</code>.</li></ul><p>Un analizador a mano sigue la tabla, no las reglas una por una. El fragmento siguiente es la técnica de <b>escalada de precedencia</b> (<i>precedence climbing</i>, de la familia de los analizadores de Pratt): una función recibe el nivel mínimo que acepta, lee un operando y, mientras el siguiente operador ate lo suficiente, lo consume y lee su operando derecho. Para asociar a la izquierda pide un nivel más al operando derecho, y para asociar a la derecha, el mismo nivel.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Asoc = "izq" | "der";</span>
+<span class="ln">const tabla: Record&lt;string, [number, Asoc]&gt; = {</span>
+<span class="ln">  "+": [1, "izq"], "-": [1, "izq"], "*": [2, "izq"], "/": [2, "izq"],</span>
+<span class="ln">};</span>
+<span class="ln">type Arbol = number | { op: string; izq: Arbol; der: Arbol };</span>
+<span class="ln"></span>
+<span class="ln">function analizar(fichas: string[]): Arbol {</span>
+<span class="ln">  let i = 0;</span>
+<span class="ln">  function expr(minimo: number): Arbol {</span>
+<span class="ln">    let izq: Arbol = Number(fichas[i++]);</span>
+<span class="ln">    while (i &lt; fichas.length &amp;&amp; tabla[fichas[i]] &amp;&amp; tabla[fichas[i]][0] &gt;= minimo) {</span>
+<span class="ln">      const op = fichas[i++];</span>
+<span class="ln">      const [nivel, asoc] = tabla[op];</span>
+<span class="ln">      const der = expr(asoc === "der" ? nivel : nivel + 1);</span>
+<span class="ln">      izq = { op, izq, der };</span>
+<span class="ln">    }</span>
+<span class="ln">    return izq;</span>
+<span class="ln">  }</span>
+<span class="ln">  return expr(0);</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con la tabla de arriba, <code>1 - 2 * 3 - 4</code> da <code>((1 - (2 * 3)) - 4)</code>. Cambia una sola entrada de la tabla, <code>"-": [1, "der"]</code>, y da <code>(1 - ((2 * 3) - 4))</code>; cambia <code>"-"</code> al nivel 3 y da <code>((1 - 2) * (3 - 4))</code>. La gramática entera cambia con una línea de datos, y es lo que explora el laboratorio 2.</p></div><figure class="fig fig-esquema" id="02-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 330" style="min-width:760px" role="img" aria-label="El mismo texto, 1 menos 2 por 3 menos 4, con tres gramáticas distintas. Con la de Ceiba, el por ata más que el menos y el menos asocia a la izquierda: (1 menos (2 por 3)) menos 4, que vale menos 9. Con el menos asociativo a la derecha: 1 menos ((2 por 3) menos 4), que vale menos 1. Con el menos por encima del por en la escalera: (1 menos 2) por (3 menos 4), que vale 1. Cambiar la gramática cambia el árbol y, con él, el resultado.">
+<defs><marker id="c2d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<rect x="10.0" y="10.0" width="290.0" height="310.0" rx="7" class="caja"/>
+<text x="155.0" y="32.0" class="t t-s t-b k-red" text-anchor="middle">Ceiba: * ata más, - a la izquierda</text>
+<path d="M137.0 78.0L108.0 112.0" class="ln "/>
+<path d="M108.0 138.0L50.0 172.0" class="ln "/>
+<path d="M108.0 138.0L137.0 172.0" class="ln "/>
+<path d="M137.0 198.0L108.0 232.0" class="ln "/>
+<path d="M137.0 198.0L166.0 232.0" class="ln "/>
+<path d="M137.0 78.0L224.0 112.0" class="ln "/>
+<rect x="107.4" y="52.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="137.0" y="69.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="78.4" y="112.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="108.0" y="129.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="24.0" y="172.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="50.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="107.4" y="172.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="137.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "*"</text>
+<rect x="82.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="108.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="140.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="166.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<rect x="198.0" y="112.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="224.0" y="129.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 4</text>
+<text x="155.0" y="296.0" class="t t-b t-mono" text-anchor="middle" style="font-size:15px">valor: -9</text>
+<rect x="310.0" y="10.0" width="290.0" height="310.0" rx="7" class="caja"/>
+<text x="455.0" y="32.0" class="t t-s t-b k-red" text-anchor="middle">- asociativo a la derecha</text>
+<path d="M437.0 78.0L350.0 112.0" class="ln "/>
+<path d="M437.0 78.0L466.0 112.0" class="ln "/>
+<path d="M466.0 138.0L437.0 172.0" class="ln "/>
+<path d="M437.0 198.0L408.0 232.0" class="ln "/>
+<path d="M437.0 198.0L466.0 232.0" class="ln "/>
+<path d="M466.0 138.0L524.0 172.0" class="ln "/>
+<rect x="407.4" y="52.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="437.0" y="69.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="324.0" y="112.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="350.0" y="129.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="436.4" y="112.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="466.0" y="129.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="407.4" y="172.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="437.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "*"</text>
+<rect x="382.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="408.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="440.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="466.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<rect x="498.0" y="172.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="524.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 4</text>
+<text x="455.0" y="296.0" class="t t-b t-mono" text-anchor="middle" style="font-size:15px">valor: -1</text>
+<rect x="610.0" y="10.0" width="290.0" height="310.0" rx="7" class="caja"/>
+<text x="755.0" y="32.0" class="t t-s t-b k-red" text-anchor="middle">- más fuerte que *</text>
+<path d="M737.0 78.0L679.0 112.0" class="ln "/>
+<path d="M679.0 138.0L650.0 172.0" class="ln "/>
+<path d="M679.0 138.0L708.0 172.0" class="ln "/>
+<path d="M737.0 78.0L795.0 112.0" class="ln "/>
+<path d="M795.0 138.0L766.0 172.0" class="ln "/>
+<path d="M795.0 138.0L824.0 172.0" class="ln "/>
+<rect x="707.4" y="52.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="737.0" y="69.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "*"</text>
+<rect x="649.4" y="112.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="679.0" y="129.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="624.0" y="172.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="650.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="682.0" y="172.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="708.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="765.4" y="112.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="795.0" y="129.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "-"</text>
+<rect x="740.0" y="172.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="766.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<rect x="798.0" y="172.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="824.0" y="189.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 4</text>
+<text x="755.0" y="296.0" class="t t-b t-mono" text-anchor="middle" style="font-size:15px">valor: 1</text>
+</svg></div><figcaption><b>Una línea de la tabla cambia el árbol.</b> El mismo texto, <code>1 - 2 * 3 - 4</code>, con tres tablas de precedencia. Con la de Ceiba (<code>*</code> ata más y <code>-</code> agrupa a la izquierda) el árbol es <code>((1 - (2 * 3)) - 4)</code> y vale −9. Con <code>-</code> agrupando a la derecha es <code>(1 - ((2 * 3) - 4))</code> y vale −1. Con <code>-</code> por encima de <code>*</code> es <code>((1 - 2) * (3 - 4))</code> y vale 1.</figcaption></figure><div class="lab" id="02-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Escribe una expresión de Ceiba y mira su árbol sintáctico abstracto dibujado al lado</h3></div><p class="hint">El laboratorio parte de <code>primos.ceiba</code>, con el árbol del programa completo plegado a cinco niveles; mueve la profundidad para ver más o menos. Después prueba expresiones pequeñas: <code>1 - 2 - 3</code>, <code>a &amp;&amp; b || c</code>, <code>fun x y -&gt; x + y</code> o <code>[1, 2, 3]</code>. El botón «Ver el árbol con azúcar» muestra el árbol antes de la traducción que describe la sección sobre azúcar sintáctica. Un error de sintaxis se señala con el mismo mensaje que daría el analizador del curso.</p><style>
+[id="02-lab-1"] .l21-src{font:500 .88rem/1.45 var(--f-mono);padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%;min-width:0;box-sizing:border-box;resize:vertical;tab-size:2}
+[id="02-lab-1"] .l21-lienzo{overflow:auto;max-height:520px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="02-lab-1"] .l21-lienzo svg{display:block;margin:0 auto}
+[id="02-lab-1"] .l21-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="02-lab-1"] .l21-ley i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px;border:2px solid}
+[id="02-lab-1"] .l21-term{font:500 .78rem/1.4 var(--f-mono);overflow-wrap:anywhere;color:var(--muted)}
+[id="02-lab-1"] .l21-prof{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+[id="02-lab-1"] .l21-prof input{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+</style>
+<div class="opciones">
+  <label>Ejemplo
+    <select id="l21-ej" aria-label="Elegir un ejemplo"></select>
+  </label>
+  <label class="l21-prof">Profundidad visible
+    <output id="l21-pv" for="l21-prof"></output>
+    <input type="range" id="l21-prof" min="1" max="12" value="12" aria-label="Profundidad visible del árbol">
+  </label>
+</div>
+<label style="display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)">Programa de Ceiba (versión 0.3: escribe una expresión o declaraciones y una expresión final)
+  <textarea class="l21-src" id="l21-src" rows="9" spellcheck="false" autocomplete="off" aria-label="Programa de Ceiba"></textarea>
+</label>
+<div class="btns">
+  <button type="button" id="l21-az" aria-pressed="false">Ver el árbol con azúcar (antes de traducir)</button>
+  <button type="button" id="l21-todo">Mostrar todo el árbol</button>
+</div>
+<div class="l21-ley"><span><i style="background:var(--c-enl-s);border-color:var(--c-enl)"></i>valores: Num, Bool, Nil, Cons</span><span><i style="background:var(--c-red-s);border-color:var(--c-red)"></i>operadores</span><span><i style="background:var(--c-tra-s);border-color:var(--c-tra)"></i>If</span><span><i style="background:var(--c-fis-s);border-color:var(--c-fis)"></i>nombres: Var, Let, LetRec</span><span><i style="background:var(--c-apl-s);border-color:var(--c-apl)"></i>funciones: Fun, App</span></div>
+<div class="l21-lienzo" id="l21-g"></div>
+<div class="readout texto" id="l21-out" aria-live="polite"><span></span></div>
+<p class="hint">Cada caja es un constructor de <code>Expr</code>; el rótulo de cada arista es el campo del que cuelga el hijo. Las líneas sin sangría separan las declaraciones, como en el archivo <code>primos.ceiba</code>. Prueba <code>1 - 2 - 3</code> y mira cómo agrupa, o activa «ver el árbol con azúcar» para ver <code>&amp;&amp;</code>, <code>fun x y</code> y <code>[1, 2, 3]</code> antes de que se traduzcan.</p></div><div class="lab" id="02-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Cambia la asociatividad y la precedencia de los operadores en la gramática y mira cómo cambia el árbol de <code>1 - 2 * 3 - 4</code></h3></div><p class="hint">Elige un preajuste, o cambia el nivel y la asociatividad de cada operador de la tabla. Debajo del árbol, el laboratorio escribe la gramática EBNF que corresponde a tu tabla. Con la gramática de Ceiba, <code>1 - 2 * 3 - 4</code> vale −9; con la resta a la derecha, −1; con la resta por encima de <code>*</code>, 1. Después prueba <code>1 &lt; 2 &lt; 3</code> con las comparaciones en «ninguna» y en «izquierda».</p><style>
+[id="02-lab-2"] .l22-e{font:500 .95rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%;min-width:0;box-sizing:border-box}
+[id="02-lab-2"] .l22-tab{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:8px}
+[id="02-lab-2"] .l22-fila{display:grid;grid-template-columns:4.6rem minmax(0,1fr) minmax(0,1.2fr);gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card)}
+[id="02-lab-2"] .l22-fila b{font:700 .95rem var(--f-mono);overflow-wrap:anywhere}
+[id="02-lab-2"] .l22-fila select{min-width:0}
+[id="02-lab-2"] .l22-lienzo{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="02-lab-2"] .l22-lienzo svg{display:block;margin:0 auto}
+[id="02-lab-2"] .l22-gram{margin:0;font:500 .8rem/1.5 var(--f-mono);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:pre}
+[id="02-lab-2"] .l22-chips{display:flex;flex-wrap:wrap;gap:6px}
+[id="02-lab-2"] .l22-chips button{font:600 .8rem var(--f-mono);padding:5px 9px}
+[id="02-lab-2"] .l22-tit{font:700 .72rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+</style>
+<div class="opciones">
+  <label>Expresión
+    <input class="l22-e" id="l22-e" type="text" value="1 - 2 * 3 - 4" autocomplete="off" spellcheck="false" aria-label="Expresión de Ceiba">
+  </label>
+  <label>Gramática de partida
+    <select id="l22-pre" aria-label="Elegir una gramática de partida"></select>
+  </label>
+</div>
+<div class="l22-chips" id="l22-ch" aria-label="Expresiones de ejemplo"></div>
+<div class="l22-tit">La tabla de la gramática: nivel (más alto ata más fuerte) y asociatividad de cada operador</div>
+<div class="l22-tab" id="l22-tab"></div>
+<div class="l22-lienzo" id="l22-g"></div>
+<div class="readout texto" id="l22-out" aria-live="polite"><span></span></div>
+<div class="l22-tit">La gramática EBNF que corresponde a la tabla</div>
+<pre class="l22-gram" id="l22-gr"></pre>
+<p class="hint">Cada fila de la tabla es una regla de la gramática por niveles. Un nivel más alto queda más abajo en el árbol. Con «ninguna» dos operadores del mismo nivel seguidos son un error de sintaxis. Prueba el preajuste «resta por encima de *» con <code>1 - 2 * 3 - 4</code>, y <code>1 &lt; 2 &lt; 3</code> con comparaciones asociativas.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Un analizador de precedencia que se programa con una tabla</h3></div><p>Vas a guardar el analizador de la sección en un archivo, correrlo y cambiar la tabla para que el mismo texto, <code>1 - 2 * 3 - 4</code>, dé los resultados de los tres árboles de la figura. Necesitas Node.js 22 o más reciente (desde la 22.18 ejecuta TypeScript directamente); con <code>node --version</code> ves cuál tienes. Si no puedes instalarlo, pega el código en el TypeScript Playground (https://www.typescriptlang.org/play) y mira la consola.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>node --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>New-Item -ItemType Directory -Force $HOME\lenguajes | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd $HOME\lenguajes</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>node --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir -p ~/lenguajes</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd ~/lenguajes</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Guarda este programa como <code>precedencia.ts</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Asoc = "izq" | "der";</span>
+<span class="ln">type Arbol = number | { op: string; izq: Arbol; der: Arbol };</span>
+<span class="ln"></span>
+<span class="ln">function analizar(fichas: string[], tabla: Record&lt;string, [number, Asoc]&gt;): Arbol {</span>
+<span class="ln">  let i = 0;</span>
+<span class="ln">  function expr(minimo: number): Arbol {</span>
+<span class="ln">    let izq: Arbol = Number(fichas[i++]);</span>
+<span class="ln">    while (i &lt; fichas.length &amp;&amp; tabla[fichas[i]] &amp;&amp; tabla[fichas[i]][0] &gt;= minimo) {</span>
+<span class="ln">      const op = fichas[i++];</span>
+<span class="ln">      const [nivel, asoc] = tabla[op];</span>
+<span class="ln">      const der = expr(asoc === "der" ? nivel : nivel + 1);</span>
+<span class="ln">      izq = { op, izq, der };</span>
+<span class="ln">    }</span>
+<span class="ln">    return izq;</span>
+<span class="ln">  }</span>
+<span class="ln">  return expr(0);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">const mostrar = (a: Arbol): string =&gt; (typeof a === "number" ? String(a) : `(${mostrar(a.izq)} ${a.op} ${mostrar(a.der)})`);</span>
+<span class="ln">const valor = (a: Arbol): number =&gt; {</span>
+<span class="ln">  if (typeof a === "number") return a;</span>
+<span class="ln">  const [x, y] = [valor(a.izq), valor(a.der)];</span>
+<span class="ln">  return a.op === "+" ? x + y : a.op === "-" ? x - y : x * y;</span>
+<span class="ln">};</span>
+<span class="ln"></span>
+<span class="ln">const tablas: Record&lt;string, Record&lt;string, [number, Asoc]&gt;&gt; = {</span>
+<span class="ln">  "Ceiba": { "+": [1, "izq"], "-": [1, "izq"], "*": [2, "izq"] },</span>
+<span class="ln">  "resta a la derecha": { "+": [1, "izq"], "-": [1, "der"], "*": [2, "izq"] },</span>
+<span class="ln">  "resta sobre el producto": { "+": [1, "izq"], "-": [3, "izq"], "*": [2, "izq"] },</span>
+<span class="ln">};</span>
+<span class="ln">const texto = "1 - 2 * 3 - 4";</span>
+<span class="ln">for (const [nombre, tabla] of Object.entries(tablas)) {</span>
+<span class="ln">  const a = analizar(texto.split(" "), tabla);</span>
+<span class="ln">  console.log(`${nombre.padEnd(26)} ${mostrar(a)} = ${valor(a)}`);</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 35 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Corre <code>node precedencia.ts</code>.</span></li><li><span>Cambia <code>texto</code> por <code>"1 - 2 - 3"</code> y por <code>"8 - 4 - 2 - 1"</code> y vuelve a correrlo.</span></li><li><span>Agrega a la tabla <code>"Ceiba"</code> la entrada <code>"/": [2, "izq"]</code> y a <code>valor</code> el caso de la división; prueba <code>"8 / 2 / 2"</code>.</span></li></ol><p><b>Qué observar:</b> el mismo texto da tres árboles y tres valores, −9, −1 y 1, con una sola línea distinta en la tabla. Con <code>"1 - 2 - 3"</code> la tabla de Ceiba da −4 y la de la resta a la derecha, 2. En el paso 3, <code>8 - 4 - 2 - 1</code> vale 1 por la izquierda y 5 por la derecha. Fíjate en que <code>analizar</code> no cambió nunca: la precedencia y la asociatividad son datos, no código.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Qué hacen Python y JavaScript con la misma ambigüedad</h3></div><p>Los lenguajes reales toman decisiones distintas sobre los mismos textos. Vas a comparar Python y JavaScript en cuatro casos: una resta encadenada, una potencia encadenada, un menos unario delante de una potencia y una comparación encadenada. Necesitas Python 3 y Node.js.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -c "print(1 - 2 - 3, 2 ** 3 ** 2, -2 ** 2, 3 &gt; 2 &gt; 1)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(1 - 2 - 3, 2 ** 3 ** 2, 3 &gt; 2 &gt; 1)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(-2 ** 2)"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -c "print(1 - 2 - 3, 2 ** 3 ** 2, -2 ** 2, 3 &gt; 2 &gt; 1)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(1 - 2 - 3, 2 ** 3 ** 2, 3 &gt; 2 &gt; 1)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(-2 ** 2)"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Lee la línea de Python: cuatro resultados, uno por cada expresión.</span></li><li><span>Compara con la línea de Node: tres resultados.</span></li><li><span>Lee el mensaje de error de la tercera línea, que viene de JavaScript.</span></li></ol><p><b>Qué observar:</b> <code>1 - 2 - 3</code> da −4 en los dos: la resta asocia a la izquierda en casi todos los lenguajes. <code>2 ** 3 ** 2</code> da 512 en los dos, porque la potencia asocia a la derecha: <span class="math">2^{(3^2)}</span>. En Python, <code>-2 ** 2</code> da −4, porque el <code>**</code> ata más que el menos unario; JavaScript lo rechaza con un <code>SyntaxError</code> y obliga a escribir paréntesis, una salida que Ceiba elegiría si tuviera potencia. Y <code>3 &gt; 2 &gt; 1</code> da <code>True</code> en Python (una comparación encadenada, que se lee <code>3 &gt; 2 and 2 &gt; 1</code>) y <code>false</code> en JavaScript, que agrupa <code>(3 &gt; 2) &gt; 1</code>, es decir <code>true &gt; 1</code>. Ceiba hace una tercera cosa: lo declara un error de sintaxis, con comparaciones sin asociatividad.</p></div></section>
+<section><h2>El árbol de sintaxis abstracta como tipo de datos algebraico</h2><div class="prose"><p>Ya sabemos de dónde sale el árbol. Falta decir qué es, y la respuesta es un <b>tipo de datos algebraico</b> (<i>algebraic data type</i>): un tipo definido como una <b>suma</b> de <b>productos</b>. Cada constructor es un producto, con tantos campos como partes tenga la construcción, y el tipo es la suma, la unión de todos los constructores. Los lenguajes de la familia ML, Haskell y Rust lo escriben así; en TypeScript se escribe con una <b>unión discriminada</b> (<i>discriminated union</i>), de la que ya hay una explicación en <a href="https://aaramirez.github.io/typescript/04-tipado-estructural.html" target="_blank" rel="noopener">Tipado estructural</a> y <a href="https://aaramirez.github.io/typescript/05-uniones.html" target="_blank" rel="noopener">Uniones</a>. Este es el tipo que usarán todos los fragmentos de TypeScript del curso:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Expr =</span>
+<span class="ln">  | { nodo: "Num"; n: number }</span>
+<span class="ln">  | { nodo: "Bool"; b: boolean }</span>
+<span class="ln">  | { nodo: "Var"; nombre: string }</span>
+<span class="ln">  | { nodo: "Op"; op: string; izq: Expr; der: Expr }</span>
+<span class="ln">  | { nodo: "Not"; e: Expr }</span>
+<span class="ln">  | { nodo: "Neg"; e: Expr }</span>
+<span class="ln">  | { nodo: "If"; cond: Expr; entonces: Expr; sino: Expr }</span>
+<span class="ln">  | { nodo: "Let"; nombre: string; valor: Expr; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "Fun"; param: string; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "App"; fn: Expr; arg: Expr }</span>
+<span class="ln">  | { nodo: "LetRec"; nombre: string; valor: Expr; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "Nil" }</span>
+<span class="ln">  | { nodo: "Cons"; cabeza: Expr; cola: Expr };</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El campo <code>nodo</code> es el <b>discriminante</b> (<i>discriminant</i>): dice qué constructor es y permite que <code>switch (e.nodo)</code> sepa qué campos hay. En OCaml sería <code>type expr = Num of int | Bool of bool | Op of string * expr * expr | …</code>. Son trece constructores, y los de la figura son todo lo que Ceiba tendrá hasta el capítulo 10; los capítulos 11 a 13 agregan <code>Unit</code>, <code>Tupla</code>, <code>Match</code>, <code>Ref</code>, <code>Deref</code>, <code>Asig</code>, <code>Seq</code>, <code>Perform</code> y <code>Handle</code>.</p></div><figure class="fig fig-esquema" id="02-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 462" style="min-width:760px" role="img" aria-label="Los trece constructores del tipo Expr, agrupados por cuántas subexpresiones tienen. Sin subexpresiones, las hojas: Num n, Bool b, Var nombre y Nil. Con una: Not e, Neg e y Fun param cuerpo. Con dos: Op op izq der, App fn arg, Cons cabeza cola, Let nombre valor cuerpo y LetRec nombre valor cuerpo. Con tres: If cond entonces sino. Cada tarjeta muestra un ejemplo de la sintaxis concreta que produce ese nodo.">
+<defs><marker id="c2d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="14.0" y="44.0" class="t t-xs t-b k-red" text-anchor="start">HOJAS</text>
+<text x="14.0" y="60.0" class="t t-s t-m" text-anchor="start">0 hijos</text>
+<rect x="120.0" y="10.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="130.0" y="18.0" width="41.6" height="26.0" rx="7" class="c-enl"/>
+<text x="150.8" y="35.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Num</text>
+<text x="130.0" y="62.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">n</text>
+<text x="130.0" y="88.0" class="t t-mono " text-anchor="start" style="font-size:11px">42</text>
+<rect x="276.0" y="10.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="286.0" y="18.0" width="48.8" height="26.0" rx="7" class="c-enl"/>
+<text x="310.4" y="35.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Bool</text>
+<text x="286.0" y="62.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">b</text>
+<text x="286.0" y="88.0" class="t t-mono " text-anchor="start" style="font-size:11px">true</text>
+<rect x="432.0" y="10.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="442.0" y="18.0" width="41.6" height="26.0" rx="7" class="c-fis"/>
+<text x="462.8" y="35.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Var</text>
+<text x="442.0" y="62.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">nombre</text>
+<text x="442.0" y="88.0" class="t t-mono " text-anchor="start" style="font-size:11px">es_primo</text>
+<rect x="588.0" y="10.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="598.0" y="18.0" width="41.6" height="26.0" rx="7" class="c-enl"/>
+<text x="618.8" y="35.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Nil</text>
+<text x="598.0" y="62.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">(sin campos)</text>
+<text x="598.0" y="88.0" class="t t-mono " text-anchor="start" style="font-size:11px">[]</text>
+<text x="14.0" y="148.0" class="t t-xs t-b k-red" text-anchor="start">UN HIJO</text>
+<text x="14.0" y="164.0" class="t t-s t-m" text-anchor="start">1 subexpresión</text>
+<rect x="120.0" y="114.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="130.0" y="122.0" width="41.6" height="26.0" rx="7" class="c-red"/>
+<text x="150.8" y="139.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Not</text>
+<text x="130.0" y="166.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">e</text>
+<text x="130.0" y="192.0" class="t t-mono " text-anchor="start" style="font-size:11px">not e</text>
+<rect x="276.0" y="114.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="286.0" y="122.0" width="41.6" height="26.0" rx="7" class="c-red"/>
+<text x="306.8" y="139.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Neg</text>
+<text x="286.0" y="166.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">e</text>
+<text x="286.0" y="192.0" class="t t-mono " text-anchor="start" style="font-size:11px">-e</text>
+<rect x="432.0" y="114.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="442.0" y="122.0" width="41.6" height="26.0" rx="7" class="c-apl"/>
+<text x="462.8" y="139.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Fun</text>
+<text x="442.0" y="166.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">param, cuerpo</text>
+<text x="442.0" y="192.0" class="t t-mono " text-anchor="start" style="font-size:11px">fun x -&gt; e</text>
+<text x="14.0" y="252.0" class="t t-xs t-b k-red" text-anchor="start">DOS HIJOS</text>
+<text x="14.0" y="268.0" class="t t-s t-m" text-anchor="start">2 subexpresiones</text>
+<rect x="120.0" y="218.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="130.0" y="226.0" width="40.0" height="26.0" rx="7" class="c-red"/>
+<text x="150.0" y="243.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Op</text>
+<text x="130.0" y="270.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">op, izq, der</text>
+<text x="130.0" y="296.0" class="t t-mono " text-anchor="start" style="font-size:11px">a + b</text>
+<rect x="276.0" y="218.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="286.0" y="226.0" width="41.6" height="26.0" rx="7" class="c-apl"/>
+<text x="306.8" y="243.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">App</text>
+<text x="286.0" y="270.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">fn, arg</text>
+<text x="286.0" y="296.0" class="t t-mono " text-anchor="start" style="font-size:11px">f x</text>
+<rect x="432.0" y="218.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="442.0" y="226.0" width="48.8" height="26.0" rx="7" class="c-enl"/>
+<text x="466.4" y="243.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Cons</text>
+<text x="442.0" y="270.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">cabeza, cola</text>
+<text x="442.0" y="296.0" class="t t-mono " text-anchor="start" style="font-size:11px">x :: xs</text>
+<rect x="588.0" y="218.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="598.0" y="226.0" width="41.6" height="26.0" rx="7" class="c-fis"/>
+<text x="618.8" y="243.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">Let</text>
+<text x="598.0" y="270.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">nombre, valor, cuerpo</text>
+<text x="598.0" y="296.0" class="t t-mono " text-anchor="start" style="font-size:11px">let x = a in b</text>
+<rect x="744.0" y="218.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="754.0" y="226.0" width="63.2" height="26.0" rx="7" class="c-fis"/>
+<text x="785.6" y="243.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">LetRec</text>
+<text x="754.0" y="270.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">nombre, valor, cuerpo</text>
+<text x="754.0" y="296.0" class="t t-mono " text-anchor="start" style="font-size:11px">let rec f = … in …</text>
+<text x="14.0" y="356.0" class="t t-xs t-b k-red" text-anchor="start">TRES HIJOS</text>
+<text x="14.0" y="372.0" class="t t-s t-m" text-anchor="start">3 subexpresiones</text>
+<rect x="120.0" y="322.0" width="150.0" height="92.0" rx="7" class="caja"/>
+<rect x="130.0" y="330.0" width="40.0" height="26.0" rx="7" class="c-tra"/>
+<text x="150.0" y="347.0" class="t t-mono t-b" text-anchor="middle" style="font-size:12px">If</text>
+<text x="130.0" y="374.0" class="t t-s t-m" text-anchor="start" style="font-size:10.5px">cond, entonces, sino</text>
+<text x="130.0" y="400.0" class="t t-mono " text-anchor="start" style="font-size:11px">if c then a else b</text>
+<text x="14.0" y="440.0" class="t t-s t-m" text-anchor="start">Los demás constructores (Unit, Tupla, Match, Ref, Deref, Asig, Seq, Perform, Handle) se agregan en los capítulos 11 a 13.</text>
+</svg></div><figcaption><b>Los trece constructores de <code>Expr</code>.</b> Agrupados por cuántas subexpresiones tienen: las hojas (<code>Num</code>, <code>Bool</code>, <code>Var</code>, <code>Nil</code>), los de un hijo (<code>Not</code>, <code>Neg</code>, <code>Fun</code>), los de dos (<code>Op</code>, <code>App</code>, <code>Cons</code>, <code>Let</code>, <code>LetRec</code>) y el de tres (<code>If</code>). Cada tarjeta muestra los campos del constructor y un ejemplo de la sintaxis concreta que lo produce. Los colores son los de los árboles de los laboratorios: verde para los valores, azul para los operadores, violeta para el condicional, naranja para los nombres y rosa para las funciones.</figcaption></figure><div class="prose"><p>En el texto, un árbol se escribe con sus constructores, como un término: el árbol de <code>1 - 2 * 3 - 4</code> con la gramática B es</p><div class="math-display">\mathrm{Op}(\texttt{"-"},\ \mathrm{Op}(\texttt{"-"},\ \mathrm{Num}\ 1,\ \mathrm{Op}(\texttt{"*"},\ \mathrm{Num}\ 2,\ \mathrm{Num}\ 3)),\ \mathrm{Num}\ 4).</div><h3>Definir por casos y razonar por inducción</h3><p>Un tipo algebraico es una definición <b>inductiva</b>: el conjunto de las expresiones es el menor conjunto que contiene a las hojas y que, si contiene a <span class="math">e_1, \dots, e_k</span>, contiene a <span class="math">C(e_1, \dots, e_k)</span> para cada constructor <span class="math">C</span> de <span class="math">k</span> hijos. Esto da dos herramientas, que son el motor del curso. Por un lado, se puede <b>definir una función por recursión estructural</b> (<i>structural recursion</i>): un caso por constructor, con llamadas recursivas solo sobre los hijos. Por otro, se puede <b>demostrar una propiedad por inducción estructural</b>, como en <a href="https://aaramirez.github.io/matematicas-discretas/01-induccion-y-recursion.html" target="_blank" rel="noopener">Matemáticas discretas</a>.</p></div><div class="enunciado enunciado-definicion" id="c2-def-induccion"><p class="enunciado-t"><b>Definición 2.5</b> <span class="nombre">(inducción estructural sobre expresiones)</span></p><p>Sea <span class="math">P</span> una propiedad de las expresiones. Si (1) <span class="math">P</span> vale para cada constructor sin hijos y (2) para cada constructor <span class="math">C</span> con hijos <span class="math">e_1, \dots, e_k</span>, de <span class="math">P(e_1), \dots, P(e_k)</span> (las <b>hipótesis de inducción</b>) se sigue <span class="math">P(C(e_1, \dots, e_k))</span>, entonces <span class="math">P(e)</span> vale para toda expresión <span class="math">e</span>.</p></div><div class="prose"><p>El primer ejemplo de recursión estructural es contar los nodos, y sirve de calentamiento para el evaluador del capítulo siguiente: tiene un caso por constructor y ninguna llamada fuera de los hijos.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">function tamano(e: Expr): number {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": case "Bool": case "Var": case "Nil": return 1;</span>
+<span class="ln">    case "Not": case "Neg": return 1 + tamano(e.e);</span>
+<span class="ln">    case "Fun": return 1 + tamano(e.cuerpo);</span>
+<span class="ln">    case "Op": return 1 + tamano(e.izq) + tamano(e.der);</span>
+<span class="ln">    case "App": return 1 + tamano(e.fn) + tamano(e.arg);</span>
+<span class="ln">    case "Cons": return 1 + tamano(e.cabeza) + tamano(e.cola);</span>
+<span class="ln">    case "Let": case "LetRec": return 1 + tamano(e.valor) + tamano(e.cuerpo);</span>
+<span class="ln">    case "If": return 1 + tamano(e.cond) + tamano(e.entonces) + tamano(e.sino);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Si olvidas un constructor, TypeScript marca el error en esta función: una función que no cubre todos los casos no compila. Es la gran ventaja práctica del tipo algebraico, y la razón por la que agregar un constructor es seguro: el compilador te dice dónde falta. El programa <code>primos.ceiba</code> completo tiene 106 fichas y su árbol, una vez traducido el azúcar, 89 nodos y altura 11.</p><p>Y un primer teorema, con la demostración por inducción estructural que será el modelo de la del capítulo 3.</p></div><div class="enunciado enunciado-proposicion" id="c2-prop-hojas"><p class="enunciado-t"><b>Proposición 2.6</b> <span class="nombre">(hojas y operadores)</span></p><p>En toda expresión formada solo con <code>Num</code> y <code>Op</code>, el número de hojas es el número de nodos <code>Op</code> más uno.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c2-prop-hojas">Proposición 2.6</a></summary><p>Por inducción estructural sobre <span class="math">e</span>. Sea <span class="math">h(e)</span> el número de hojas y <span class="math">o(e)</span> el de nodos <code>Op</code>. <b>Caso base</b>, <span class="math">e = \mathrm{Num}\ n</span>: tiene una hoja y ningún <code>Op</code>, y <span class="math">1 = 0 + 1</span>. <b>Caso inductivo</b>, <span class="math">e = \mathrm{Op}(\oplus, e_1, e_2)</span>, con las hipótesis <span class="math">h(e_1) = o(e_1) + 1</span> y <span class="math">h(e_2) = o(e_2) + 1</span>. Las hojas de <span class="math">e</span> son las de <span class="math">e_1</span> y las de <span class="math">e_2</span>: <span class="math">h(e) = h(e_1) + h(e_2) = o(e_1) + o(e_2) + 2</span>. Los <code>Op</code> de <span class="math">e</span> son los de los dos hijos más la raíz: <span class="math">o(e) = o(e_1) + o(e_2) + 1</span>. Entonces <span class="math">h(e) = o(e) + 1</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details></section>
+<section><h2>Azúcar sintáctica: lo que se traduce antes de interpretar</h2><div class="prose"><p>La gramática B acepta más formas de las que tiene <code>Expr</code>. No existe un constructor <code>And</code>, ni uno para una función de dos parámetros, ni otro para un literal de lista. Esas formas son <b>azúcar sintáctica</b> (<i>syntactic sugar</i>), el término que acuñó Peter Landin en 1964: construcciones que existen para que el texto sea cómodo y que el analizador <b>traduce</b> a formas más básicas antes de que nadie las interprete. Lo que queda, el <b>núcleo</b> (<i>core</i>), es lo que ven el evaluador, el verificador de tipos y todas las demostraciones.</p></div><figure class="fig fig-esquema" id="02-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 580" style="min-width:760px" role="img" aria-label="Seis traducciones de azúcar sintáctica a árboles del núcleo. Uno: a y y b se traduce como If(a, b, Bool false). Dos: fun x y flecha e se traduce como Fun x con cuerpo Fun y con cuerpo e. Tres: f a b se traduce como App(App(f, a), b). Cuatro: la lista [1, 2, 3] se traduce como Cons(1, Cons(2, Cons(3, Nil))). Cinco: let f x = e1 in e2 se traduce como Let f con valor Fun x e1 y cuerpo e2. Seis: dos declaraciones seguidas de una expresión se traducen como Let anidados.">
+<defs><marker id="c2d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c2d5-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="10.0" y="10.0" width="290.0" height="245.0" rx="7" class="caja"/>
+<text x="22.0" y="32.0" class="t t-xs t-b k-red" text-anchor="start">AZÚCAR</text>
+<text x="22.0" y="52.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">a &amp;&amp; b</text>
+<path d="M155.0 67.0L155.0 87.0" class="ln s-tra" style="stroke-width:1.6" marker-end="url(#c2d5-t)"/>
+<text x="166.0" y="82.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<path d="M140.0 121.0L46.0 153.0" class="ln "/>
+<text x="93.0" y="140.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cond</text>
+<path d="M140.0 121.0L122.0 153.0" class="ln "/>
+<text x="131.0" y="140.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">entonces</text>
+<path d="M140.0 121.0L216.0 153.0" class="ln "/>
+<text x="178.0" y="140.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">sino</text>
+<rect x="123.0" y="95.0" width="34.0" height="26.0" rx="7" class="c-tra"/>
+<text x="140.0" y="112.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">If</text>
+<rect x="20.0" y="153.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="46.0" y="170.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Var a</text>
+<rect x="96.0" y="153.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="122.0" y="170.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Var b</text>
+<rect x="172.0" y="153.0" width="88.0" height="26.0" rx="7" class="c-enl"/>
+<text x="216.0" y="170.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Bool false</text>
+<rect x="310.0" y="10.0" width="290.0" height="245.0" rx="7" class="caja"/>
+<text x="322.0" y="32.0" class="t t-xs t-b k-red" text-anchor="start">AZÚCAR</text>
+<text x="322.0" y="52.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">fun x y -&gt; e</text>
+<path d="M455.0 67.0L455.0 87.0" class="ln s-tra" style="stroke-width:1.6" marker-end="url(#c2d5-t)"/>
+<text x="466.0" y="82.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<path d="M346.0 121.0L346.0 153.0" class="ln "/>
+<text x="346.0" y="140.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cuerpo</text>
+<path d="M346.0 179.0L346.0 211.0" class="ln "/>
+<text x="346.0" y="198.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cuerpo</text>
+<rect x="320.0" y="95.0" width="52.0" height="26.0" rx="7" class="c-apl"/>
+<text x="346.0" y="112.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Fun x</text>
+<rect x="320.0" y="153.0" width="52.0" height="26.0" rx="7" class="c-apl"/>
+<text x="346.0" y="170.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Fun y</text>
+<rect x="329.0" y="211.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="346.0" y="228.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">e</text>
+<rect x="610.0" y="10.0" width="290.0" height="245.0" rx="7" class="caja"/>
+<text x="622.0" y="32.0" class="t t-xs t-b k-red" text-anchor="start">AZÚCAR</text>
+<text x="622.0" y="52.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">f a b</text>
+<path d="M755.0 67.0L755.0 87.0" class="ln s-tra" style="stroke-width:1.6" marker-end="url(#c2d5-t)"/>
+<text x="766.0" y="82.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<path d="M722.0 121.0L684.0 153.0" class="ln "/>
+<text x="703.0" y="140.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">fn</text>
+<path d="M684.0 179.0L646.0 211.0" class="ln "/>
+<text x="665.0" y="198.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">fn</text>
+<path d="M684.0 179.0L722.0 211.0" class="ln "/>
+<text x="703.0" y="198.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">arg</text>
+<path d="M722.0 121.0L798.0 153.0" class="ln "/>
+<text x="760.0" y="140.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">arg</text>
+<rect x="703.2" y="95.0" width="37.6" height="26.0" rx="7" class="c-apl"/>
+<text x="722.0" y="112.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">App</text>
+<rect x="665.2" y="153.0" width="37.6" height="26.0" rx="7" class="c-apl"/>
+<text x="684.0" y="170.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">App</text>
+<rect x="620.0" y="211.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="646.0" y="228.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Var f</text>
+<rect x="696.0" y="211.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="722.0" y="228.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Var a</text>
+<rect x="772.0" y="153.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="798.0" y="170.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Var b</text>
+<rect x="10.0" y="265.0" width="290.0" height="305.0" rx="7" class="caja"/>
+<text x="22.0" y="287.0" class="t t-xs t-b k-red" text-anchor="start">AZÚCAR</text>
+<text x="22.0" y="307.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">[1, 2, 3]</text>
+<path d="M155.0 322.0L155.0 342.0" class="ln s-tra" style="stroke-width:1.6" marker-end="url(#c2d5-t)"/>
+<text x="166.0" y="337.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<path d="M152.8 376.0L46.0 408.0" class="ln "/>
+<text x="99.4" y="395.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cabeza</text>
+<path d="M152.8 376.0L190.8 408.0" class="ln "/>
+<text x="171.8" y="395.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cola</text>
+<path d="M190.8 434.0L122.0 466.0" class="ln "/>
+<text x="156.4" y="453.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cabeza</text>
+<path d="M190.8 434.0L228.8 466.0" class="ln "/>
+<text x="209.8" y="453.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cola</text>
+<path d="M228.8 492.0L198.0 524.0" class="ln "/>
+<text x="213.4" y="511.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cabeza</text>
+<path d="M228.8 492.0L266.8 524.0" class="ln "/>
+<text x="247.8" y="511.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cola</text>
+<rect x="130.4" y="350.0" width="44.8" height="26.0" rx="7" class="c-enl"/>
+<text x="152.8" y="367.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Cons</text>
+<rect x="20.0" y="408.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="46.0" y="425.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="168.4" y="408.0" width="44.8" height="26.0" rx="7" class="c-enl"/>
+<text x="190.8" y="425.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Cons</text>
+<rect x="96.0" y="466.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="122.0" y="483.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="206.4" y="466.0" width="44.8" height="26.0" rx="7" class="c-enl"/>
+<text x="228.8" y="483.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Cons</text>
+<rect x="172.0" y="524.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="198.0" y="541.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<rect x="248.0" y="524.0" width="37.6" height="26.0" rx="7" class="c-enl"/>
+<text x="266.8" y="541.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Nil</text>
+<rect x="310.0" y="265.0" width="290.0" height="305.0" rx="7" class="caja"/>
+<text x="322.0" y="287.0" class="t t-xs t-b k-red" text-anchor="start">AZÚCAR</text>
+<text x="322.0" y="307.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">let f x = e1 in e2</text>
+<path d="M455.0 322.0L455.0 342.0" class="ln s-tra" style="stroke-width:1.6" marker-end="url(#c2d5-t)"/>
+<text x="466.0" y="337.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<path d="M375.0 376.0L346.0 408.0" class="ln "/>
+<text x="360.5" y="395.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">valor</text>
+<path d="M346.0 434.0L346.0 466.0" class="ln "/>
+<text x="346.0" y="453.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cuerpo</text>
+<path d="M375.0 376.0L413.0 408.0" class="ln "/>
+<text x="394.0" y="395.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cuerpo</text>
+<rect x="349.0" y="350.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="375.0" y="367.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Let f</text>
+<rect x="320.0" y="408.0" width="52.0" height="26.0" rx="7" class="c-apl"/>
+<text x="346.0" y="425.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Fun x</text>
+<rect x="329.0" y="466.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="346.0" y="483.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">e1</text>
+<rect x="396.0" y="408.0" width="34.0" height="26.0" rx="7" class="caja"/>
+<text x="413.0" y="425.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">e2</text>
+<rect x="610.0" y="265.0" width="290.0" height="305.0" rx="7" class="caja"/>
+<text x="622.0" y="287.0" class="t t-xs t-b k-red" text-anchor="start">AZÚCAR</text>
+<text x="622.0" y="307.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">let a = 1  (declaración)</text>
+<text x="622.0" y="324.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">a + 2  (expresión final)</text>
+<path d="M755.0 339.0L755.0 359.0" class="ln s-tra" style="stroke-width:1.6" marker-end="url(#c2d5-t)"/>
+<text x="766.0" y="354.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<path d="M722.0 393.0L646.0 425.0" class="ln "/>
+<text x="684.0" y="412.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">valor</text>
+<path d="M722.0 393.0L760.0 425.0" class="ln "/>
+<text x="741.0" y="412.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cuerpo</text>
+<path d="M760.0 451.0L722.0 483.0" class="ln "/>
+<text x="741.0" y="470.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">izq</text>
+<path d="M760.0 451.0L798.0 483.0" class="ln "/>
+<text x="779.0" y="470.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">der</text>
+<rect x="696.0" y="367.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="722.0" y="384.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Let a</text>
+<rect x="620.0" y="425.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="646.0" y="442.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="730.4" y="425.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="760.0" y="442.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "+"</text>
+<rect x="696.0" y="483.0" width="52.0" height="26.0" rx="7" class="c-fis"/>
+<text x="722.0" y="500.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Var a</text>
+<rect x="772.0" y="483.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="798.0" y="500.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+</svg></div><figcaption><b>Seis formas de azúcar y su árbol del núcleo.</b> <code>a &amp;&amp; b</code> se traduce a <code>If(a, b, Bool false)</code>. <code>fun x y -&gt; e</code> se traduce a una <code>Fun</code> dentro de otra. <code>f a b</code> se traduce a <code>App(App(f, a), b)</code>. El literal <code>[1, 2, 3]</code> es una cadena de <code>Cons</code> que termina en <code>Nil</code>. <code>let f x = e1 in e2</code> liga <code>f</code> a una <code>Fun</code>. Y un programa de dos líneas, una declaración y una expresión, se traduce a un <code>Let</code>. En cada caso el árbol de la derecha es lo que ve el intérprete.</figcaption></figure><div class="prose"><div class="tbl"><table><thead><tr><th>Se escribe</th><th>Se traduce a</th></tr></thead><tbody><tr><td><code>a &amp;&amp; b</code></td><td><code>If(a, b, Bool false)</code></td></tr><tr><td>`a \</td><td>\</td><td>b`</td><td><code>If(a, Bool true, b)</code></td></tr><tr><td><code>fun x y -&gt; e</code></td><td><code>Fun("x", Fun("y", e))</code></td></tr><tr><td><code>f a b</code></td><td><code>App(App(f, a), b)</code></td></tr><tr><td><code>let f x y = e1 in e2</code></td><td><code>Let("f", Fun("x", Fun("y", e1)), e2)</code></td></tr><tr><td><code>[1, 2, 3]</code></td><td><code>Cons(Num 1, Cons(Num 2, Cons(Num 3, Nil)))</code></td></tr><tr><td><code>x :: xs</code></td><td><code>Cons(x, xs)</code></td></tr><tr><td><code>let a = 1</code> en una línea y <code>a + 2</code> en la siguiente</td><td><code>Let("a", Num 1, Op("+", Var "a", Num 2))</code></td></tr></tbody></table></div><p>Dos detalles. El primero: <code>&amp;&amp;</code> y <code>||</code> como azúcar de <code>if</code> regalan el <b>cortocircuito</b> (<i>short-circuit evaluation</i>) sin una sola regla extra, porque el <code>if</code> solo evalúa una rama. Lo veremos en el capítulo 3: la semántica de los operadores lógicos no necesita reglas propias. El segundo: <code>fun x y -&gt; e</code> es una función de un parámetro que devuelve otra función, una forma que se llama <b>currificación</b> (<i>currying</i>) y que el <a href="05-funciones-y-clausuras.html">capítulo 5</a> usa a fondo. La traducción cabe en dos líneas, una por cada forma, con <code>reduceRight</code> y <code>reduce</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">const currificar = (params: string[], cuerpo: Expr): Expr =&gt;</span>
+<span class="ln">  params.reduceRight((acc: Expr, p) =&gt; ({ nodo: "Fun", param: p, cuerpo: acc }), cuerpo);</span>
+<span class="ln"></span>
+<span class="ln">const aplicar = (fn: Expr, args: Expr[]): Expr =&gt;</span>
+<span class="ln">  args.reduce((f: Expr, a) =&gt; ({ nodo: "App", fn: f, arg: a }), fn);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Quitar el azúcar tiene un precio: el programa que ejecuta ya no es exactamente el que se escribió, y un mensaje de error debe poder volver al texto original. Los compiladores guardan la posición de cada nodo en el texto por esa razón. Y tiene una ventaja que decide el diseño de todo el curso: <b>menos casos</b>. El evaluador del capítulo 3 tiene seis casos, el del capítulo 4 ocho y el del capítulo 5 llega a trece, y cada demostración sobre expresiones tiene uno por constructor. Un lenguaje con trece constructores se razona entero; uno con cuarenta, no. Los <b>macros</b> del capítulo 14 generalizan la idea: dejan que el programador defina su propio azúcar.</p></div><div class="caso"><b>Un caso real</b><p>Una tienda en línea de la región escribió un lenguaje pequeño para que sus analistas definieran reglas de descuento: «si la antigüedad pasa de 12 meses y el plan es premium, entonces…». Con el tiempo, el editor y el servidor usaban analizadores escritos aparte, y la regla <code>a o b y c</code> se agrupaba de dos maneras. La solución fue la de este capítulo: una sola gramática, con la precedencia en la tabla, y un solo analizador que produce un árbol que comparten el editor, el validador y el servidor.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> El módulo <code>ast</code> de Python (de <i>abstract syntax tree</i>, árbol de sintaxis abstracta; <code>ast.parse</code>, <code>ast.dump</code>) devuelve el árbol de cualquier código Python, y las herramientas de análisis y de formato lo usan. JavaScript tiene la especificación ESTree (<i>ECMAScript tree</i>, el formato común de su árbol), con nodos como <code>BinaryExpression</code>, que usan Babel y ESLint.</p></div></section>
+<section><h2>Las gramáticas libres de contexto están en Teoría de la computación; cómo se construye un analizador, en Compiladores</h2><div class="prose"><p>Este capítulo usó las gramáticas como herramienta de diseño y no estudió cómo se reconocen. La teoría de las gramáticas libres de contexto, con derivaciones, ambigüedad y formas normales, está en el capítulo de <a href="https://aaramirez.github.io/teoria-de-la-computacion/06-gramaticas.html" target="_blank" rel="noopener">gramáticas de Teoría de la computación</a>. La construcción de un analizador de verdad, con análisis léxico, descenso recursivo (<i>recursive descent</i>), las familias LL (<i>left-to-right, leftmost derivation</i>) y LR (<i>left-to-right, rightmost derivation</i>) y manejo de errores, es el tema del curso de <a href="https://aaramirez.github.io/compiladores/temario.html" target="_blank" rel="noopener">Compiladores</a>. Aquí el analizador es una caja: el texto entra y sale el árbol.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c2-ejr-1"><p class="enunciado-t"><b>Ejercicio 2.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Con la gramática B, ¿cuáles de estos textos son un error de sintaxis y cuáles no? Para los que no lo son, di cómo se leen: <code>1 &lt; 2 &lt; 3</code>, <code>f (if a then b else c)</code>, <code>1 + if a then b else c</code>, <code>a &amp;&amp; b || c</code>, <code>let x = 1 in</code>.</p></div><details class="pista"><summary>Pista</summary><p>Mira la tabla de precedencia: ¿qué niveles no admiten encadenar? ¿Dónde puede aparecer un <code>if</code>? Un texto puede fallar por faltar una parte.</p></details><details class="solucion"><summary>Solución</summary><p><code>1 &lt; 2 &lt; 3</code> es un error: las comparaciones están en el nivel 6, sin asociatividad. <code>f (if a then b else c)</code> es válido: el <code>if</code> está entre paréntesis, donde se espera una <code>expr</code>, y es la aplicación de <code>f</code> a ese <code>if</code>. <code>1 + if a then b else c</code> es un error: un <code>if</code> no puede ser operando de <code>+</code> sin paréntesis. <code>a &amp;&amp; b || c</code> es válido y se lee <code>(a &amp;&amp; b) || c</code>, porque <code>&amp;&amp;</code> ata más que <code>||</code>. <code>let x = 1 in</code> es un error: falta la expresión del cuerpo.</p></details><div class="ejercicio" id="c2-ejr-2"><p class="enunciado-t"><b>Ejercicio 2.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Escribe el árbol, con constructores, de <code>not a &amp;&amp; b || c</code> en el núcleo (después de quitar el azúcar) y cuenta sus nodos.</p></div><details class="pista"><summary>Pista</summary><p>Primero agrupa con paréntesis completos según la tabla: <code>not</code> ata más que <code>&amp;&amp;</code>, y <code>&amp;&amp;</code> más que <code>||</code>. Después aplica las dos traducciones del <code>if</code>.</p></details><details class="solucion"><summary>Solución</summary><p>Se lee <code>((not a) &amp;&amp; b) || c</code>. Traduciendo <code>||</code>: <code>If((not a) &amp;&amp; b, Bool true, c)</code>, y traduciendo <code>&amp;&amp;</code>: <code>If(If(Not(Var a), Var b, Bool false), Bool true, Var c)</code>. Los nodos son: dos <code>If</code>, un <code>Not</code>, tres <code>Var</code> y dos <code>Bool</code>: 8 nodos en total, con altura 4.</p></details><div class="ejercicio" id="c2-ejr-3"><p class="enunciado-t"><b>Ejercicio 2.3</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Calcula <code>1 - 2 * 3 - 4</code> si todos los operadores están en un solo nivel, primero asociando a la izquierda y después a la derecha. ¿Cuáles de los cinco valores posibles son?</p></div><details class="pista"><summary>Pista</summary><p>Con un solo nivel y asociatividad izquierda, se resuelve de izquierda a derecha, sin dar prioridad al <code>*</code>.</p></details><details class="solucion"><summary>Solución</summary><p>A la izquierda: <span class="math">((1 - 2) \cdot 3) - 4 = (-1)(3) - 4 = -7</span>. A la derecha: <span class="math">1 - (2 \cdot (3 - 4)) = 1 - (2 \cdot (-1)) = 1 + 2 = 3</span>. Son dos de los cinco valores posibles, −7 y 3; los otros tres (−9, 1 y −1) salen de las agrupaciones que respetan o invierten la prioridad del <code>*</code>.</p></details><div class="ejercicio" id="c2-ejr-4"><p class="enunciado-t"><b>Ejercicio 2.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra que <code>a - b - c - d - e</code>, con la gramática A, tiene 14 árboles. Generaliza: ¿cuántos tiene con <span class="math">n</span> operandos?</p></div><details class="pista"><summary>Pista</summary><p>El último operador que se aplica parte la expresión en dos mitades. ¿Cuántas formas hay de partir? Cada mitad se agrupa de forma independiente.</p></details><details class="solucion"><summary>Solución</summary><p>Sea <span class="math">T(n)</span> el número de árboles de <span class="math">n</span> operandos. Con un operando hay uno: <span class="math">T(1) = 1</span>. Con <span class="math">n \ge 2</span>, la raíz es uno de los <span class="math">n - 1</span> operadores; si es el <span class="math">k</span>-ésimo, la mitad izquierda tiene <span class="math">k</span> operandos y la derecha <span class="math">n - k</span>, y se agrupan de forma independiente: <span class="math">T(n) = \sum_{k=1}^{n-1} T(k)\,T(n-k)</span>. Es la recurrencia de los números de Catalan: <span class="math">T(n) = C_{n-1}</span>, con <span class="math">C_m = \frac{1}{m+1}\binom{2m}{m}</span>. Con cinco operandos, <span class="math">T(5) = T(1)T(4) + T(2)T(3) + T(3)T(2) + T(4)T(1) = 5 + 2 + 2 + 5 = 14</span>.</p></details><div class="ejercicio" id="c2-ejr-5"><p class="enunciado-t"><b>Ejercicio 2.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra por inducción estructural que una expresión formada con <code>Num</code> y <code>Op</code> y de altura <span class="math">h</span> (el número de nodos del camino más largo de la raíz a una hoja) tiene a lo sumo <span class="math">2^{h-1}</span> hojas.</p></div><details class="pista"><summary>Pista</summary><p>Para <code>Op(e₁, e₂)</code>, la altura es <span class="math">1 + \max(h_1, h_2)</span> y las hojas son la suma de las de los hijos. Acota cada hijo por <span class="math">2^{\max - 1}</span>.</p></details><details class="solucion"><summary>Solución</summary><p>Caso base: <code>Num n</code> tiene altura 1 y una hoja, y <span class="math">1 \le 2^0</span>. Caso inductivo: <code>Op(⊕, e₁, e₂)</code> con alturas <span class="math">h_1, h_2</span> y <span class="math">m = \max(h_1, h_2)</span>. Su altura es <span class="math">h = 1 + m</span>. Por hipótesis, las hojas de <span class="math">e_1</span> son a lo sumo <span class="math">2^{h_1 - 1} \le 2^{m-1}</span>, y las de <span class="math">e_2</span>, a lo sumo <span class="math">2^{m-1}</span>. Entonces las hojas de la raíz son a lo sumo <span class="math">2 \cdot 2^{m-1} = 2^m = 2^{h-1}</span>. <span class="math">\blacksquare</span> Se sigue que <span class="math">h \ge 1 + \log_2(\text{hojas})</span>: un árbol de <span class="math">n</span> hojas tiene altura al menos logarítmica.</p></details><div class="ejercicio" id="c2-ejr-6"><p class="enunciado-t"><b>Ejercicio 2.6</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Agrega a la gramática B un operador de potencia <code>**</code>, que asocie a la derecha y ate más que <code>*</code>. Decide si debe ir por encima o por debajo del menos unario, justifica la elección con el texto <code>-2 ** 2</code> y escribe la regla.</p></div><details class="pista"><summary>Pista</summary><p>Un nivel nuevo entre <code>mult</code> y <code>unario</code>, o entre <code>unario</code> y <code>aplic</code>. En matemáticas, <span class="math">-2^2</span> es <span class="math">-(2^2) = -4</span>.</p></details><details class="solucion"><summary>Solución</summary><p>Si <code>**</code> va por debajo del unario (entre <code>mult</code> y <code>unario</code>), el operando izquierdo de <code>**</code> es un <code>unario</code>, y <code>-2 ** 2</code> se lee <span class="math">(-2)^2 = 4</span>, contra la costumbre matemática. Si va por encima (entre <code>unario</code> y <code>aplic</code>), el menos queda afuera y <code>-2 ** 2</code> es <span class="math">-(2^2) = -4</span>, como en Python. La regla: <code>unario ::= ( "not" | "-" ) unario | pot</code> y <code>pot ::= aplic [ "**" unario ]</code>. El operando derecho es un <code>unario</code>, y no un <code>pot</code>, para que <code>2 ** -1</code> sea válido y asocie a la derecha: <code>2 ** 3 ** 2</code> es <code>2 ** (3 ** 2)</code>, porque el <code>unario</code> de la derecha desciende otra vez a <code>pot</code>. JavaScript prefirió prohibir <code>-2 ** 2</code> sin paréntesis.</p></details><div class="ejercicio" id="c2-ejr-7"><p class="enunciado-t"><b>Ejercicio 2.7</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>En el capítulo 12 Ceiba tendrá <code>()</code> y <code>unit</code>. Se quiere aceptar <code>if c then a</code> sin <code>else</code>, como azúcar de <code>if c then a else ()</code>. ¿Reaparece el <code>else</code> colgante? ¿Qué hay que agregar a la gramática B para que el azúcar sea no ambigua?</p></div><details class="pista"><summary>Pista</summary><p>Escribe <code>if a then if b then x else y</code> con la regla opcional. ¿Cuántas formas de derivarlo hay? ¿Qué nivel ocupa cada <code>if</code>?</p></details><details class="solucion"><summary>Solución</summary><p>Sí reaparece: con la regla opcional <code>"if" expr "then" expr [ "else" expr ]</code>, el texto <code>if a then if b then x else y</code> se deriva de dos maneras, y el <code>else</code> puede unirse a cualquiera de los dos <code>if</code>. Para eliminar la ambigüedad hay que agregar una regla aparte, la de C («el <code>else</code> va con el <code>if</code> más cercano»), o separar la gramática en <code>if</code> cerrados y abiertos, como en el capítulo de gramáticas de Teoría de la computación. Con la primera, el analizador de descenso recursivo la cumple solo: tras leer la rama <code>then</code>, consume un <code>else</code> si el siguiente token lo es, y el <code>if</code> más interno es el que lo encuentra primero. El resultado es una sintaxis más cómoda y una regla más que explicar, que es lo que Ceiba evita.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>La sintaxis concreta, el texto, se convierte en sintaxis abstracta, un árbol, y es el árbol lo que se interpreta, se tipa y se compila. La gramática de Ceiba se escribe en BNF extendida; su versión compacta es ambigua, porque no dice cómo agrupar <code>1 - 2 - 3</code>, y la ambigüedad se resuelve con la tabla de doce niveles de precedencia y asociatividad, que da la gramática B, o cambiando la sintaxis, como el <code>else</code> obligatorio. El árbol es un tipo de datos algebraico, la suma de trece constructores, sobre el que se define cada función por recursión estructural y se demuestra cada propiedad por inducción estructural. El azúcar sintáctica (<code>&amp;&amp;</code>, <code>fun x y</code>, <code>[1, 2, 3]</code>, las declaraciones) se traduce al núcleo antes de interpretar, para que todo lo que sigue tenga pocos casos.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre sintaxis concreta y abstracta?</summary><p>La concreta es el texto del programa; la abstracta, el árbol que conserva la estructura y descarta lo demás. El analizador convierte la primera en la segunda.</p></details><details><summary>¿Por qué <code>1 - 2 - 3</code> es un problema para la gramática A?</summary><p>Porque <code>expr binop expr</code> permite dos árboles, <span class="math">(1-2)-3 = -4</span> y <span class="math">1-(2-3) = 2</span>. La gramática es ambigua: dos árboles son dos significados.</p></details><details><summary>¿Cómo se pasa de la tabla de precedencia a la gramática B?</summary><p>Con un no terminal por nivel; la asociatividad sale de la forma de la regla.</p></details><details><summary>¿Por qué Ceiba no tiene el <code>else</code> colgante?</summary><p>Porque todo es una expresión y el <code>if</code> siempre trae sus dos ramas: un <code>if</code> sin <code>else</code> no tendría valor cuando la condición es falsa. Cada <code>else</code> se pega al <code>if</code> que lo abre.</p></details><details><summary>¿Qué es la inducción estructural y para qué sirve?</summary><p>Es el principio para demostrar algo de todas las expresiones: se prueba para cada hoja y, para cada constructor, se supone para los hijos y se prueba para el nodo.</p></details><details><summary>¿Qué es azúcar sintáctica y por qué se quita antes de interpretar?</summary><p>Son formas cómodas de escribir que equivalen a otras más básicas, como <code>a &amp;&amp; b</code> por <code>if a then b else false</code>. Se traducen al núcleo para que el evaluador, el verificador de tipos y las demostraciones tengan pocos casos.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Cómo guardan los compiladores la posición de cada nodo del árbol (el <i>span</i>) para que un mensaje de error señale el texto original?<small>Pista: busca «source location span AST error messages».</small></li><li>¿Qué es una gramática de expresiones de análisis (PEG, <i>parsing expression grammar</i>) y por qué una PEG no puede ser ambigua?<small>Pista: busca «parsing expression grammar Bryan Ford packrat».</small></li><li>¿Qué diferencia hay entre un analizador LL(1) y uno LR(1), y qué generadores como yacc (<i>Yet Another Compiler Compiler</i>) o ANTLR (<i>ANother Tool for Language Recognition</i>) usan cada uno?<small>Pista: busca «LL parser LR parser yacc ANTLR».</small></li><li>¿Qué es el «problema de la expresión» (<i>expression problem</i>) de Philip Wadler y qué dice sobre los tipos algebraicos frente a los objetos?<small>Pista: busca «expression problem Wadler».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation (Shriram Krishnamurthi) <small>el libro libre que construye intérpretes paso a paso, con la sintaxis abstracta en el capítulo inicial, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Operator-precedence_parser" target="_blank" rel="noopener">Operator-precedence parser en Wikipedia <small>la precedencia y la asociatividad con analizadores de escalada y de descenso, en inglés</small></a><a class="vid" href="https://matklad.github.io/2020/04/13/simple-but-powerful-pratt-parsing.html" target="_blank" rel="noopener">Simple but Powerful Pratt Parsing (matklad) <small>la escalada de precedencia explicada con código, en inglés</small></a><a class="vid" href="https://es.wikipedia.org/wiki/Notaci%C3%B3n_de_Backus-Naur" target="_blank" rel="noopener">Notación de Backus-Naur en Wikipedia <small>la BNF con sus variantes y ejemplos, en castellano</small></a><a class="vid" href="https://astexplorer.net" target="_blank" rel="noopener">AST Explorer <small>dibuja el árbol de sintaxis abstracta (AST, <i>abstract syntax tree</i>) de lo que escribas, para muchos lenguajes, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="02-lab-1"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Ceiba: analizador, azúcar, evaluador y dibujo de árboles (se repite en cada laboratorio para que sean autónomos) ===== */
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  class ErrCeiba extends Error{}
+  const errSint=m=>new ErrCeiba('Error de sintaxis: '+m);
+  const PAL=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const SIMB2=['->','::','==','!=','<=','>=','&&','||'];
+  const SIMB1='+-*/%<>=()[],';
+  /* tabla de operadores binarios: símbolo -> [nivel, asociatividad] ('i' izquierda, 'd' derecha, 'n' ninguna) */
+  const TABLA_CEIBA={'||':[1,'d'],'&&':[2,'d'],'==':[3,'n'],'!=':[3,'n'],'<':[3,'n'],'<=':[3,'n'],'>':[3,'n'],'>=':[3,'n'],'::':[4,'d'],'+':[5,'i'],'-':[5,'i'],'*':[6,'i'],'/':[6,'i'],'%':[6,'i']};
+  const copiaTabla=t=>JSON.parse(JSON.stringify(t));
+
+  /* ---- análisis léxico: fichas con posición; una línea sin sangría fuera de paréntesis genera la ficha virtual «sep» ---- */
+  function lex(src,extra){
+    const multi=[...(extra||[]).filter(s=>s.length>1),...SIMB2].sort((a,b)=>b.length-a.length);
+    const uno=new Set([...SIMB1,...(extra||[]).filter(s=>s.length===1)]);
+    const T=[];let i=0,lin=0,col=0,prof=0,ini=true;
+    const meter=(t,v,n)=>{
+      if(col===0&&!ini&&prof===0&&t!=='eof')T.push({t:'sep',v:'',i});
+      T.push({t,v,i});ini=false;i+=n;col+=n;
+      if(v==='('||v==='[')prof++;if((v===')'||v===']')&&prof>0)prof--;
+    };
+    while(i<src.length){
+      const c=src[i];
+      if(c==='\n'){i++;lin++;col=0;continue;}
+      if(c==='\r'){i++;continue;}
+      if(c===' '||c==='\t'){i++;col++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;meter('num',src.slice(i,j),j-i);continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);meter(PAL.has(w)?'kw':'id',w,j-i);continue;}
+      const m=multi.find(s=>src.startsWith(s,i));
+      if(m){meter('sym',m,m.length);continue;}
+      if(uno.has(c)){meter('sym',c,1);continue;}
+      throw errSint(`carácter inesperado «${c}»`);
+    }
+    T.push({t:'eof',v:'',i:src.length});
+    return T;
+  }
+  const descT=t=>t.t==='eof'?'el fin del texto':t.t==='sep'?'una línea nueva sin sangría':'«'+t.v+'»';
+
+  /* ---- análisis sintáctico por descenso recursivo con escalada de precedencia (la tabla es un parámetro) ---- */
+  function analizar(src,tabla,extra){
+    tabla=tabla||TABLA_CEIBA;
+    const ops=Object.keys(tabla).filter(s=>!/^[A-Za-z]/.test(s));
+    const T=lex(src,[...(extra||[]),...ops]);let p=0;
+    const ver=()=>T[p],sig=()=>T[p++];
+    const es=(t,v)=>T[p].t===t&&(v===undefined||T[p].v===v);
+    const esperar=(t,v)=>{if(!es(t,v))throw errSint(`se esperaba «${v}» y llegó ${descT(T[p])}`);return sig();};
+    const nombre=()=>{if(!es('id'))throw errSint(`se esperaba un nombre y llegó ${descT(T[p])}`);return sig().v;};
+    function cabecera(){ // let [rec] nombre {param} =
+      const rec=es('kw','rec')?(sig(),true):false,nom=nombre(),params=[];
+      while(es('id'))params.push(sig().v);
+      esperar('sym','=');return {rec,nom,params};
+    }
+    function expr(){
+      if(es('kw','let')){sig();const h=cabecera(),v=expr();esperar('kw','in');const c=expr();return {nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};}
+      if(es('kw','fun')){sig();const ps=[];while(es('id'))ps.push(sig().v);if(!ps.length)throw errSint(`se esperaba un parámetro después de «fun» y llegó ${descT(ver())}`);esperar('sym','->');return {nodo:'Fun',params:ps,cuerpo:expr()};}
+      if(es('kw','if')){sig();const c=expr();esperar('kw','then');const a=expr();esperar('kw','else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+      return bin(0);
+    }
+    const esOp=t=>t.t==='sym'&&tabla[t.v]!==undefined;
+    function bin(min){
+      let izq=unario();
+      for(;;){
+        const t=ver();if(!esOp(t))break;
+        const [niv,aso]=tabla[t.v];if(niv<min)break;
+        sig();
+        const der=bin(aso==='d'?niv:niv+1);
+        izq={nodo:'Op',op:t.v,izq,der};
+        if(aso==='n'){const s=ver();if(esOp(s)&&tabla[s.v][0]===niv)throw errSint(`«${t.v}» no es asociativo: «a ${t.v} b ${s.v} c» no se puede leer sin paréntesis`);}
+      }
+      return izq;
+    }
+    function unario(){
+      if(es('kw','not')){sig();return {nodo:'Not',e:unario()};}
+      if(es('sym','-')){sig();return {nodo:'Neg',e:unario()};}
+      return aplic();
+    }
+    const empiezaAtomo=t=>t.t==='num'||t.t==='id'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&(t.v==='('||t.v==='['));
+    function aplic(){
+      const f=atomo(),args=[];
+      while(empiezaAtomo(ver()))args.push(atomo());
+      return args.length?{nodo:'App',fn:f,args}:f;
+    }
+    function atomo(){
+      const t=ver();
+      if(t.t==='num'){sig();return {nodo:'Num',n:Number(t.v)};}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){sig();return {nodo:'Bool',b:t.v==='true'};}
+      if(t.t==='id'){sig();return {nodo:'Var',nombre:t.v};}
+      if(t.t==='sym'&&t.v==='('){sig();const e=expr();esperar('sym',')');return e;}
+      if(t.t==='sym'&&t.v==='['){
+        sig();const items=[];
+        if(!es('sym',']')){items.push(expr());while(es('sym',',')){sig();items.push(expr());}}
+        esperar('sym',']');return items.length?{nodo:'Lista',items}:{nodo:'Nil'};
+      }
+      if(t.t==='kw'&&['let','fun','if'].includes(t.v))throw errSint(`«${t.v}» no puede ser un operando suelto: ponlo entre paréntesis, «(${t.v} …)»`);
+      throw errSint(`se esperaba una expresión y llegó ${descT(t)}`);
+    }
+    /* programa: { declaración } expresión; una declaración termina en una línea sin sangría o en el siguiente «let» */
+    function programa(){
+      const decls=[];let final=null;
+      while(es('sep'))sig();
+      while(!es('eof')){
+        if(es('kw','let')){
+          sig();const h=cabecera(),v=expr();
+          if(es('kw','in')){sig();const c=expr();final={nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};break;}
+          decls.push({...h,v});
+          if(es('sep')){while(es('sep'))sig();}
+          else if(!es('kw','let')&&!es('eof'))throw errSint(`la declaración de «${h.nom}» debe terminar con una línea nueva sin sangría; llegó ${descT(ver())}`);
+        }else{final=expr();break;}
+      }
+      if(final===null)throw errSint(decls.length?'el programa termina en una declaración: falta la expresión final':'no hay nada que analizar: escribe una expresión');
+      while(es('sep'))sig();
+      if(!es('eof'))throw errSint(`sobra ${descT(ver())} después de la expresión`);
+      return decls.reduceRight((cuerpo,d)=>({nodo:d.rec?'LetRec':'Let',nombre:d.nom,params:d.params,valor:d.v,cuerpo}),final);
+    }
+    return {programa:programa(),fichas:T.filter(t=>t.t!=='eof'&&t.t!=='sep').length};
+  }
+
+  /* ---- azúcar: del árbol de superficie al núcleo (los nombres de nodo son los del curso) ---- */
+  const FUN=(p,c)=>({nodo:'Fun',param:p,cuerpo:c});
+  const curry=(ps,c)=>ps.reduceRight((a,p)=>FUN(p,a),c);
+  function quitarAzucar(e){
+    const q=quitarAzucar;
+    switch(e.nodo){
+      case 'Num':case 'Bool':case 'Var':case 'Nil':return e;
+      case 'Op':
+        if(e.op==='&&')return {nodo:'If',cond:q(e.izq),entonces:q(e.der),sino:{nodo:'Bool',b:false}};
+        if(e.op==='||')return {nodo:'If',cond:q(e.izq),entonces:{nodo:'Bool',b:true},sino:q(e.der)};
+        if(e.op==='::')return {nodo:'Cons',cabeza:q(e.izq),cola:q(e.der)};
+        return {nodo:'Op',op:e.op,izq:q(e.izq),der:q(e.der)};
+      case 'Not':case 'Neg':return {nodo:e.nodo,e:q(e.e)};
+      case 'If':return {nodo:'If',cond:q(e.cond),entonces:q(e.entonces),sino:q(e.sino)};
+      case 'Let':case 'LetRec':return {nodo:e.nodo,nombre:e.nombre,valor:curry(e.params,q(e.valor)),cuerpo:q(e.cuerpo)};
+      case 'Fun':return curry(e.params,q(e.cuerpo));
+      case 'App':return e.args.reduce((f,a)=>({nodo:'App',fn:f,arg:q(a)}),q(e.fn));
+      case 'Lista':return e.items.reduceRight((cola,x)=>({nodo:'Cons',cabeza:q(x),cola}),{nodo:'Nil'});
+    }
+    throw new Error('nodo desconocido '+e.nodo);
+  }
+  const parsear=(src,tabla,extra)=>quitarAzucar(analizar(src,tabla,extra).programa);
+
+  /* ---- mostrar un árbol como texto de Ceiba, con los paréntesis mínimos ---- */
+  function mostrar(e,p,tabla){
+    tabla=tabla||TABLA_CEIBA;p=p||0;
+    const par=(s,nivel)=>nivel<p?'('+s+')':s;
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':{const [n,a]=tabla[e.op]||[5,'i'];return par(mostrar(e.izq,a==='i'?n:n+1,tabla)+' '+e.op+' '+mostrar(e.der,a==='d'?n:n+1,tabla),n);}
+      case 'Cons':return par(mostrar(e.cabeza,5,tabla)+' :: '+mostrar(e.cola,4,tabla),4);
+      case 'Not':return par('not '+mostrar(e.e,200,tabla),100);
+      case 'Neg':return par('-'+mostrar(e.e,200,tabla),100);
+      case 'If':return par('if '+mostrar(e.cond,0,tabla)+' then '+mostrar(e.entonces,0,tabla)+' else '+mostrar(e.sino,0,tabla),0);
+      case 'Let':return par('let '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'LetRec':return par('let rec '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'Fun':return par('fun '+e.param+' -> '+mostrar(e.cuerpo,0,tabla),0);
+      case 'App':return par(mostrar(e.fn,200,tabla)+' '+mostrar(e.arg,201,tabla),200);
+    }
+    return '?';
+  }
+  /* con todos los paréntesis: deja ver cómo agrupó el analizador */
+  function totalmente(e){
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':return '('+totalmente(e.izq)+' '+e.op+' '+totalmente(e.der)+')';
+      case 'Cons':return '('+totalmente(e.cabeza)+' :: '+totalmente(e.cola)+')';
+      case 'Not':return '(not '+totalmente(e.e)+')';
+      case 'Neg':return '(-'+totalmente(e.e)+')';
+      case 'If':return '(if '+totalmente(e.cond)+' then '+totalmente(e.entonces)+' else '+totalmente(e.sino)+')';
+      case 'Let':return '(let '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'LetRec':return '(let rec '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'Fun':return '(fun '+(e.param!==undefined?e.param:e.params.join(' '))+' -> '+totalmente(e.cuerpo)+')';
+      case 'App':return '('+totalmente(e.fn)+' '+(e.args?e.args.map(totalmente).join(' '):totalmente(e.arg))+')';
+      case 'Lista':return '['+e.items.map(totalmente).join(', ')+']';
+    }
+    return '?';
+  }
+  /* el término con los constructores del curso, p. ej. Op("-", Num 1, Num 2) */
+  function termino(e){
+    const t=termino;
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var "'+e.nombre+'"';
+      case 'Nil':return 'Nil';
+      case 'Op':return 'Op("'+e.op+'", '+t(e.izq)+', '+t(e.der)+')';
+      case 'Cons':return 'Cons('+t(e.cabeza)+', '+t(e.cola)+')';
+      case 'Not':case 'Neg':return e.nodo+'('+t(e.e)+')';
+      case 'If':return 'If('+t(e.cond)+', '+t(e.entonces)+', '+t(e.sino)+')';
+      case 'Let':case 'LetRec':return e.nodo+'("'+e.nombre+'", '+t(e.valor)+', '+t(e.cuerpo)+')';
+      case 'Fun':return 'Fun("'+(e.param||e.params.join(' '))+'", '+t(e.cuerpo)+')';
+      case 'App':return 'App('+t(e.fn)+', '+t(e.arg)+')';
+    }
+    return '?';
+  }
+
+  /* ---- Ceiba 0.1: valores, δ, evaluar y derivaciones ---- */
+  const tipoDe=v=>typeof v==='number'?'int':'bool';
+  const mostrarV=v=>String(v);
+  const trunc=Math.trunc;
+  function deltaBase(op,v1,v2){
+    const aritm=['+','-','*','/','%','<','<=','>','>='];
+    if(aritm.includes(op)){
+      if(typeof v1!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v1)}`);
+      if(typeof v2!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v2)}`);
+      switch(op){
+        case '+':return v1+v2;case '-':return v1-v2;case '*':return v1*v2;
+        case '/':if(v2===0)throw new ErrCeiba('Error: división por cero');return trunc(v1/v2);
+        case '%':if(v2===0)throw new ErrCeiba('Error: división por cero');return v1-v2*trunc(v1/v2);
+        case '<':return v1<v2;case '<=':return v1<=v2;case '>':return v1>v2;case '>=':return v1>=v2;
+      }
+    }
+    if(op==='=='||op==='!='){
+      if(tipoDe(v1)!==tipoDe(v2))throw new ErrCeiba(`Error de tipo: se esperaba ${tipoDe(v1)} y llegó ${tipoDe(v2)}`);
+      return op==='=='?v1===v2:v1!==v2;
+    }
+    throw new ErrCeiba('Error: operador desconocido '+op);
+  }
+  let delta=deltaBase; /* el laboratorio de operadores nuevos lo reemplaza */
+  function fallaIf(v){if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);}
+  function evaluar(e){
+    switch(e.nodo){
+      case 'Num':return e.n;
+      case 'Bool':return e.b;
+      case 'Op':return delta(e.op,evaluar(e.izq),evaluar(e.der));
+      case 'Not':{const v=evaluar(e.e);if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);return !v;}
+      case 'Neg':{const v=evaluar(e.e);if(typeof v!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v)}`);return -v;}
+      case 'If':{const c=evaluar(e.cond);fallaIf(c);return c?evaluar(e.entonces):evaluar(e.sino);}
+      default:throw new ErrCeiba(`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`);
+    }
+  }
+  /* derivación: {regla, e, v, hijos, lado, err, culpable}; si algo falla, el nodo lleva err y no hay valor */
+  function derivar(e){
+    const nodo=(regla,hijos,v,lado)=>({regla,e,v,hijos,lado,err:null});
+    const mal=(regla,hijos,err,culpable)=>({regla,e,v:undefined,hijos,lado:'',err,culpable:!!culpable});
+    const hereda=(regla,hijos)=>{const h=hijos.find(x=>x.err);return h?mal(regla,hijos,h.err,false):null;};
+    switch(e.nodo){
+      case 'Num':return nodo('E-Num',[],e.n);
+      case 'Bool':return nodo('E-Bool',[],e.b);
+      case 'Op':{
+        const a=derivar(e.izq);let r=hereda('E-Op',[a]);if(r)return r;
+        const b=derivar(e.der);r=hereda('E-Op',[a,b]);if(r)return r;
+        try{const v=delta(e.op,a.v,b.v);return nodo('E-Op',[a,b],v,`δ(${e.op}, ${mostrarV(a.v)}, ${mostrarV(b.v)}) = ${mostrarV(v)}`);}
+        catch(x){if(!(x instanceof ErrCeiba))throw x;return mal('E-Op',[a,b],x.message,true);}
+      }
+      case 'Not':case 'Neg':{
+        const a=derivar(e.e);const r=hereda(e.nodo==='Not'?'E-Not':'E-Neg',[a]);if(r)return r;
+        const regla=e.nodo==='Not'?'E-Not':'E-Neg',tipo=e.nodo==='Not'?'boolean':'number';
+        if(typeof a.v!==tipo)return mal(regla,[a],`Error de tipo: se esperaba ${e.nodo==='Not'?'bool':'int'} y llegó ${tipoDe(a.v)}`,true);
+        return nodo(regla,[a],e.nodo==='Not'?!a.v:-a.v);
+      }
+      case 'If':{
+        const c=derivar(e.cond);let r=hereda('E-If',[c]);if(r)return r;
+        if(typeof c.v!=='boolean')return mal('E-If',[c],`Error de tipo: se esperaba bool y llegó ${tipoDe(c.v)}`,true);
+        const regla=c.v?'E-IfV':'E-IfF',rama=derivar(c.v?e.entonces:e.sino);
+        r=hereda(regla,[c,rama]);if(r)return r;
+        return nodo(regla,[c,rama],rama.v);
+      }
+      default:return mal('—',[],`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`,true);
+    }
+  }
+  const postorden=(n,l=[])=>{n.hijos.forEach(h=>postorden(h,l));l.push(n);return l;};
+  const contar=n=>1+n.hijos.reduce((s,h)=>s+contar(h),0);
+  const altura=n=>1+(n.hijos.length?Math.max(...n.hijos.map(altura)):0);
+
+  /* ---- dibujo de árboles en SVG ---- */
+  const CW=7.3; /* ancho de un carácter monoespaciado de 12 px */
+  function disponerArbol(n,hijosDe,medir,gx,gy,prof,lim){
+    const m=medir(n);n._w=m.w;n._h=m.h;n._prof=prof||0;
+    const hs=(lim!==undefined&&n._prof>=lim)?[]:hijosDe(n);
+    n._plegado=hijosDe(n).length>0&&hs.length===0;
+    n._hs=hs;hs.forEach(h=>disponerArbol(h,hijosDe,medir,gx,gy,n._prof+1,lim));
+    const tot=hs.reduce((s,h)=>s+h._sub,0)+gx*Math.max(0,hs.length-1);
+    n._sub=Math.max(n._w,tot);n._tot=tot;n._gx=gx;
+    return n;
+  }
+  function ubicar(n,x0,y0,gy){
+    n._cx=x0+n._sub/2;n._y=y0;
+    let x=x0+(n._sub-n._tot)/2;
+    n._hs.forEach(h=>{ubicar(h,x,y0+n._h+gy,gy);x+=h._sub+n._gx;});
+  }
+  function cajaArbol(n,a){a.push(n);n._hs.forEach(h=>cajaArbol(h,a));return a;}
+
+  const COLORES={ /* clase -> [relleno, borde] con las variables del sitio */
+    val:['var(--c-enl-s)','var(--c-enl)'],op:['var(--c-red-s)','var(--c-red)'],ctl:['var(--c-tra-s)','var(--c-tra)'],
+    nom:['var(--c-fis-s)','var(--c-fis)'],fun:['var(--c-apl-s)','var(--c-apl)'],neutro:['var(--card)','var(--muted)'],mal:['var(--warm-soft)','var(--warm)']};
+  const claseNodo=e=>({Num:'val',Bool:'val',Nil:'val',Var:'nom',Op:'op',Not:'op',Neg:'op',If:'ctl',Let:'nom',LetRec:'nom',Fun:'fun',App:'fun',Cons:'val',Lista:'val'}[e.nodo]||'neutro');
+  function etiquetaAst(e){
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var '+e.nombre;
+      case 'Op':return 'Op "'+e.op+'"';
+      case 'Let':return 'Let '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'LetRec':return 'LetRec '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'Fun':return 'Fun '+(e.param!==undefined?e.param:e.params.join(' '));
+      default:return e.nodo;
+    }
+  }
+  function hijosAst(e){
+    switch(e.nodo){
+      case 'Op':return [['izq',e.izq],['der',e.der]];
+      case 'Not':case 'Neg':return [['e',e.e]];
+      case 'If':return [['cond',e.cond],['entonces',e.entonces],['sino',e.sino]];
+      case 'Let':case 'LetRec':return [['valor',e.valor],['cuerpo',e.cuerpo]];
+      case 'Fun':return [['cuerpo',e.cuerpo]];
+      case 'App':return e.args?[['fn',e.fn],...e.args.map((a,i)=>['arg'+(i+1),a])]:[['fn',e.fn],['arg',e.arg]];
+      case 'Cons':return [['cabeza',e.cabeza],['cola',e.cola]];
+      case 'Lista':return e.items.map((x,i)=>['#'+(i+1),x]);
+    }
+    return [];
+  }
+  const nodosAst=e=>1+hijosAst(e).reduce((s,[,h])=>s+nodosAst(h),0);
+  const profAst=e=>1+Math.max(0,...hijosAst(e).map(([,h])=>profAst(h)));
+  /* dibuja un AST; lim = profundidad máxima visible (undefined: todo) */
+  function svgAst(raiz,lim,aria,pref){
+    const N=x=>({e:x,hijos:hijosAst(x)});
+    const mk=(x,et)=>{const o={e:x,et,hs:hijosAst(x).map(([k,h])=>mk(h,k))};return o;};
+    const R=mk(raiz,'');
+    const medir=n=>({w:Math.max(34,etiquetaAst(n.e).length*CW+16),h:26});
+    disponerArbol(R,n=>n.hs,medir,26,40,0,lim);ubicar(R,10,10,40);
+    const todos=cajaArbol(R,[]);
+    const W=R._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+22;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de sintaxis abstracta')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{
+      const x1=n._cx,y1=n._y+n._h,x2=c._cx,y2=c._y;
+      h+=`<path d="M${x1.toFixed(1)} ${y1}L${x2.toFixed(1)} ${y2}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;
+      if(c.et){const lx=x1+(x2-x1)*.5,ly=y1+(y2-y1)*.5+3;h+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" style="font:500 10px var(--f-display);fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">${ESC(c.et)}</text>`;}
+    }));
+    todos.forEach(n=>{
+      const [f,b]=COLORES[claseNodo(n.e)],t=etiquetaAst(n.e);
+      h+=`<g><title>${ESC(mostrarCorto(n.e))}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${f};stroke:${b};stroke-width:1.5"/><text x="${n._cx.toFixed(1)}" y="${n._y+17}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(t)}</text>`;
+      if(n._plegado){const k=n.hs.reduce((s,c)=>s+nodosAst(c.e),0);h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+n._h+14}" text-anchor="middle" style="font:600 10px var(--f-display);fill:var(--muted)">⋯ +${k}</text>`;}
+      h+='</g>';
+    });
+    return h+'</svg>';
+  }
+  function mostrarCorto(e){try{const s=mostrar(e);return s.length>80?s.slice(0,77)+'…':s;}catch(x){return e.nodo;}}
+
+  /* derivación: cada nodo muestra la regla y «e ⇓ v»; visibles(n) decide cuáles se dibujan; estado(n) = 'hecho'|'pend'|'mal' */
+  function textoNodo(n,st){
+    const s=mostrarCorto(n.e);
+    return s+' ⇓ '+(st==='pend'?'?':n.err?'✗':n.v===undefined?'?':mostrarV(n.v));
+  }
+  function svgDeriv(raiz,vis,estado,aria,pref){
+    const medir=n=>({w:Math.max(76,Math.max(textoNodo(n,estado(n)).length*CW+16,n.regla.length*6.4+16)),h:40});
+    const hijosVis=n=>n.hijos.filter(vis);
+    disponerArbol(raiz,hijosVis,medir,12,36,0,undefined);ubicar(raiz,10,10,36);
+    const todos=cajaArbol(raiz,[]);
+    const W=raiz._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+16;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de derivación')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{h+=`<path d="M${c._cx.toFixed(1)} ${c._y}L${n._cx.toFixed(1)} ${n._y+n._h}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;}));
+    todos.forEach(n=>{
+      const st=estado(n),foco=st==='foco',col=st==='mal'?COLORES.mal:st==='pend'?['var(--card)','var(--muted)']:COLORES[n.regla==='E-Op'||n.regla==='E-Not'||n.regla==='E-Neg'?'op':n.regla.startsWith('E-If')?'ctl':'val'];
+      const regla=st==='pend'?'…':n.regla;
+      h+=`<g><title>${ESC(n.e?mostrar(n.e):'')}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${col[0]};stroke:${foco?'var(--accent)':col[1]};stroke-width:${st==='pend'?1.2:foco?3.4:1.8}${st==='pend'?';stroke-dasharray:4 3':''}"/>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+14}" text-anchor="middle" style="font:700 10px var(--f-display);fill:${col[1]};letter-spacing:.04em">${ESC(regla)}</text>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+31}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(textoNodo(n,st))}</text></g>`;
+    });
+    return h+'</svg>';
+  }
+  const PRIMOS=`-- primos.ceiba, versión 0.3
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)`;
+  const EJ=[['primos.ceiba (versión 0.3)',PRIMOS],['1 - 2 - 3','1 - 2 - 3'],['1 - 2 * 3 - 4','1 - 2 * 3 - 4'],['(1 + 2) * 3','(1 + 2) * 3'],['- 2 * 3 y not','not (- 2 * 3 < 0) || true'],
+    ['if … then … else','if 1 < 2 then 10 else 20'],['a && b || c','a && b || c'],['fun x y -> x + y','fun x y -> x + y'],['f x y (aplicación)','f x y + g z'],['let con azúcar','let suma x y = x + y in suma 1 2'],['lista [1, 2, 3]','[1, 2, 3]'],['1 :: 2 :: []','1 :: 2 :: []']];
+  const sel=q('#l21-ej');EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e[0];sel.appendChild(o);});
+  let conAzucar=false,profUsuario=null;
+  function pintar(){
+    const src=q('#l21-src').value,salida=q('#l21-out span'),g=q('#l21-g'),sl=q('#l21-prof');
+    let A;
+    try{A=analizar(src);}catch(e){
+      if(!(e instanceof ErrCeiba))throw e;
+      g.innerHTML='';q('#l21-pv').textContent='—';
+      salida.innerHTML=`<b class="warn">${ESC(e.message)}</b> El analizador se detuvo antes de construir el árbol: sin árbol no hay nada que dibujar.`;return;
+    }
+    const sup=A.programa,nuc=quitarAzucar(sup),arbol=conAzucar?sup:nuc;
+    const alto=profAst(arbol),nodos=nodosAst(arbol);
+    sl.max=alto;
+    let lim=profUsuario===null?(nodos>45?Math.min(alto,5):alto):Math.min(profUsuario,alto);
+    sl.value=lim;q('#l21-pv').textContent=lim>=alto?'todo ('+alto+')':lim+' de '+alto;
+    g.innerHTML=svgAst(arbol,lim>=alto?undefined:lim,'Árbol de sintaxis abstracta del programa');
+    let m=`<b class="ok">Árbol construido.</b> ${A.fichas} fichas, ${nodosAst(nuc)} nodos y altura ${profAst(nuc)} en el núcleo`;
+    m+=conAzucar?` (esta vista, con azúcar, tiene ${nodosAst(sup)} nodos). `:(nodosAst(sup)!==nodosAst(nuc)?` (con azúcar eran ${nodosAst(sup)}: la traducción agregó ${nodosAst(nuc)-nodosAst(sup)}). `:'. ');
+    m+=`La raíz es <b>${ESC(etiquetaAst(arbol))}</b>.`;
+    if(nodos<=40)m+=`<br><span class="l21-term">${ESC(termino(nuc))}</span>`;
+    else m+=` El árbol es grande: baja la profundidad visible para ver solo los niveles de arriba.`;
+    salida.innerHTML=m;
+  }
+  sel.addEventListener('change',()=>{q('#l21-src').value=EJ[sel.value][1];profUsuario=null;pintar();});
+  q('#l21-src').addEventListener('input',()=>{profUsuario=null;pintar();});
+  q('#l21-prof').addEventListener('input',e=>{profUsuario=Number(e.target.value);pintar();});
+  q('#l21-todo').addEventListener('click',()=>{profUsuario=99;pintar();});
+  q('#l21-az').addEventListener('click',e=>{conAzucar=!conAzucar;e.currentTarget.setAttribute('aria-pressed',conAzucar);pintar();});
+  q('#l21-src').value=PRIMOS;pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="02-lab-2"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Ceiba: analizador, azúcar, evaluador y dibujo de árboles (se repite en cada laboratorio para que sean autónomos) ===== */
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  class ErrCeiba extends Error{}
+  const errSint=m=>new ErrCeiba('Error de sintaxis: '+m);
+  const PAL=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const SIMB2=['->','::','==','!=','<=','>=','&&','||'];
+  const SIMB1='+-*/%<>=()[],';
+  /* tabla de operadores binarios: símbolo -> [nivel, asociatividad] ('i' izquierda, 'd' derecha, 'n' ninguna) */
+  const TABLA_CEIBA={'||':[1,'d'],'&&':[2,'d'],'==':[3,'n'],'!=':[3,'n'],'<':[3,'n'],'<=':[3,'n'],'>':[3,'n'],'>=':[3,'n'],'::':[4,'d'],'+':[5,'i'],'-':[5,'i'],'*':[6,'i'],'/':[6,'i'],'%':[6,'i']};
+  const copiaTabla=t=>JSON.parse(JSON.stringify(t));
+
+  /* ---- análisis léxico: fichas con posición; una línea sin sangría fuera de paréntesis genera la ficha virtual «sep» ---- */
+  function lex(src,extra){
+    const multi=[...(extra||[]).filter(s=>s.length>1),...SIMB2].sort((a,b)=>b.length-a.length);
+    const uno=new Set([...SIMB1,...(extra||[]).filter(s=>s.length===1)]);
+    const T=[];let i=0,lin=0,col=0,prof=0,ini=true;
+    const meter=(t,v,n)=>{
+      if(col===0&&!ini&&prof===0&&t!=='eof')T.push({t:'sep',v:'',i});
+      T.push({t,v,i});ini=false;i+=n;col+=n;
+      if(v==='('||v==='[')prof++;if((v===')'||v===']')&&prof>0)prof--;
+    };
+    while(i<src.length){
+      const c=src[i];
+      if(c==='\n'){i++;lin++;col=0;continue;}
+      if(c==='\r'){i++;continue;}
+      if(c===' '||c==='\t'){i++;col++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;meter('num',src.slice(i,j),j-i);continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);meter(PAL.has(w)?'kw':'id',w,j-i);continue;}
+      const m=multi.find(s=>src.startsWith(s,i));
+      if(m){meter('sym',m,m.length);continue;}
+      if(uno.has(c)){meter('sym',c,1);continue;}
+      throw errSint(`carácter inesperado «${c}»`);
+    }
+    T.push({t:'eof',v:'',i:src.length});
+    return T;
+  }
+  const descT=t=>t.t==='eof'?'el fin del texto':t.t==='sep'?'una línea nueva sin sangría':'«'+t.v+'»';
+
+  /* ---- análisis sintáctico por descenso recursivo con escalada de precedencia (la tabla es un parámetro) ---- */
+  function analizar(src,tabla,extra){
+    tabla=tabla||TABLA_CEIBA;
+    const ops=Object.keys(tabla).filter(s=>!/^[A-Za-z]/.test(s));
+    const T=lex(src,[...(extra||[]),...ops]);let p=0;
+    const ver=()=>T[p],sig=()=>T[p++];
+    const es=(t,v)=>T[p].t===t&&(v===undefined||T[p].v===v);
+    const esperar=(t,v)=>{if(!es(t,v))throw errSint(`se esperaba «${v}» y llegó ${descT(T[p])}`);return sig();};
+    const nombre=()=>{if(!es('id'))throw errSint(`se esperaba un nombre y llegó ${descT(T[p])}`);return sig().v;};
+    function cabecera(){ // let [rec] nombre {param} =
+      const rec=es('kw','rec')?(sig(),true):false,nom=nombre(),params=[];
+      while(es('id'))params.push(sig().v);
+      esperar('sym','=');return {rec,nom,params};
+    }
+    function expr(){
+      if(es('kw','let')){sig();const h=cabecera(),v=expr();esperar('kw','in');const c=expr();return {nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};}
+      if(es('kw','fun')){sig();const ps=[];while(es('id'))ps.push(sig().v);if(!ps.length)throw errSint(`se esperaba un parámetro después de «fun» y llegó ${descT(ver())}`);esperar('sym','->');return {nodo:'Fun',params:ps,cuerpo:expr()};}
+      if(es('kw','if')){sig();const c=expr();esperar('kw','then');const a=expr();esperar('kw','else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+      return bin(0);
+    }
+    const esOp=t=>t.t==='sym'&&tabla[t.v]!==undefined;
+    function bin(min){
+      let izq=unario();
+      for(;;){
+        const t=ver();if(!esOp(t))break;
+        const [niv,aso]=tabla[t.v];if(niv<min)break;
+        sig();
+        const der=bin(aso==='d'?niv:niv+1);
+        izq={nodo:'Op',op:t.v,izq,der};
+        if(aso==='n'){const s=ver();if(esOp(s)&&tabla[s.v][0]===niv)throw errSint(`«${t.v}» no es asociativo: «a ${t.v} b ${s.v} c» no se puede leer sin paréntesis`);}
+      }
+      return izq;
+    }
+    function unario(){
+      if(es('kw','not')){sig();return {nodo:'Not',e:unario()};}
+      if(es('sym','-')){sig();return {nodo:'Neg',e:unario()};}
+      return aplic();
+    }
+    const empiezaAtomo=t=>t.t==='num'||t.t==='id'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&(t.v==='('||t.v==='['));
+    function aplic(){
+      const f=atomo(),args=[];
+      while(empiezaAtomo(ver()))args.push(atomo());
+      return args.length?{nodo:'App',fn:f,args}:f;
+    }
+    function atomo(){
+      const t=ver();
+      if(t.t==='num'){sig();return {nodo:'Num',n:Number(t.v)};}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){sig();return {nodo:'Bool',b:t.v==='true'};}
+      if(t.t==='id'){sig();return {nodo:'Var',nombre:t.v};}
+      if(t.t==='sym'&&t.v==='('){sig();const e=expr();esperar('sym',')');return e;}
+      if(t.t==='sym'&&t.v==='['){
+        sig();const items=[];
+        if(!es('sym',']')){items.push(expr());while(es('sym',',')){sig();items.push(expr());}}
+        esperar('sym',']');return items.length?{nodo:'Lista',items}:{nodo:'Nil'};
+      }
+      if(t.t==='kw'&&['let','fun','if'].includes(t.v))throw errSint(`«${t.v}» no puede ser un operando suelto: ponlo entre paréntesis, «(${t.v} …)»`);
+      throw errSint(`se esperaba una expresión y llegó ${descT(t)}`);
+    }
+    /* programa: { declaración } expresión; una declaración termina en una línea sin sangría o en el siguiente «let» */
+    function programa(){
+      const decls=[];let final=null;
+      while(es('sep'))sig();
+      while(!es('eof')){
+        if(es('kw','let')){
+          sig();const h=cabecera(),v=expr();
+          if(es('kw','in')){sig();const c=expr();final={nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};break;}
+          decls.push({...h,v});
+          if(es('sep')){while(es('sep'))sig();}
+          else if(!es('kw','let')&&!es('eof'))throw errSint(`la declaración de «${h.nom}» debe terminar con una línea nueva sin sangría; llegó ${descT(ver())}`);
+        }else{final=expr();break;}
+      }
+      if(final===null)throw errSint(decls.length?'el programa termina en una declaración: falta la expresión final':'no hay nada que analizar: escribe una expresión');
+      while(es('sep'))sig();
+      if(!es('eof'))throw errSint(`sobra ${descT(ver())} después de la expresión`);
+      return decls.reduceRight((cuerpo,d)=>({nodo:d.rec?'LetRec':'Let',nombre:d.nom,params:d.params,valor:d.v,cuerpo}),final);
+    }
+    return {programa:programa(),fichas:T.filter(t=>t.t!=='eof'&&t.t!=='sep').length};
+  }
+
+  /* ---- azúcar: del árbol de superficie al núcleo (los nombres de nodo son los del curso) ---- */
+  const FUN=(p,c)=>({nodo:'Fun',param:p,cuerpo:c});
+  const curry=(ps,c)=>ps.reduceRight((a,p)=>FUN(p,a),c);
+  function quitarAzucar(e){
+    const q=quitarAzucar;
+    switch(e.nodo){
+      case 'Num':case 'Bool':case 'Var':case 'Nil':return e;
+      case 'Op':
+        if(e.op==='&&')return {nodo:'If',cond:q(e.izq),entonces:q(e.der),sino:{nodo:'Bool',b:false}};
+        if(e.op==='||')return {nodo:'If',cond:q(e.izq),entonces:{nodo:'Bool',b:true},sino:q(e.der)};
+        if(e.op==='::')return {nodo:'Cons',cabeza:q(e.izq),cola:q(e.der)};
+        return {nodo:'Op',op:e.op,izq:q(e.izq),der:q(e.der)};
+      case 'Not':case 'Neg':return {nodo:e.nodo,e:q(e.e)};
+      case 'If':return {nodo:'If',cond:q(e.cond),entonces:q(e.entonces),sino:q(e.sino)};
+      case 'Let':case 'LetRec':return {nodo:e.nodo,nombre:e.nombre,valor:curry(e.params,q(e.valor)),cuerpo:q(e.cuerpo)};
+      case 'Fun':return curry(e.params,q(e.cuerpo));
+      case 'App':return e.args.reduce((f,a)=>({nodo:'App',fn:f,arg:q(a)}),q(e.fn));
+      case 'Lista':return e.items.reduceRight((cola,x)=>({nodo:'Cons',cabeza:q(x),cola}),{nodo:'Nil'});
+    }
+    throw new Error('nodo desconocido '+e.nodo);
+  }
+  const parsear=(src,tabla,extra)=>quitarAzucar(analizar(src,tabla,extra).programa);
+
+  /* ---- mostrar un árbol como texto de Ceiba, con los paréntesis mínimos ---- */
+  function mostrar(e,p,tabla){
+    tabla=tabla||TABLA_CEIBA;p=p||0;
+    const par=(s,nivel)=>nivel<p?'('+s+')':s;
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':{const [n,a]=tabla[e.op]||[5,'i'];return par(mostrar(e.izq,a==='i'?n:n+1,tabla)+' '+e.op+' '+mostrar(e.der,a==='d'?n:n+1,tabla),n);}
+      case 'Cons':return par(mostrar(e.cabeza,5,tabla)+' :: '+mostrar(e.cola,4,tabla),4);
+      case 'Not':return par('not '+mostrar(e.e,200,tabla),100);
+      case 'Neg':return par('-'+mostrar(e.e,200,tabla),100);
+      case 'If':return par('if '+mostrar(e.cond,0,tabla)+' then '+mostrar(e.entonces,0,tabla)+' else '+mostrar(e.sino,0,tabla),0);
+      case 'Let':return par('let '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'LetRec':return par('let rec '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'Fun':return par('fun '+e.param+' -> '+mostrar(e.cuerpo,0,tabla),0);
+      case 'App':return par(mostrar(e.fn,200,tabla)+' '+mostrar(e.arg,201,tabla),200);
+    }
+    return '?';
+  }
+  /* con todos los paréntesis: deja ver cómo agrupó el analizador */
+  function totalmente(e){
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':return '('+totalmente(e.izq)+' '+e.op+' '+totalmente(e.der)+')';
+      case 'Cons':return '('+totalmente(e.cabeza)+' :: '+totalmente(e.cola)+')';
+      case 'Not':return '(not '+totalmente(e.e)+')';
+      case 'Neg':return '(-'+totalmente(e.e)+')';
+      case 'If':return '(if '+totalmente(e.cond)+' then '+totalmente(e.entonces)+' else '+totalmente(e.sino)+')';
+      case 'Let':return '(let '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'LetRec':return '(let rec '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'Fun':return '(fun '+(e.param!==undefined?e.param:e.params.join(' '))+' -> '+totalmente(e.cuerpo)+')';
+      case 'App':return '('+totalmente(e.fn)+' '+(e.args?e.args.map(totalmente).join(' '):totalmente(e.arg))+')';
+      case 'Lista':return '['+e.items.map(totalmente).join(', ')+']';
+    }
+    return '?';
+  }
+  /* el término con los constructores del curso, p. ej. Op("-", Num 1, Num 2) */
+  function termino(e){
+    const t=termino;
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var "'+e.nombre+'"';
+      case 'Nil':return 'Nil';
+      case 'Op':return 'Op("'+e.op+'", '+t(e.izq)+', '+t(e.der)+')';
+      case 'Cons':return 'Cons('+t(e.cabeza)+', '+t(e.cola)+')';
+      case 'Not':case 'Neg':return e.nodo+'('+t(e.e)+')';
+      case 'If':return 'If('+t(e.cond)+', '+t(e.entonces)+', '+t(e.sino)+')';
+      case 'Let':case 'LetRec':return e.nodo+'("'+e.nombre+'", '+t(e.valor)+', '+t(e.cuerpo)+')';
+      case 'Fun':return 'Fun("'+(e.param||e.params.join(' '))+'", '+t(e.cuerpo)+')';
+      case 'App':return 'App('+t(e.fn)+', '+t(e.arg)+')';
+    }
+    return '?';
+  }
+
+  /* ---- Ceiba 0.1: valores, δ, evaluar y derivaciones ---- */
+  const tipoDe=v=>typeof v==='number'?'int':'bool';
+  const mostrarV=v=>String(v);
+  const trunc=Math.trunc;
+  function deltaBase(op,v1,v2){
+    const aritm=['+','-','*','/','%','<','<=','>','>='];
+    if(aritm.includes(op)){
+      if(typeof v1!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v1)}`);
+      if(typeof v2!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v2)}`);
+      switch(op){
+        case '+':return v1+v2;case '-':return v1-v2;case '*':return v1*v2;
+        case '/':if(v2===0)throw new ErrCeiba('Error: división por cero');return trunc(v1/v2);
+        case '%':if(v2===0)throw new ErrCeiba('Error: división por cero');return v1-v2*trunc(v1/v2);
+        case '<':return v1<v2;case '<=':return v1<=v2;case '>':return v1>v2;case '>=':return v1>=v2;
+      }
+    }
+    if(op==='=='||op==='!='){
+      if(tipoDe(v1)!==tipoDe(v2))throw new ErrCeiba(`Error de tipo: se esperaba ${tipoDe(v1)} y llegó ${tipoDe(v2)}`);
+      return op==='=='?v1===v2:v1!==v2;
+    }
+    throw new ErrCeiba('Error: operador desconocido '+op);
+  }
+  let delta=deltaBase; /* el laboratorio de operadores nuevos lo reemplaza */
+  function fallaIf(v){if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);}
+  function evaluar(e){
+    switch(e.nodo){
+      case 'Num':return e.n;
+      case 'Bool':return e.b;
+      case 'Op':return delta(e.op,evaluar(e.izq),evaluar(e.der));
+      case 'Not':{const v=evaluar(e.e);if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);return !v;}
+      case 'Neg':{const v=evaluar(e.e);if(typeof v!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v)}`);return -v;}
+      case 'If':{const c=evaluar(e.cond);fallaIf(c);return c?evaluar(e.entonces):evaluar(e.sino);}
+      default:throw new ErrCeiba(`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`);
+    }
+  }
+  /* derivación: {regla, e, v, hijos, lado, err, culpable}; si algo falla, el nodo lleva err y no hay valor */
+  function derivar(e){
+    const nodo=(regla,hijos,v,lado)=>({regla,e,v,hijos,lado,err:null});
+    const mal=(regla,hijos,err,culpable)=>({regla,e,v:undefined,hijos,lado:'',err,culpable:!!culpable});
+    const hereda=(regla,hijos)=>{const h=hijos.find(x=>x.err);return h?mal(regla,hijos,h.err,false):null;};
+    switch(e.nodo){
+      case 'Num':return nodo('E-Num',[],e.n);
+      case 'Bool':return nodo('E-Bool',[],e.b);
+      case 'Op':{
+        const a=derivar(e.izq);let r=hereda('E-Op',[a]);if(r)return r;
+        const b=derivar(e.der);r=hereda('E-Op',[a,b]);if(r)return r;
+        try{const v=delta(e.op,a.v,b.v);return nodo('E-Op',[a,b],v,`δ(${e.op}, ${mostrarV(a.v)}, ${mostrarV(b.v)}) = ${mostrarV(v)}`);}
+        catch(x){if(!(x instanceof ErrCeiba))throw x;return mal('E-Op',[a,b],x.message,true);}
+      }
+      case 'Not':case 'Neg':{
+        const a=derivar(e.e);const r=hereda(e.nodo==='Not'?'E-Not':'E-Neg',[a]);if(r)return r;
+        const regla=e.nodo==='Not'?'E-Not':'E-Neg',tipo=e.nodo==='Not'?'boolean':'number';
+        if(typeof a.v!==tipo)return mal(regla,[a],`Error de tipo: se esperaba ${e.nodo==='Not'?'bool':'int'} y llegó ${tipoDe(a.v)}`,true);
+        return nodo(regla,[a],e.nodo==='Not'?!a.v:-a.v);
+      }
+      case 'If':{
+        const c=derivar(e.cond);let r=hereda('E-If',[c]);if(r)return r;
+        if(typeof c.v!=='boolean')return mal('E-If',[c],`Error de tipo: se esperaba bool y llegó ${tipoDe(c.v)}`,true);
+        const regla=c.v?'E-IfV':'E-IfF',rama=derivar(c.v?e.entonces:e.sino);
+        r=hereda(regla,[c,rama]);if(r)return r;
+        return nodo(regla,[c,rama],rama.v);
+      }
+      default:return mal('—',[],`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`,true);
+    }
+  }
+  const postorden=(n,l=[])=>{n.hijos.forEach(h=>postorden(h,l));l.push(n);return l;};
+  const contar=n=>1+n.hijos.reduce((s,h)=>s+contar(h),0);
+  const altura=n=>1+(n.hijos.length?Math.max(...n.hijos.map(altura)):0);
+
+  /* ---- dibujo de árboles en SVG ---- */
+  const CW=7.3; /* ancho de un carácter monoespaciado de 12 px */
+  function disponerArbol(n,hijosDe,medir,gx,gy,prof,lim){
+    const m=medir(n);n._w=m.w;n._h=m.h;n._prof=prof||0;
+    const hs=(lim!==undefined&&n._prof>=lim)?[]:hijosDe(n);
+    n._plegado=hijosDe(n).length>0&&hs.length===0;
+    n._hs=hs;hs.forEach(h=>disponerArbol(h,hijosDe,medir,gx,gy,n._prof+1,lim));
+    const tot=hs.reduce((s,h)=>s+h._sub,0)+gx*Math.max(0,hs.length-1);
+    n._sub=Math.max(n._w,tot);n._tot=tot;n._gx=gx;
+    return n;
+  }
+  function ubicar(n,x0,y0,gy){
+    n._cx=x0+n._sub/2;n._y=y0;
+    let x=x0+(n._sub-n._tot)/2;
+    n._hs.forEach(h=>{ubicar(h,x,y0+n._h+gy,gy);x+=h._sub+n._gx;});
+  }
+  function cajaArbol(n,a){a.push(n);n._hs.forEach(h=>cajaArbol(h,a));return a;}
+
+  const COLORES={ /* clase -> [relleno, borde] con las variables del sitio */
+    val:['var(--c-enl-s)','var(--c-enl)'],op:['var(--c-red-s)','var(--c-red)'],ctl:['var(--c-tra-s)','var(--c-tra)'],
+    nom:['var(--c-fis-s)','var(--c-fis)'],fun:['var(--c-apl-s)','var(--c-apl)'],neutro:['var(--card)','var(--muted)'],mal:['var(--warm-soft)','var(--warm)']};
+  const claseNodo=e=>({Num:'val',Bool:'val',Nil:'val',Var:'nom',Op:'op',Not:'op',Neg:'op',If:'ctl',Let:'nom',LetRec:'nom',Fun:'fun',App:'fun',Cons:'val',Lista:'val'}[e.nodo]||'neutro');
+  function etiquetaAst(e){
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var '+e.nombre;
+      case 'Op':return 'Op "'+e.op+'"';
+      case 'Let':return 'Let '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'LetRec':return 'LetRec '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'Fun':return 'Fun '+(e.param!==undefined?e.param:e.params.join(' '));
+      default:return e.nodo;
+    }
+  }
+  function hijosAst(e){
+    switch(e.nodo){
+      case 'Op':return [['izq',e.izq],['der',e.der]];
+      case 'Not':case 'Neg':return [['e',e.e]];
+      case 'If':return [['cond',e.cond],['entonces',e.entonces],['sino',e.sino]];
+      case 'Let':case 'LetRec':return [['valor',e.valor],['cuerpo',e.cuerpo]];
+      case 'Fun':return [['cuerpo',e.cuerpo]];
+      case 'App':return e.args?[['fn',e.fn],...e.args.map((a,i)=>['arg'+(i+1),a])]:[['fn',e.fn],['arg',e.arg]];
+      case 'Cons':return [['cabeza',e.cabeza],['cola',e.cola]];
+      case 'Lista':return e.items.map((x,i)=>['#'+(i+1),x]);
+    }
+    return [];
+  }
+  const nodosAst=e=>1+hijosAst(e).reduce((s,[,h])=>s+nodosAst(h),0);
+  const profAst=e=>1+Math.max(0,...hijosAst(e).map(([,h])=>profAst(h)));
+  /* dibuja un AST; lim = profundidad máxima visible (undefined: todo) */
+  function svgAst(raiz,lim,aria,pref){
+    const N=x=>({e:x,hijos:hijosAst(x)});
+    const mk=(x,et)=>{const o={e:x,et,hs:hijosAst(x).map(([k,h])=>mk(h,k))};return o;};
+    const R=mk(raiz,'');
+    const medir=n=>({w:Math.max(34,etiquetaAst(n.e).length*CW+16),h:26});
+    disponerArbol(R,n=>n.hs,medir,26,40,0,lim);ubicar(R,10,10,40);
+    const todos=cajaArbol(R,[]);
+    const W=R._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+22;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de sintaxis abstracta')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{
+      const x1=n._cx,y1=n._y+n._h,x2=c._cx,y2=c._y;
+      h+=`<path d="M${x1.toFixed(1)} ${y1}L${x2.toFixed(1)} ${y2}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;
+      if(c.et){const lx=x1+(x2-x1)*.5,ly=y1+(y2-y1)*.5+3;h+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" style="font:500 10px var(--f-display);fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">${ESC(c.et)}</text>`;}
+    }));
+    todos.forEach(n=>{
+      const [f,b]=COLORES[claseNodo(n.e)],t=etiquetaAst(n.e);
+      h+=`<g><title>${ESC(mostrarCorto(n.e))}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${f};stroke:${b};stroke-width:1.5"/><text x="${n._cx.toFixed(1)}" y="${n._y+17}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(t)}</text>`;
+      if(n._plegado){const k=n.hs.reduce((s,c)=>s+nodosAst(c.e),0);h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+n._h+14}" text-anchor="middle" style="font:600 10px var(--f-display);fill:var(--muted)">⋯ +${k}</text>`;}
+      h+='</g>';
+    });
+    return h+'</svg>';
+  }
+  function mostrarCorto(e){try{const s=mostrar(e);return s.length>80?s.slice(0,77)+'…':s;}catch(x){return e.nodo;}}
+
+  /* derivación: cada nodo muestra la regla y «e ⇓ v»; visibles(n) decide cuáles se dibujan; estado(n) = 'hecho'|'pend'|'mal' */
+  function textoNodo(n,st){
+    const s=mostrarCorto(n.e);
+    return s+' ⇓ '+(st==='pend'?'?':n.err?'✗':n.v===undefined?'?':mostrarV(n.v));
+  }
+  function svgDeriv(raiz,vis,estado,aria,pref){
+    const medir=n=>({w:Math.max(76,Math.max(textoNodo(n,estado(n)).length*CW+16,n.regla.length*6.4+16)),h:40});
+    const hijosVis=n=>n.hijos.filter(vis);
+    disponerArbol(raiz,hijosVis,medir,12,36,0,undefined);ubicar(raiz,10,10,36);
+    const todos=cajaArbol(raiz,[]);
+    const W=raiz._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+16;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de derivación')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{h+=`<path d="M${c._cx.toFixed(1)} ${c._y}L${n._cx.toFixed(1)} ${n._y+n._h}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;}));
+    todos.forEach(n=>{
+      const st=estado(n),foco=st==='foco',col=st==='mal'?COLORES.mal:st==='pend'?['var(--card)','var(--muted)']:COLORES[n.regla==='E-Op'||n.regla==='E-Not'||n.regla==='E-Neg'?'op':n.regla.startsWith('E-If')?'ctl':'val'];
+      const regla=st==='pend'?'…':n.regla;
+      h+=`<g><title>${ESC(n.e?mostrar(n.e):'')}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${col[0]};stroke:${foco?'var(--accent)':col[1]};stroke-width:${st==='pend'?1.2:foco?3.4:1.8}${st==='pend'?';stroke-dasharray:4 3':''}"/>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+14}" text-anchor="middle" style="font:700 10px var(--f-display);fill:${col[1]};letter-spacing:.04em">${ESC(regla)}</text>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+31}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(textoNodo(n,st))}</text></g>`;
+    });
+    return h+'</svg>';
+  }
+  const GRUPOS=[['||',['||']],['&&',['&&']],['== !=',['==','!=']],['< <= > >=',['<','<=','>','>=']],['::',['::']],['+',['+']],['-',['-']],['*',['*']],['/ %',['/','%']]];
+  const BASE=[[1,'d'],[2,'d'],[3,'n'],[3,'n'],[4,'d'],[5,'i'],[5,'i'],[6,'i'],[6,'i']];
+  const PRE=[
+    ['Ceiba (la gramática del curso)',BASE],
+    ['Resta asociativa a la derecha',BASE.map((x,i)=>i===6?[5,'d']:x)],
+    ['Resta por encima de *',BASE.map((x,i)=>i===6?[7,'i']:x)],
+    ['Todo lo aritmético en un nivel, a la izquierda',BASE.map((x,i)=>i>=5?[5,'i']:x)],
+    ['Todo lo aritmético en un nivel, a la derecha (como APL)',BASE.map((x,i)=>i>=5?[5,'d']:x)],
+    ['+ más fuerte que *',BASE.map((x,i)=>i===5?[7,'i']:x)],
+    ['Comparaciones asociativas a la izquierda',BASE.map((x,i)=>i===2||i===3?[3,'i']:x)]
+  ];
+  const CHIPS=['1 - 2 * 3 - 4','1 - 2 - 3','1 + 2 * 3','8 / 2 / 2','1 :: 2 :: []','1 < 2 < 3','a || b && c'];
+  const NIV=[1,2,3,4,5,6,7,8,9],ASO=[['i','izquierda'],['d','derecha'],['n','ninguna']];
+  let est=BASE.map(x=>x.slice());
+  const tab=q('#l22-tab');
+  GRUPOS.forEach((g,i)=>{
+    const f=document.createElement('div');f.className='l22-fila';
+    f.innerHTML=`<b>${ESC(g[0])}</b><select id="l22-n${i}" aria-label="Nivel de ${ESC(g[0])}">${NIV.map(n=>`<option value="${n}">nivel ${n}</option>`).join('')}</select><select id="l22-a${i}" aria-label="Asociatividad de ${ESC(g[0])}">${ASO.map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</select>`;
+    tab.appendChild(f);
+    f.querySelector('select[id^="l22-n"]').addEventListener('change',e=>{est[i][0]=Number(e.target.value);pintar();});
+    f.querySelector('select[id^="l22-a"]').addEventListener('change',e=>{est[i][1]=e.target.value;pintar();});
+  });
+  const sp=q('#l22-pre');PRE.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p[0];sp.appendChild(o);});
+  const ch=q('#l22-ch');CHIPS.forEach(c=>{const b=document.createElement('button');b.type='button';b.textContent=c;b.addEventListener('click',()=>{q('#l22-e').value=c;pintar();});ch.appendChild(b);});
+  function sync(){est.forEach((x,i)=>{q('#l22-n'+i).value=x[0];q('#l22-a'+i).value=x[1];});}
+  function tabla(){const t={};GRUPOS.forEach((g,i)=>g[1].forEach(o=>{t[o]=[est[i][0],est[i][1]];}));return t;}
+  function gramatica(t){
+    const nivs=[...new Set(Object.values(t).map(v=>v[0]))].sort((a,b)=>a-b),m=nivs.length;
+    const nom=k=>k<m?'e'+(k+1):'unario';let s='';
+    nivs.forEach((nv,k)=>{
+      const ops=Object.keys(t).filter(o=>t[o][0]===nv),asos=[...new Set(ops.map(o=>t[o][1]))];
+      const lista=ops.map(o=>'"'+o+'"').join(' | '),alt=ops.length>1?'('+lista+')':lista,sig=nom(k+1),yo=nom(k);
+      const a=asos[0];
+      let r=a==='i'?`${yo} ::= ${sig} { ${alt} ${sig} }`:a==='d'?`${yo} ::= ${sig} [ ${alt} ${yo} ]`:`${yo} ::= ${sig} [ ${alt} ${sig} ]`;
+      if(asos.length>1)r+='   (* ojo: asociatividades distintas en un nivel; la gramática real lo prohíbe *)';
+      s+=r+'\n';
+    });
+    return s+'unario ::= "not" unario | "-" unario | aplicación';
+  }
+  function valor(e){
+    try{return {v:evaluar(quitarAzucar(e))};}catch(x){if(!(x instanceof ErrCeiba))throw x;return {err:x.message};}
+  }
+  const txtV=r=>r.err?(r.err.startsWith('Error: Ceiba 0.1')?'sin valor aquí (hay nombres o listas)':r.err):String(r.v);
+  function pintar(){
+    const src=q('#l22-e').value,t=tabla(),sal=q('#l22-out span');
+    q('#l22-gr').textContent=gramatica(t);
+    let A;
+    try{A=analizar(src,t);}catch(e){
+      if(!(e instanceof ErrCeiba))throw e;
+      q('#l22-g').innerHTML='';
+      sal.innerHTML=`<b class="warn">${ESC(e.message)}</b> Con esta tabla el texto no tiene árbol: la gramática lo rechaza.`;return;
+    }
+    const e=A.programa;
+    q('#l22-g').innerHTML=svgAst(e,undefined,'Árbol de sintaxis abstracta con la gramática de la tabla');
+    const r=valor(e);let m=`Se lee <b>${ESC(totalmente(e))}</b>`;
+    if(r.err&&!r.err.startsWith('Error: Ceiba 0.1'))m+=` y al evaluarlo: <b class="warn">${ESC(r.err)}</b>.`;
+    else if(!r.err)m+=` y vale <b class="big">${r.v}</b>.`;
+    else m+='.';
+    try{
+      const B=analizar(src,TABLA_CEIBA).programa,rb=valor(B);
+      if(totalmente(B)!==totalmente(e))m+=` Con la gramática de Ceiba se leería <b>${ESC(totalmente(B))}</b>${rb.err&&rb.err.startsWith('Error: Ceiba 0.1')?'':' y valdría <b>'+ESC(txtV(rb))+'</b>'}: tu tabla cambió el árbol.`;
+      else m+=' Es el mismo árbol que da la gramática de Ceiba.';
+    }catch(x){if(!(x instanceof ErrCeiba))throw x;m+=' (La gramática de Ceiba rechaza este texto.)';}
+    sal.innerHTML=m;
+  }
+  sp.addEventListener('change',()=>{est=PRE[sp.value][1].map(x=>x.slice());sync();pintar();});
+  q('#l22-e').addEventListener('input',pintar);
+  sync();pintar();
+})();
+</script>
+</body>
+</html>

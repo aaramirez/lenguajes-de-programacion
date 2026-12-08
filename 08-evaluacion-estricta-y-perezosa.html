@@ -1,0 +1,1433 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Estricta y perezosa · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="evaluacion-estricta-y-perezosa">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 08 DE 14</span><h1>Estrategias de evaluación: estricta y perezosa</h1><p class="lede">Hasta aquí Ceiba hacía siempre lo mismo al llamar una función: calcular el argumento primero y entregar el resultado. Es una decisión de diseño, no una ley. Este capítulo la pone en una balanza con las otras dos que usan los lenguajes reales, pasar el argumento sin calcular o calcularlo solo cuando se use, y muestra qué se gana (listas infinitas, argumentos que nunca estorban) y qué se paga (memoria, efectos que ocurren cuándo y si quieren). Con un interruptor, Ceiba 0.4 se vuelve perezosa y la lista de todos los primos cabe en tres líneas.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Cuándo se evalúa un argumento: paso por valor, por nombre y por necesidad</h2><div class="analogia"><b>Imagínalo así</b><p>Le pides a un asistente que prepare un informe para el viernes. Hay tres maneras de repartir el trabajo previo. Una: el asistente <b>investiga todo lo que podrías llegar a necesitar</b> antes de empezar, aunque después la mitad no se use. Otra: <b>no investiga nada</b> y, cada vez que el informe menciona un dato, sale a buscarlo de nuevo. La tercera: <b>deja un sobre cerrado</b> por cada dato; la primera vez que lo necesita, lo abre, busca la respuesta, la anota en el sobre y la reutiliza si el dato vuelve a aparecer. Las tres entregan el mismo informe cuando todo sale bien. Difieren en cuánto trabajo hacen, en qué orden y en qué pasa cuando un dato resulta imposible de conseguir.</p></div><div class="prose"><p>Hasta el <a href="05-funciones-y-clausuras.html">capítulo 5</a>, Ceiba evaluaba <code>f e</code> siguiendo la regla <code>E-App</code> de los capítulos <a href="04-ligaduras-y-alcance.html">4</a> y 5: primero el argumento, hasta que fuera un valor, y recién entonces el cuerpo de la función. Ese es el <b>paso por valor</b> (<i>call by value</i>), la estrategia <b>estricta</b> (<i>strict</i>). Pero la regla es solo una de varias posibles, y el lenguaje que diseñas decide cuál. A las que retrasan el cálculo del argumento se las llama <b>perezosas</b> (<i>lazy</i>), y a esa propiedad, <b>pereza</b> (<i>laziness</i>).</p></div><div class="enunciado enunciado-definicion" id="c8-def-estrategias"><p class="enunciado-t"><b>Definición 8.1</b> <span class="nombre">(estrategias de evaluación de argumentos)</span></p><p>Sea <span class="math">\rho \vdash e_1\,e_2 \Downarrow v</span> la evaluación de una aplicación, con <span class="math">\rho \vdash e_1 \Downarrow \langle \lambda x.\,e, \rho' \rangle</span>. Hay tres maneras de ligar <span class="math">x</span> antes de evaluar el cuerpo <span class="math">e</span>:</p><ul><li><b>Por valor</b> (<i>call by value</i>): se evalúa <span class="math">e_2</span> a un valor <span class="math">v_2</span> y se liga <span class="math">x \mapsto v_2</span>. El argumento se evalúa <b>siempre y una vez</b>.</li><li><b>Por nombre</b> (<i>call by name</i>): se liga <span class="math">x</span> a la expresión sin evaluar, junto con su entorno, <span class="math">x \mapsto \langle e_2, \rho \rangle</span>, y cada <b>uso</b> de <span class="math">x</span> la evalúa de nuevo. El argumento se evalúa <b>tantas veces como se use</b>, que puede ser ninguna.</li><li><b>Por necesidad</b> (<i>call by need</i>): igual que por nombre, pero el resultado de la primera evaluación se <b>guarda</b> y los usos siguientes lo reutilizan. El argumento se evalúa <b>a lo más una vez</b>.</li></ul></div><div class="prose"><p>Las dos reglas que cambian, escritas con la misma notación de paso grande del <a href="03-primer-interprete.html">capítulo 3</a>:</p><div class="math-display">\dfrac{\rho \vdash e_1 \Downarrow \langle \lambda x.\,e, \rho' \rangle \qquad \rho \vdash e_2 \Downarrow v_2 \qquad \rho'[x \mapsto v_2] \vdash e \Downarrow v}{\rho \vdash e_1\, e_2 \Downarrow v}\;\textsf{E-App}</div><div class="math-display">\dfrac{\rho \vdash e_1 \Downarrow \langle \lambda x.\,e, \rho' \rangle \qquad \rho'[x \mapsto \langle e_2, \rho \rangle] \vdash e \Downarrow v}{\rho \vdash e_1\, e_2 \Downarrow v}\;\textsf{E-AppN}</div><div class="math-display">\dfrac{\rho(x) = \langle e', \rho' \rangle \qquad \rho' \vdash e' \Downarrow v}{\rho \vdash x \Downarrow v}\;\textsf{E-VarN}</div><p>Fíjate en dónde está la diferencia. En <code>E-App</code> hay una premisa que evalúa <span class="math">e_2</span>; en <code>E-AppN</code> no hay ninguna, y la evaluación de <span class="math">e_2</span> se movió a <code>E-VarN</code>, la regla de la variable, que se ejecuta cada vez que el nombre aparece. Lo que se guarda en el entorno en lugar de un valor es un par <span class="math">\langle e_2, \rho \rangle</span>: una expresión con el entorno donde se escribió, es decir, una clausura sin parámetro. Más adelante la llamaremos <i>thunk</i>.</p><p>Veámoslo con <code>doble</code>, que usa su argumento dos veces, y con <code>ignora</code>, que no lo usa nunca.</p></div><figure class="fig fig-comparacion" id="08-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:720px" role="img" aria-label="Tres estrategias de evaluación aplicadas a doble (2 * 3), donde doble x es x + x. Por valor: se evalúa 2 * 3 una vez, da 6, y se calcula 6 + 6 igual a 12. Por nombre: se pasa la expresión 2 * 3 sin evaluar y se evalúa dos veces, una por cada uso de x, también da 12. Por necesidad: se pasa un thunk pendiente, se evalúa 2 * 3 en el primer uso, se guarda 6, el segundo uso lee el 6 guardado: una sola evaluación. Abajo, ignora (1 / 0) con ignora x igual a 42: por valor da error de división por cero; por nombre y por necesidad dan 42 y el argumento se evalúa 0 veces.">
+<defs><marker id="c8d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c8d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c8d1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c8d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c8d1-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c8d1-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="14" y="10" width="280" height="32" rx="8" class="c-red" />
+<text x="154" y="31" class="t t-xs t-b k-red" text-anchor="middle" >POR VALOR</text>
+<rect x="14" y="54" width="280" height="48" rx="7" class="caja" />
+<text x="26" y="73" class="t t-s t-b" text-anchor="start" >1 · evalúa el argumento</text>
+<text x="26" y="91" class="t t-s t-mono" text-anchor="start" >2 * 3  →  6</text>
+<path d="M154 102L154 112" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d1-r)" />
+<rect x="14" y="112" width="280" height="48" rx="7" class="caja" />
+<text x="26" y="131" class="t t-s t-b" text-anchor="start" >2 · llama a doble</text>
+<text x="26" y="149" class="t t-s t-mono" text-anchor="start" >x ligada al valor 6</text>
+<path d="M154 160L154 170" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d1-r)" />
+<rect x="14" y="170" width="280" height="48" rx="7" class="caja" />
+<text x="26" y="189" class="t t-s t-b" text-anchor="start" >3 · evalúa el cuerpo</text>
+<text x="26" y="207" class="t t-s t-mono" text-anchor="start" >6 + 6  →  12</text>
+<rect x="14" y="288" width="280" height="30" rx="8" class="c-red" />
+<text x="154" y="308" class="t t-s t-b k-red" text-anchor="middle" >«2 * 3» se evaluó 1 vez</text>
+<rect x="310" y="10" width="280" height="32" rx="8" class="c-fis" />
+<text x="450" y="31" class="t t-xs t-b k-fis" text-anchor="middle" >POR NOMBRE</text>
+<rect x="310" y="54" width="280" height="48" rx="7" class="caja" />
+<text x="322" y="73" class="t t-s t-b" text-anchor="start" >1 · llama a doble</text>
+<text x="322" y="91" class="t t-s t-mono" text-anchor="start" >x ligada a ⟨2 * 3, ρ⟩</text>
+<path d="M450 102L450 112" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d1-f)" />
+<rect x="310" y="112" width="280" height="48" rx="7" class="caja" />
+<text x="322" y="131" class="t t-s t-b" text-anchor="start" >2 · primer uso de x</text>
+<text x="322" y="149" class="t t-s t-mono" text-anchor="start" >evalúa 2 * 3  →  6</text>
+<path d="M450 160L450 170" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d1-f)" />
+<rect x="310" y="170" width="280" height="48" rx="7" class="caja" />
+<text x="322" y="189" class="t t-s t-b" text-anchor="start" >3 · segundo uso de x</text>
+<text x="322" y="207" class="t t-s t-mono" text-anchor="start" >evalúa 2 * 3  →  6</text>
+<path d="M450 218L450 228" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d1-f)" />
+<rect x="310" y="228" width="280" height="48" rx="7" class="caja" />
+<text x="322" y="247" class="t t-s t-b" text-anchor="start" >4 · suma</text>
+<text x="322" y="265" class="t t-s t-mono" text-anchor="start" >6 + 6  →  12</text>
+<rect x="310" y="288" width="280" height="30" rx="8" class="c-fis" />
+<text x="450" y="308" class="t t-s t-b k-fis" text-anchor="middle" >«2 * 3» se evaluó 2 veces</text>
+<rect x="606" y="10" width="280" height="32" rx="8" class="c-enl" />
+<text x="746" y="31" class="t t-xs t-b k-enl" text-anchor="middle" >POR NECESIDAD</text>
+<rect x="606" y="54" width="280" height="48" rx="7" class="caja" />
+<text x="618" y="73" class="t t-s t-b" text-anchor="start" >1 · llama a doble</text>
+<text x="618" y="91" class="t t-s t-mono" text-anchor="start" >x ligada a un thunk ℓ</text>
+<path d="M746 102L746 112" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d1-g)" />
+<rect x="606" y="112" width="280" height="48" rx="7" class="caja" />
+<text x="618" y="131" class="t t-s t-b" text-anchor="start" >2 · primer uso de x</text>
+<text x="618" y="149" class="t t-s t-mono" text-anchor="start" >evalúa 2 * 3, guarda 6 en ℓ</text>
+<path d="M746 160L746 170" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d1-g)" />
+<rect x="606" y="170" width="280" height="48" rx="7" class="caja" />
+<text x="618" y="189" class="t t-s t-b" text-anchor="start" >3 · segundo uso de x</text>
+<text x="618" y="207" class="t t-s t-mono" text-anchor="start" >lee el 6 guardado en ℓ</text>
+<path d="M746 218L746 228" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d1-g)" />
+<rect x="606" y="228" width="280" height="48" rx="7" class="caja" />
+<text x="618" y="247" class="t t-s t-b" text-anchor="start" >4 · suma</text>
+<text x="618" y="265" class="t t-s t-mono" text-anchor="start" >6 + 6  →  12</text>
+<rect x="606" y="288" width="280" height="30" rx="8" class="c-enl" />
+<text x="746" y="308" class="t t-s t-b k-enl" text-anchor="middle" >«2 * 3» se evaluó 1 vez</text>
+<rect x="14" y="372" width="872" height="118" rx="10" class="caja" />
+<text x="30" y="396" class="t t-xs t-b k-red" text-anchor="start" >EL ARGUMENTO QUE NADIE USA:  let ignora x = 42  y la llamada  ignora (1 / 0)</text>
+<rect x="30" y="412" width="262" height="62" rx="8" class="c-red" />
+<text x="161" y="432" class="t t-xs t-b k-red" text-anchor="middle" >POR VALOR</text>
+<text x="161" y="452" class="t t-b t-mono" text-anchor="middle" >Error: división por cero</text>
+<text x="161" y="468" class="t t-s t-m" text-anchor="middle" >evalúa 1 / 0 antes de llamar</text>
+<rect x="318" y="412" width="262" height="62" rx="8" class="c-fis" />
+<text x="449" y="432" class="t t-xs t-b k-fis" text-anchor="middle" >POR NOMBRE</text>
+<text x="449" y="452" class="t t-b t-mono" text-anchor="middle" >42</text>
+<text x="449" y="468" class="t t-s t-m" text-anchor="middle" >el argumento se evalúa 0 veces</text>
+<rect x="606" y="412" width="262" height="62" rx="8" class="c-enl" />
+<text x="737" y="432" class="t t-xs t-b k-enl" text-anchor="middle" >POR NECESIDAD</text>
+<text x="737" y="452" class="t t-b t-mono" text-anchor="middle" >42</text>
+<text x="737" y="468" class="t t-s t-m" text-anchor="middle" >el argumento se evalúa 0 veces</text>
+</svg></div><figcaption><b>Las tres estrategias sobre <code>doble (2 * 3)</code> y sobre <code>ignora (1 / 0)</code>.</b> Cada columna sigue una estrategia, de arriba abajo. Por valor, <code>2 * 3</code> se calcula antes de llamar y una sola vez. Por nombre, la expresión viaja sin calcular y se calcula en cada uno de los dos usos de <code>x</code>, es decir, dos veces. Por necesidad, el primer uso calcula y guarda el 6 en el thunk, y el segundo uso solo lo lee. En la franja inferior, el argumento <code>1 / 0</code> de <code>ignora</code>: por valor se evalúa y falla, y por nombre y por necesidad nunca se toca.</figcaption></figure><div class="prose"><p>Los tres cálculos dan 12 en el primer caso, así que no hay una estrategia «correcta». Hay una <b>cuenta</b> distinta, y con ella un comportamiento distinto cuando el argumento falla, no termina o tiene un efecto. En <code>ignora (1 / 0)</code>, por valor se produce <code>Error: división por cero</code> y por nombre o por necesidad el resultado es 42: el argumento nunca se mira, así que su error nunca ocurre.</p><div class="tbl"><table><thead><tr><th></th><th>Por valor</th><th>Por nombre</th><th>Por necesidad</th></tr></thead><tbody><tr><td>¿Cuándo se evalúa el argumento?</td><td>Antes de llamar</td><td>En cada uso</td><td>En el primer uso</td></tr><tr><td>¿Cuántas veces?</td><td>Exactamente 1</td><td>0, 1 o más</td><td>0 o 1</td></tr><tr><td>¿Qué se guarda en el marco?</td><td>Un valor</td><td>Expresión y entorno</td><td>Un <i>thunk</i> con memoria</td></tr><tr><td><code>ignora (1 / 0)</code></td><td>Error</td><td>42</td><td>42</td></tr><tr><td>Lenguajes típicos</td><td>C, Java, OCaml, Python, Ceiba 0.3</td><td>ALGOL (<i>Algorithmic Language</i>) 60 con su paso por nombre, macros</td><td>Haskell, <code>lazy</code> de OCaml</td></tr></tbody></table></div></div><div class="lab" id="08-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Cambia la estrategia del intérprete de Ceiba y cuenta cuántas veces se evalúa cada argumento</h3></div><p class="hint">Elige un programa de ejemplo o edita el tuyo: por omisión está <code>primos.ceiba</code>. La figura muestra, en tres colores, cuántas veces se evaluó cada argumento compuesto con cada estrategia. Pulsa los botones para leer la descripción de una estrategia. Empieza con <code>doble (2 * 3)</code>: 1, 2 y 1. Sigue con los cuatro <code>doble</code> anidados y observa las potencias de 2. Con <code>ignora (1 / 0)</code> mira cómo la misma llamada da error o 42. Y con <code>primos.ceiba</code> fíjate en que por necesidad la cuenta coincide con la estricta, pero por nombre <code>a + 1</code> se evalúa miles de veces.</p><style>
+[id="08-lab-1"] .l81-src{font:500 .85rem/1.45 var(--f-mono);width:100%;box-sizing:border-box;min-height:8rem;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;tab-size:2}
+[id="08-lab-1"] .l81-fig{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="08-lab-1"] .l81-fig svg{display:block;width:100%;height:auto;min-width:600px}
+[id="08-lab-1"] .l81-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="08-lab-1"] .l81-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+[id="08-lab-1"] .btns button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="l81-sel" aria-label="Programa de ejemplo"></select>
+  </label>
+</div>
+<textarea class="l81-src" id="l81-src" spellcheck="false" aria-label="Programa de Ceiba"></textarea>
+<div class="btns" role="group" aria-label="Estrategia que se describe abajo">
+  <button type="button" data-e="valor" aria-pressed="false">Por valor (estricta)</button>
+  <button type="button" data-e="nombre" aria-pressed="false">Por nombre</button>
+  <button type="button" data-e="necesidad" aria-pressed="true">Por necesidad (con memoria)</button>
+</div>
+<div class="l81-ley"><span><i style="background:var(--c-red-s);border-color:var(--c-red)"></i>por valor</span><span><i style="background:var(--c-fis-s);border-color:var(--c-fis)"></i>por nombre</span><span><i style="background:var(--c-enl-s);border-color:var(--c-enl)"></i>por necesidad</span><span>Escala logarítmica: cada barra lleva su número exacto.</span></div>
+<div class="l81-fig" id="l81-g"></div>
+<div class="readout texto" id="l81-out" aria-live="polite"><span></span></div>
+<p class="hint">La figura cuenta cuántas veces se evaluó la expresión de cada argumento compuesto (los literales y los nombres no hacen trabajo). Por valor, una vez por llamada, aunque el argumento no se use. Por nombre, una vez por cada uso. Por necesidad, a lo sumo una vez y solo si se usa. Una barra marcada con ✗ pertenece a una estrategia que no terminó.</p></div><div class="prose"><p>Una pregunta natural es por qué casi todos los lenguajes eligen valor. Hay dos razones prácticas. Con valor es fácil saber <b>cuándo</b> ocurre cada efecto y cuánta memoria ocupa un programa, porque el orden de evaluación es el orden en que se lee. Y es la estrategia más barata de implementar, sin estructuras adicionales. La pereza, en cambio, compra expresividad al precio de ese razonamiento, como veremos en la quinta sección.</p><p>Pero ningún lenguaje estricto es estricto en todo. <code>&amp;&amp;</code>, <code>||</code> y <code>if</code> evalúan solo el operando o la rama que necesitan: <code>n &gt;= 2 &amp;&amp; sin_divisor 2</code> en <code>es_primo</code> no llama a <code>sin_divisor</code> si <code>n &lt; 2</code>. En Ceiba <code>a &amp;&amp; b</code> es azúcar de <code>if a then b else false</code>, y por eso su segundo argumento no puede ser un argumento de función común: una función estricta lo evaluaría siempre. Estas «formas especiales» son pereza dentro de un lenguaje estricto. No se pueden escribir como funciones comunes, y esa limitación es justamente lo que un lenguaje perezoso levanta: allí <code>y</code> y <code>o</code> sí son funciones.</p></div></section>
+<section><h2>Orden aplicativo y orden normal en el cálculo lambda</h2><div class="prose"><p>En el <a href="06-calculo-lambda.html">capítulo 6</a> la reducción <span class="math">\beta</span> no decía <b>cuál</b> redex reducir cuando hay varios. Las dos estrategias clásicas lo eligen así:</p><ul><li><b>Orden normal</b> (<i>normal order</i>): siempre el redex (<i>reducible expression</i>, subtérmino de la forma <span class="math">(\lambda x.\,M)\,N</span>) <b>más externo y más a la izquierda</b>. Sustituye el argumento sin tocarlo, como por nombre.</li><li><b>Orden aplicativo</b> (<i>applicative order</i>): siempre el redex <b>más interno y más a la izquierda</b>. Reduce los argumentos antes de la aplicación, como por valor.</li></ul><p>Una diferencia sutil: ambos, tal como se escriben en el cálculo lambda, reducen también <b>dentro</b> de un <span class="math">\lambda</span>, mientras que un intérprete como el de Ceiba se detiene al llegar a una clausura, y no evalúa el cuerpo de una función hasta que se la llama. Se dice que el intérprete llega a una <b>forma normal débil de cabeza</b> (<i>weak head normal form</i>), un valor listo, y no a una <b>forma normal</b> (<i>normal form</i>) completa, un término sin ningún redex. Para los argumentos de este capítulo la diferencia no importa; importa dónde se evalúa el argumento.</p></div><figure class="fig fig-esquema" id="08-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:720px" role="img" aria-label="El término (λx. λy. y) Ω, donde Ω es (λz. z z)(λz. z z). A la izquierda, orden normal: se reduce el redex más externo y a la izquierda, el que aplica λx a Ω, y en un paso queda λy. y, que está en forma normal. A la derecha, orden aplicativo: se reduce primero el redex más interno, Ω, que se reduce a sí mismo una y otra vez; nunca se llega a la forma normal. Abajo, el teorema de Church-Rosser: si dos caminos terminan, llegan al mismo término.">
+<defs><marker id="c8d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c8d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c8d2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c8d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c8d2-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c8d2-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="14" y="10" width="430" height="34" rx="8" class="c-enl" />
+<text x="229" y="32" class="t t-xs t-b k-enl" text-anchor="middle" >ORDEN NORMAL: el redex más externo, a la izquierda</text>
+<rect x="456" y="10" width="430" height="34" rx="8" class="c-apl" />
+<text x="671" y="32" class="t t-xs t-b k-apl" text-anchor="middle" >ORDEN APLICATIVO: el redex más interno</text>
+<rect x="40" y="70" width="378" height="50" rx="8" class="caja" />
+<rect x="98" y="78" width="250" height="34" rx="6" class="c-enl" />
+<text x="229" y="101" class="t t-b t-mono" text-anchor="middle" >(λx. λy. y)  Ω</text>
+<text x="229" y="140" class="t t-s t-m" text-anchor="middle" >el redex es el término entero</text>
+<path d="M229 150L229 206" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d2-g)" />
+<text x="262" y="182" class="t t-s" text-anchor="start" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">β: x := Ω (Ω no se evalúa)</text>
+<rect x="120" y="212" width="218" height="46" rx="8" class="caja" />
+<text x="229" y="242" class="t t-b t-mono" text-anchor="middle" >λy. y</text>
+<rect x="70" y="282" width="318" height="62" rx="8" class="c-enl" />
+<text x="229" y="305" class="t t-s t-b k-enl" text-anchor="middle" >forma normal</text>
+<text x="229" y="322" class="t t-s t-b k-enl" text-anchor="middle" >en 1 paso: el programa termina</text>
+<rect x="482" y="70" width="378" height="50" rx="8" class="caja" />
+<text x="555" y="101" class="t t-b t-mono" text-anchor="middle" >(λx. λy. y)</text>
+<rect x="620" y="78" width="208" height="34" rx="6" class="c-apl" />
+<text x="724" y="101" class="t t-b t-mono" text-anchor="middle" >(λz. z z)(λz. z z)</text>
+<text x="671" y="140" class="t t-s t-m" text-anchor="middle" >el redex de Ω es más interno</text>
+<path d="M671 150L671 206" class="ln s-apl" style="stroke-width:1.6" marker-end="url(#c8d2-a)" />
+<text x="705" y="182" class="t t-s" text-anchor="start" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">β: z := (λz. z z)</text>
+<rect x="482" y="212" width="378" height="50" rx="8" class="caja" />
+<text x="555" y="243" class="t t-b t-mono" text-anchor="middle" >(λx. λy. y)</text>
+<rect x="620" y="220" width="208" height="34" rx="6" class="c-apl" />
+<text x="724" y="243" class="t t-b t-mono" text-anchor="middle" >(λz. z z)(λz. z z)</text>
+<path d="M860 238C898 238 898 150 862 100" class="ln ln-d s-apl" style="stroke-width:1.6" marker-end="url(#c8d2-a)" />
+<text x="878" y="276" class="t t-s t-m" text-anchor="end" >otra vez</text>
+<rect x="512" y="290" width="318" height="62" rx="8" class="c-apl" />
+<text x="671" y="313" class="t t-s t-b k-apl" text-anchor="middle" >nunca llega a la forma normal</text>
+<text x="671" y="330" class="t t-s t-b k-apl" text-anchor="middle" >el programa no termina</text>
+<rect x="14" y="376" width="872" height="80" rx="10" class="caja" />
+<text x="30" y="400" class="t t-xs t-b k-red" text-anchor="start" >CHURCH-ROSSER (capítulo 6)</text>
+<text x="30" y="422" class="t t-s" text-anchor="start" >Si dos caminos de reducción terminan, terminan en el mismo término. El orden normal siempre encuentra la forma</text>
+<text x="30" y="440" class="t t-s" text-anchor="start" >normal cuando existe; el aplicativo puede perderse en un argumento que el resultado nunca iba a usar.</text>
+</svg></div><figcaption><b>Dos órdenes sobre el mismo término.</b> El término <span class="math">(\lambda x.\,\lambda y.\,y)\,\Omega</span> aplica una función que ignora su primer argumento a <span class="math">\Omega = (\lambda z.\,z\,z)(\lambda z.\,z\,z)</span>, que se reduce a sí mismo para siempre. A la izquierda, el orden normal reduce el redex externo, sin mirar a <span class="math">\Omega</span>, y en un paso llega a <span class="math">\lambda y.\,y</span>. A la derecha, el orden aplicativo empieza por el redex interno, <span class="math">\Omega</span>, y se queda reduciéndolo sin llegar a ninguna forma normal.</figcaption></figure><div class="prose"><p>La figura es la versión de cálculo lambda del <code>ignora (1 / 0)</code> de la sección anterior, con el error de división cambiado por un bucle. Y plantea la pregunta de fondo: si dos estrategias pueden diferir en si terminan, ¿pueden diferir en <b>qué</b> resultado dan? La respuesta es no, y sale del capítulo anterior.</p></div><div class="enunciado enunciado-teorema" id="c8-teo-unicidad"><p class="enunciado-t"><b>Teorema 8.2</b> <span class="nombre">(unicidad de la forma normal)</span></p><p>Si <span class="math">M \to_\beta^* N_1</span> y <span class="math">M \to_\beta^* N_2</span> y tanto <span class="math">N_1</span> como <span class="math">N_2</span> están en forma normal, entonces <span class="math">N_1 =_\alpha N_2</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c8-teo-unicidad">Teorema 8.2</a></summary><p>Por el teorema de Church-Rosser del <a href="06-calculo-lambda.html">capítulo 6</a>, existe un término <span class="math">P</span> con <span class="math">N_1 \to_\beta^* P</span> y <span class="math">N_2 \to_\beta^* P</span>. Una forma normal no tiene ningún redex, así que de <span class="math">N_1</span> no se puede reducir nada: la única secuencia de reducciones que sale de él es la de longitud cero y <span class="math">P =_\alpha N_1</span>. Con el mismo argumento, <span class="math">P =_\alpha N_2</span>. Entonces <span class="math">N_1 =_\alpha N_2</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Todos los caminos que terminan terminan en lo mismo. Falta saber <b>quién</b> termina. Para eso hace falta un resultado más fuerte, de Curry y Feys (1958), que aquí se enuncia sin demostrar porque la prueba pasa por «secuencias estándar» que escapan de este curso (se encuentra en Barendregt, <i>The Lambda Calculus</i>, 1984, §13.2).</p></div><div class="enunciado enunciado-teorema" id="c8-teo-normalizacion"><p class="enunciado-t"><b>Teorema 8.3</b> <span class="nombre">(de normalización (Curry y Feys))</span></p><p>Si <span class="math">M</span> tiene una forma normal, la secuencia de reducciones que elige siempre el redex más externo y más a la izquierda (orden normal) termina en ella.</p></div><div class="enunciado enunciado-teorema" id="c8-cor-aplicativo"><p class="enunciado-t"><b>Teorema 8.4</b> <span class="nombre">(el orden aplicativo no encuentra más)</span></p><p>Si el orden aplicativo lleva <span class="math">M</span> a una forma normal <span class="math">N</span>, el orden normal también termina, y llega a la misma <span class="math">N</span>. Lo recíproco es falso.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c8-cor-aplicativo">Teorema 8.4</a></summary><p>Si el orden aplicativo termina en <span class="math">N</span>, entonces <span class="math">M \to_\beta^* N</span> con <span class="math">N</span> en forma normal, o sea que <span class="math">M</span> <b>tiene</b> forma normal. Por el teorema <a class="ref" href="#c8-teo-normalizacion">Teorema 8.3</a>, el orden normal termina en alguna forma normal <span class="math">N'</span>. Como <span class="math">N</span> y <span class="math">N'</span> son formas normales de <span class="math">M</span>, el teorema <a class="ref" href="#c8-teo-unicidad">Teorema 8.2</a> da <span class="math">N =_\alpha N'</span>. Para la afirmación recíproca basta el término de la figura: <span class="math">(\lambda x.\,\lambda y.\,y)\,\Omega</span> tiene forma normal <span class="math">\lambda y.\,y</span>, que el orden normal alcanza en un paso, y el aplicativo no termina. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Resumido en una frase: <b>el orden normal termina en todos los casos en que algún orden termina, y el aplicativo es más barato pero se puede perder</b>. En Ceiba esto se traduce en el patrón del capítulo: la estrategia cambia qué programas terminan, no lo que calculan los que terminan. Una advertencia sobre lo que sí cambia al pasar al lenguaje real: ese teorema habla de cálculo lambda puro, sin errores ni efectos. Con un error como la división por cero o con un <code>imprimir</code>, «lo que calculan» deja de ser solo el valor.</p><p>Plotkin (1975) mostró que el cálculo lambda «por valor» y «por nombre» son en realidad dos cálculos distintos, cada uno con su propia teoría de ecuaciones: el de valor restringe la regla <span class="math">\beta</span> a argumentos que ya son valores, y el de nombre la deja sin restricción, tal como la definió Church.</p></div></section>
+<section><h2><i>Thunks</i> y memorización: cómo se implementa la pereza</h2><div class="prose"><p>El par <span class="math">\langle e_2, \rho \rangle</span> de <code>E-AppN</code> ya existe en el intérprete: es una clausura sin parámetro, un trozo de código que espera su entorno. A una clausura así, creada para <b>retrasar</b> un cálculo, se le llama <b>thunk</b> (la palabra nace en las implementaciones de ALGOL 60, hacia 1960, donde los argumentos por nombre se compilaban como pequeños fragmentos de código; la anécdota habitual es que es un pasado juguetón de <i>think</i>, «pensar»).</p><p>El paso de nombre a necesidad es un solo campo más: guardar el resultado. A eso se llama <b>memorización</b> (<i>memoization</i>, o <i>sharing</i>, compartir): el thunk <b>recuerda</b> su valor. Un thunk tiene tres estados.</p></div><figure class="fig fig-esquema" id="08-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 520" style="min-width:720px" role="img" aria-label="El ciclo de vida de un thunk. Un thunk pendiente guarda la expresión y su entorno. Al forzarlo por primera vez pasa a forzando, un estado marcado mientras se evalúa la expresión. Al terminar queda listo con el valor guardado, y cada forzado posterior devuelve ese valor sin evaluar nada. Si se fuerza otra vez desde adentro, mientras sigue en forzando, hay un bucle y se informa un error. Abajo, dos nombres x e y apuntan al mismo thunk: así se comparte el trabajo. Por nombre no existe el estado listo: cada forzado vuelve a evaluar.">
+<defs><marker id="c8d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c8d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c8d3-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c8d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c8d3-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c8d3-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<g transform="translate(0 36)">
+<rect x="30" y="40" width="210" height="100" rx="10" class="c-fis" />
+<text x="135" y="62" class="t t-xs t-b k-fis" text-anchor="middle" >PENDIENTE</text>
+<text x="135" y="92" class="t t-mono t-s" text-anchor="middle" >⟨ expr, ρ ⟩</text>
+<text x="135" y="112" class="t t-mono t-s" text-anchor="middle" >todavía sin valor</text>
+<rect x="345" y="40" width="210" height="100" rx="10" class="c-red" />
+<text x="450" y="62" class="t t-xs t-b k-red" text-anchor="middle" >FORZANDO</text>
+<text x="450" y="92" class="t t-mono t-s" text-anchor="middle" >evalúa expr en ρ</text>
+<text x="450" y="112" class="t t-mono t-s" text-anchor="middle" >marcado: «agujero negro»</text>
+<rect x="660" y="40" width="210" height="100" rx="10" class="c-enl" />
+<text x="765" y="62" class="t t-xs t-b k-enl" text-anchor="middle" >LISTO</text>
+<text x="765" y="92" class="t t-mono t-s" text-anchor="middle" >valor v</text>
+<text x="765" y="112" class="t t-mono t-s" text-anchor="middle" >expr y ρ se pueden soltar</text>
+<path d="M240 90L345 90" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d3-f)" />
+<text x="292" y="80" class="t t-s t-b" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">forzar</text>
+<text x="292" y="112" class="t t-s t-m" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">1.ª vez</text>
+<path d="M555 90L660 90" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d3-g)" />
+<text x="607" y="80" class="t t-s t-b" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">guarda v</text>
+<text x="607" y="112" class="t t-s t-m" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">termina</text>
+<path d="M720 38C720 -6 840 -6 840 36" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d3-g)" />
+<text x="780" y="-10" class="t t-s t-b k-enl" text-anchor="middle" >forzar otra vez: devuelve v</text>
+<rect x="330" y="190" width="240" height="60" rx="8" class="caja" />
+<text x="450" y="214" class="t t-s t-b" text-anchor="middle" >forzar desde adentro:</text>
+<text x="450" y="232" class="t t-s t-b" text-anchor="middle" >Error: bucle (let rec x = x + 1)</text>
+<path d="M450 142L450 190" class="ln ln-d s-red" style="stroke-width:1.6" marker-end="url(#c8d3-r)" />
+<text x="14" y="285" class="t t-xs t-b k-red" text-anchor="start" >COMPARTIR: DOS NOMBRES, UN SOLO THUNK</text>
+<rect x="60" y="310" width="120" height="40" rx="8" class="caja" />
+<text x="120" y="335" class="t t-mono t-b" text-anchor="middle" >x  (1.er uso)</text>
+<rect x="60" y="372" width="120" height="40" rx="8" class="caja" />
+<text x="120" y="397" class="t t-mono t-b" text-anchor="middle" >y  (2.º uso)</text>
+<rect x="330" y="330" width="230" height="60" rx="10" class="c-enl" />
+<text x="445" y="353" class="t t-mono t-b" text-anchor="middle" >thunk ℓ</text>
+<text x="445" y="373" class="t t-mono t-b" text-anchor="middle" >listo: 6</text>
+<path d="M180 330L330 352" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d3-g)" />
+<path d="M180 392L330 372" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d3-g)" />
+<rect x="640" y="310" width="246" height="110" rx="8" class="caja" />
+<text x="763" y="336" class="t t-s" text-anchor="middle" >Por nombre no hay estado</text>
+<text x="763" y="355" class="t t-s" text-anchor="middle" >«listo»: cada forzar vuelve a</text>
+<text x="763" y="374" class="t t-s" text-anchor="middle" >pendiente y recalcula</text>
+<text x="763" y="393" class="t t-s" text-anchor="middle" >(en la figura, ℓ no existiría)</text>
+</g>
+</svg></div><figcaption><b>El ciclo de vida de un thunk.</b> Pendiente guarda la expresión y el entorno. Al forzarlo por primera vez pasa a «forzando» mientras se evalúa la expresión, y al terminar queda «listo» con el valor guardado. Los forzados siguientes devuelven ese valor sin evaluar nada. Si dentro de su propia evaluación alguien lo fuerza otra vez, el programa depende de sí mismo y se informa un bucle. Abajo, el efecto del sharing: dos nombres que apuntan al mismo thunk comparten el trabajo.</figcaption></figure><div class="prose"><p>El intérprete de referencia en TypeScript necesita tres cambios. Primero, lo que se guarda en un marco o en una celda de lista deja de ser un <code>Valor</code> y pasa a ser un <code>Diferido</code>: un valor o un thunk.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Diferido = Valor | Thunk;</span>
+<span class="ln">type Thunk = {</span>
+<span class="ln">  clase: "thunk";</span>
+<span class="ln">  estado: "pendiente" | "forzando" | "listo";</span>
+<span class="ln">  expr: Expr;</span>
+<span class="ln">  entorno: Entorno;</span>
+<span class="ln">  valor?: Valor;</span>
+<span class="ln">};</span>
+<span class="ln"></span>
+<span class="ln">function crearThunk(expr: Expr, entorno: Entorno): Thunk {</span>
+<span class="ln">  return { clase: "thunk", estado: "pendiente", expr, entorno };</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function forzar(d: Diferido): Valor {</span>
+<span class="ln">  if (typeof d !== "object" || d.clase !== "thunk") return d as Valor;</span>
+<span class="ln">  if (d.estado === "listo") return d.valor!;</span>
+<span class="ln">  if (d.estado === "forzando") throw new Error("Error: el valor depende de sí mismo (bucle)");</span>
+<span class="ln">  d.estado = "forzando";</span>
+<span class="ln">  const v = evaluar(d.expr, d.entorno);</span>
+<span class="ln">  d.valor = v;</span>
+<span class="ln">  d.estado = "listo";</span>
+<span class="ln">  return v;</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 23 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Segundo, la variable, que ahora <b>fuerza</b> al usarse. Tercero, la aplicación, que deja de evaluar el argumento. El resto de <code>evaluar</code> no cambia:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">case "Var": return forzar(buscar(entorno, e.nombre));</span>
+<span class="ln">case "App": {</span>
+<span class="ln">  const f = evaluar(e.fn, entorno) as Clausura;</span>
+<span class="ln">  const arg = crearThunk(e.arg, entorno);        // antes: evaluar(e.arg, entorno)</span>
+<span class="ln">  return evaluar(f.cuerpo, { nombre: f.param, valor: arg, padre: f.entorno });</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Para obtener <b>nombre</b> en lugar de <b>necesidad</b> bastaría no escribir <code>d.valor = v</code> ni cambiar el estado: cada <code>forzar</code> volvería a evaluar <code>d.expr</code>. Es la diferencia de dos líneas entre las dos estrategias, y es lo que hace el interruptor del laboratorio.</p><p>El estado «forzando» sirve para algo más que para ser prolijo. En modo perezoso (0.4), <code>let rec</code> admite cualquier expresión a la derecha, no solo una función, como en Haskell; en modo estricto sigue valiendo el error del capítulo 5, <code>Error: let rec solo admite una función a la derecha</code>. Entonces, en <code>let rec x = x + 1 in x</code>, el valor de <code>x</code> depende de <code>x</code>. Por nombre, el intérprete se llamaría a sí mismo sin parar. Por necesidad, el segundo <code>forzar</code> encuentra al thunk en «forzando» y puede decir exactamente lo que pasa. Haskell hace lo mismo y lo llama, en el compilador de GHC (<i>Glasgow Haskell Compiler</i>), <i>black hole</i> (agujero negro): imprime <code>&lt;&lt;loop&gt;&gt;</code>.</p><p>¿Cuánto cuesta no memorizar? Lo podemos contar con un ejemplo exacto. Sea <span class="math">d_0 = 1</span> y <span class="math">d_{k+1} = \texttt{doble}\ d_k</span> (que es <span class="math">d_k + d_k</span> con <code>doble x = x + x</code>), de modo que <span class="math">d_n</span> vale <span class="math">2^n</span>.</p></div><div class="enunciado enunciado-teorema" id="c8-prop-doble"><p class="enunciado-t"><b>Teorema 8.5</b> <span class="nombre">(el costo de no recordar)</span></p><p>Para evaluar <span class="math">d_n</span> con <span class="math">n \ge 1</span>, la expresión <span class="math">d_k</span> (con <span class="math">1 \le k &lt; n</span>) que aparece como argumento se evalúa <b><span class="math">2^{n-k}</span> veces</b> por nombre, y <b>una vez</b> por valor y por necesidad. En total se hacen <span class="math">2^n - 1</span> sumas por nombre y <span class="math">n</span> por valor o por necesidad.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c8-prop-doble">Teorema 8.5</a></summary><p>Sea <span class="math">c_k</span> el número de veces que se evalúa la expresión <span class="math">d_k</span>. Evaluar <span class="math">d_n</span> lo hacemos una vez: <span class="math">c_n = 1</span>. Evaluar <span class="math">d_k = \texttt{doble}\ d_{k-1}</span>, para <span class="math">k \ge 1</span>, ejecuta el cuerpo <code>x + x</code>, con dos usos de <code>x</code>; por nombre cada uso evalúa <span class="math">d_{k-1}</span> de nuevo. Así, cada evaluación de <span class="math">d_k</span> produce exactamente dos de <span class="math">d_{k-1}</span>, y <span class="math">c_{k-1} = 2c_k</span>. Por inducción descendente, <span class="math">c_k = 2^{n-k}</span>. Cada evaluación de <span class="math">d_k</span> con <span class="math">k \ge 1</span> hace una suma, y el total es <span class="math">\sum_{k=1}^{n} 2^{n-k} = 2^n - 1</span>. Por valor, el argumento se evalúa una vez al llamar, y por necesidad una vez al primer uso, y la segunda lectura devuelve el valor guardado: <span class="math">c_k = 1</span> y hay <span class="math">n</span> sumas. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Con <span class="math">n = 4</span>, los cuatro <code>doble</code> anidados del laboratorio: por nombre, <span class="math">d_3</span>, <span class="math">d_2</span> y <span class="math">d_1</span> se evalúan 2, 4 y 8 veces y se hacen 15 sumas; por valor o necesidad, 1 vez cada una y 4 sumas. Con 30 <code>doble</code> anidados, por nombre se harían más de mil millones de sumas. Por eso casi nadie ofrece paso por nombre «puro» (ALGOL 60 lo tenía, con la consecuencia de cálculos repetidos) y los lenguajes perezosos usan necesidad.</p></div></section>
+<section><h2>Estructuras infinitas: la lista de todos los primos en Ceiba perezoso</h2><div class="prose"><p>Ceiba 0.4 no agrega sintaxis: agrega un <b>modo</b> del intérprete. Se invoca con <code>ceiba --perezoso</code>, y en los laboratorios hay un interruptor. En modo perezoso, por necesidad:</p><ul><li>el argumento de una función es un thunk, y <code>let x = e in …</code> también liga <code>x</code> a un thunk;</li><li>los dos campos de <code>x :: xs</code> son thunks: construir una celda <b>no evalúa</b> la cabeza ni la cola;</li><li>siguen siendo estrictos la condición del <code>if</code>, los operandos de <code>+ - * / %</code>, de las comparaciones y <code>not</code>, y las primitivas <code>cabeza</code>, <code>cola</code> y <code>es_vacia</code>, que necesitan ver la celda para responder.</li></ul><p>Ese último punto es lo que mueve el cálculo: nada se evalúa hasta que una operación estricta <b>lo pide</b>. Con esa única regla ya escribimos lo que antes era imposible, una lista de todos los números a partir de <span class="math">n</span>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec desde n = n :: desde (n + 1)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En un lenguaje estricto esa definición no sirve para nada: <code>desde 2</code> calcula <code>desde 3</code> antes de devolver nada, y <code>desde 3</code> calcula <code>desde 4</code>, sin terminar nunca (el laboratorio de la sección 1 lo muestra con la lista de todos los enteros). En modo perezoso, <code>desde 2</code> es una celda con el 2 y un thunk pendiente, <code>⟨desde (n + 1)⟩</code>, que se queda ahí hasta que alguien pida la cola. Para sacar un trozo se necesita un <b>consumidor</b> (<i>consumer</i>), el código que pide los elementos, y que <b>pare</b>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec tomar k xs =</span>
+<span class="ln">  if k == 0 then [] else cabeza xs :: tomar (k - 1) (cola xs)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Y con el <code>filter</code> y el <code>es_primo</code> de siempre queda <code>primos.ceiba</code> sin el límite fijo de 30:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">tomar 10 (filter es_primo (desde 2))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La lista inicial era <code>rango 1 30</code>; el 30 era una decisión del <b>productor</b> (<i>producer</i>), el código que genera los elementos: había que adivinar hasta dónde generar. Con <code>desde</code>, el productor es infinito y el <b>consumidor</b>, <code>tomar</code>, decide cuánto. John Hughes defendió en «Why Functional Programming Matters» (1989) que esa separación entre generar y consumir es la ganancia de modularidad más importante de la pereza.</p></div><figure class="fig fig-flujo" id="08-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 600" style="min-width:720px" role="img" aria-label="Diagrama de secuencia de tomar 2 (filter es_primo (desde 2)) en Ceiba perezoso. Los tres participantes son tomar, filter y desde, y el trabajo avanza solo cuando alguien pide un valor. Primero tomar pide la cabeza, filter pide la primera celda a desde, que responde 2 y un thunk pendiente de desde 3; es_primo 2 es verdadero y filter responde a tomar con 2. Luego tomar pide la cola, filter fuerza el thunk de desde 3, que responde 3 y un thunk de desde 4, es_primo 3 es verdadero y tomar ya tiene sus dos elementos. Como pide 0 más, el thunk de desde 4 nunca se fuerza.">
+<defs><marker id="c8d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c8d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c8d4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c8d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c8d4-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c8d4-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="50" y="10" width="160" height="36" rx="8" class="caja" />
+<text x="130" y="33" class="t t-b t-mono" text-anchor="middle" >tomar 2</text>
+<path d="M130 46L130 580" class="vida" />
+<rect x="370" y="10" width="160" height="36" rx="8" class="caja" />
+<text x="450" y="33" class="t t-b t-mono" text-anchor="middle" >filter es_primo</text>
+<path d="M450 46L450 580" class="vida" />
+<rect x="690" y="10" width="160" height="36" rx="8" class="caja" />
+<text x="770" y="33" class="t t-b t-mono" text-anchor="middle" >desde 2</text>
+<path d="M770 46L770 580" class="vida" />
+<path d="M136 80L444 80" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d4-r)" />
+<text x="290.0" y="73" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">① cabeza xs: ¿cuál es el primero?</text>
+<path d="M456 118L764 118" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d4-r)" />
+<text x="610.0" y="111" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">② es_vacia / cabeza: la celda</text>
+<path d="M764 156L456 156" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d4-g)" />
+<text x="610.0" y="149" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">③ 2 :: ⟨desde 3⟩</text>
+<rect x="330" y="178" width="240" height="28" rx="6" class="c-fis" />
+<text x="450" y="197" class="t t-s t-mono" text-anchor="middle" >es_primo 2 → true: el 2 pasa</text>
+<path d="M444 236L136 236" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d4-g)" />
+<text x="290.0" y="229" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">④ 2 :: ⟨filter … (cola xs)⟩</text>
+<path d="M136 284L444 284" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d4-r)" />
+<text x="290.0" y="277" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⑤ cola xs: ¿y el segundo?</text>
+<path d="M456 322L764 322" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d4-r)" />
+<text x="610.0" y="315" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⑥ fuerza el thunk ⟨desde 3⟩</text>
+<path d="M764 360L456 360" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d4-g)" />
+<text x="610.0" y="353" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⑦ 3 :: ⟨desde 4⟩</text>
+<rect x="330" y="382" width="240" height="28" rx="6" class="c-fis" />
+<text x="450" y="401" class="t t-s t-mono" text-anchor="middle" >es_primo 3 → true: el 3 pasa</text>
+<path d="M444 440L136 440" class="ln s-enl" style="stroke-width:1.6" marker-end="url(#c8d4-g)" />
+<text x="290.0" y="433" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">⑧ 3 :: ⟨filter … (cola xs)⟩</text>
+<rect x="20" y="486" width="240" height="44" rx="8" class="c-enl" />
+<text x="140" y="505" class="t t-s t-b k-enl" text-anchor="middle" >k = 0: tomar devuelve []</text>
+<text x="140" y="522" class="t t-s t-b k-enl" text-anchor="middle" >y no pide nada más</text>
+<rect x="650" y="486" width="240" height="44" rx="8" class="caja" style="stroke-dasharray:4 4"/>
+<text x="770" y="505" class="t t-s" text-anchor="middle" >⟨desde 4⟩ queda sin forzar</text>
+<text x="770" y="522" class="t t-s" text-anchor="middle" >y las celdas 5, 6, … no existen</text>
+<text x="14" y="566" class="t t-s t-m" text-anchor="start" >Cada flecha azul es una petición; cada verde, una respuesta. Nadie calcula nada que nadie pidió.</text>
+</svg></div><figcaption><b>Quién le pide qué a quién en <code>tomar 2 (filter es_primo (desde 2))</code>.</b> El tiempo corre hacia abajo. Las flechas azules son peticiones, y las verdes, respuestas. <code>tomar</code> pide el primer elemento a <code>filter</code>, que se lo pide a <code>desde</code>; <code>desde</code> responde con una celda: el 2 y un thunk. <code>filter</code> comprueba que 2 es primo y responde. Para el segundo elemento, <code>filter</code> fuerza el thunk de la cola, <code>desde 3</code> aparece, es primo, y <code>tomar</code> ya tiene los 2 elementos. Pide 0 más, así que el thunk de <code>desde 4</code> nunca se fuerza.</figcaption></figure><div class="prose"><p>El diagrama hace visible el hecho central: <b>la ejecución la dirige la demanda</b>. Cada celda de <code>desde</code> existe porque el filtro la necesitó, y el filtro corre porque <code>tomar</code> lo pidió. La cuenta es exacta y se puede demostrar.</p></div><div class="enunciado enunciado-teorema" id="c8-prop-celdas"><p class="enunciado-t"><b>Teorema 8.6</b> <span class="nombre">(cuántas celdas fuerza el consumidor)</span></p><p>Sea <span class="math">p</span> un predicado que se cumple para infinitos números, y sea <span class="math">m_j</span> el <span class="math">j</span>-ésimo número <span class="math">\ge 2</span> que cumple <span class="math">p</span>. Con evaluación por necesidad, <code>tomar k (filter p (desde 2))</code> fuerza <b>exactamente</b> las celdas de <code>desde</code> para <span class="math">2, 3, \dots, m_k</span>, cada una una vez, y deja sin forzar el thunk de la cola de la celda <span class="math">m_k</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c8-prop-celdas">Teorema 8.6</a></summary><p><b>Lema.</b> Evaluar <code>filter p (desde a)</code> hasta la primera celda, con <span class="math">b = \min\{n \ge a : p(n)\}</span>, fuerza exactamente las celdas <span class="math">a, a+1, \dots, b</span>, una vez cada una, y devuelve <span class="math">b</span> :: ⟨<code>filter p (cola xs)</code>⟩. Por inducción en <span class="math">b - a</span>. <code>filter</code> pregunta <code>es_vacia xs</code>, que fuerza la celda <span class="math">a</span>. Si <span class="math">p(a)</span> (caso <span class="math">b = a</span>), devuelve la celda con <span class="math">a</span> sin tocar <code>cola xs</code>: solo se forzó la celda <span class="math">a</span>. Si no, evalúa <code>filter p (cola xs)</code>: forzar <code>cola xs</code> fuerza la celda <span class="math">a+1</span> (su thunk se creó al construir la celda <span class="math">a</span>), y como el thunk memoriza, nada se calcula dos veces. Por hipótesis de inducción con <span class="math">a+1</span> y la misma <span class="math">b</span>, se fuerzan las celdas <span class="math">a+1, \dots, b</span>.</p><p><b>Teorema.</b> Por inducción en <span class="math">k</span>. Para <span class="math">k = 1</span>, <code>cabeza xs</code> fuerza la lista filtrada: por el lema, las celdas <span class="math">2, \dots, m_1</span>. Para <span class="math">k &gt; 1</span>, la cola <code>tomar (k - 1) (cola xs)</code> fuerza <code>cola xs</code>, que es el thunk <code>filter p (cola xs')</code> de la celda devuelta por el lema, con <span class="math">a = m_{k-1} + 1</span>: fuerza las celdas <span class="math">m_{k-1}+1, \dots, m_k</span>. Y para <span class="math">k = 0</span> el <code>if</code> devuelve <code>[]</code> antes de usar su segundo argumento, así que <code>cola xs</code> nunca se pide: la cola de la celda <span class="math">m_k</span> queda sin forzar. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Con <span class="math">p</span> = <code>es_primo</code>, los primos son <span class="math">m_1 = 2</span>, <span class="math">m_5 = 11</span> y <span class="math">m_{10} = 29</span>, y la proposición predice <b>1</b>, <b>10</b> y <b>28</b> celdas. Es exactamente lo que cuenta el laboratorio: para los 10 primos, las celdas del 2 al 29, y el thunk de la celda 30 sin forzar.</p></div><div class="lab" id="08-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Pide los primeros n primos de una lista infinita y mira qué thunks se fuerzan y cuáles quedan sin evaluar</h3></div><p class="hint">Mueve el deslizador de n y mira cuántas celdas de <code>desde 2</code> se fuerzan: con n = 1, una; con n = 5, diez; con n = 10, veintiocho. Cambia el filtro: con los pares, <code>tomar 10</code> fuerza las celdas del 2 al 20. Después elige «Por nombre»: el resultado es el mismo y las celdas tocadas también, pero cada una se recalcula muchas veces, y la lectura cuenta cuántas. Y «Por valor»: <code>desde 2</code> no entrega ninguna celda porque se empeña en construir las siguientes.</p><style>
+[id="08-lab-2"] .l82-src{font:500 .85rem/1.45 var(--f-mono);width:100%;box-sizing:border-box;min-height:8rem;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;tab-size:2}
+[id="08-lab-2"] .l82-fig{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="08-lab-2"] .l82-fig svg{display:block;width:100%;height:auto;min-width:640px}
+[id="08-lab-2"] .l82-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="08-lab-2"] .l82-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+[id="08-lab-2"] .btns button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+</style>
+<div class="ctls">
+  <div class="ctl"><label for="l82-n">Cuántos elementos pides (n)</label><output id="l82-no" for="l82-n">10</output><input type="range" id="l82-n" min="1" max="10" value="10"></div>
+  <div class="ctl"><label for="l82-f">Qué filtras</label>
+    <select id="l82-f" aria-label="Predicado del filtro"><option value="es_primo">es_primo (los primos)</option><option value="par">par (los pares)</option><option value="mult3">mult3 (múltiplos de 3)</option></select>
+  </div>
+</div>
+<div class="btns" role="group" aria-label="Estrategia">
+  <button type="button" data-e="necesidad" aria-pressed="true">Por necesidad</button>
+  <button type="button" data-e="nombre" aria-pressed="false">Por nombre</button>
+  <button type="button" data-e="valor" aria-pressed="false">Por valor</button>
+</div>
+<textarea class="l82-src" id="l82-src" spellcheck="false" aria-label="Programa de Ceiba perezoso"></textarea>
+<div class="l82-ley"><span><i style="background:var(--c-enl-s);border-color:var(--c-enl)"></i>celda forzada</span><span><i style="background:var(--c-fis-s);border-color:var(--c-fis)"></i>forzada y devuelta por el filtro</span><span><i style="background:var(--card);border-color:var(--c-red);border-style:dashed"></i>thunk creado, nunca forzado</span><span><i style="background:var(--card);border-color:var(--line)"></i>no existe todavía</span></div>
+<div class="l82-fig" id="l82-g"></div>
+<div class="readout texto" id="l82-out" aria-live="polite"><span></span></div>
+<p class="hint">Cada casilla es una celda de <code>desde 2</code>. El filtro la pide solo cuando necesita el siguiente candidato, y <code>tomar</code> deja de pedir apenas junta <i>n</i> elementos. Prueba <b>Por nombre</b>: da el mismo resultado, pero sin memoria cada celda se recalcula decenas o cientos de veces. Y <b>Por valor</b>: <code>desde</code> intenta construir la lista entera antes de entregarla.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Un filtro perezoso con generadores de Python</h3></div><p>Vas a ver el mismo comportamiento que en el laboratorio en un lenguaje real, con los iteradores perezosos de Python (se necesita Python 3.8 o posterior). El guion cuenta cuántos números examina <code>es_primo</code> cuando se piden 10 primos de la lista infinita <code>count(2)</code>.</p><p>Guarda este archivo como <code>primos_perezosos.py</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">from itertools import count, islice</span>
+<span class="ln"></span>
+<span class="ln">examinados = []</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def es_primo(n):</span>
+<span class="ln">    examinados.append(n)</span>
+<span class="ln">    return n &gt;= 2 and all(n % d for d in range(2, int(n ** 0.5) + 1))</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">primos = filter(es_primo, count(2))   # todavía no calcula nada</span>
+<span class="ln">print("antes de pedir nada, examinados:", len(examinados))</span>
+<span class="ln">diez = list(islice(primos, 10))</span>
+<span class="ln">print(diez)</span>
+<span class="ln">print("examinados:", len(examinados), "del", examinados[0], "al", examinados[-1])</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Ejecútalo:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python primos_perezosos.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 primos_perezosos.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Anota el primer número que imprime (los examinados antes de pedir nada).</span></li><li><span>Reemplaza la línea <code>diez = list(islice(primos, 10))</code> por la versión estricta, <code>diez = [n for n in range(2, 100) if es_primo(n)][:10]</code>, y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> con el filtro perezoso se imprime <code>antes de pedir nada, examinados: 0</code>, los 10 primos y <code>examinados: 28 del 2 al 29</code>, las mismas 28 celdas que cuenta el laboratorio para <span class="math">n = 10</span>. Con la versión estricta se examinan los 98 números del rango aunque solo se usen los primeros 10: la lista se calculó entera antes de recortarla.</p></div></section>
+<section><h2>El costo de la pereza: fugas de espacio y efectos que no se sabe cuándo ocurren</h2><div class="prose"><p>La pereza no es gratis, y los costos son de dos clases.</p><p><b>Espacio.</b> Cada thunk es un objeto con la expresión, el entorno y el estado, y retiene todo lo que esos apuntan. Peor, un thunk sin forzar puede mantener vivo un montón de datos que un cálculo estricto habría soltado hace rato. El caso clásico es el acumulador. Con el <code>fold</code> del preludio de Ceiba,</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec fold f acc xs =</span>
+<span class="ln">  if es_vacia xs then acc else fold f (f acc (cabeza xs)) (cola xs)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>el argumento <code>f acc (cabeza xs)</code> es un thunk que apunta al <code>acc</code> anterior. Por valor, <code>acc</code> es un número que se actualiza a cada paso. Por necesidad, nadie lo necesita hasta el final, así que lo que se acumula es una <b>cadena</b> de <span class="math">n</span> thunks, y al forzar el último la pila crece <span class="math">n</span> marcos antes de poder hacer la primera suma.</p></div><figure class="fig fig-comparacion" id="08-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:720px" role="img" aria-label="La fuga de espacio de un acumulador perezoso en fold (fun a x -&gt; a + x) 0 [1, 2, 3, 4, 5]. Arriba, con acumulador estricto, el acumulador es un solo número que va de 0 a 1, 3, 6, 10 y 15, con memoria constante. Abajo, por necesidad, el acumulador es un thunk que apunta al anterior: t1 es 0 + 1, t2 es t1 + 2, y así hasta t5 es t4 + 5. Nadie fuerza nada hasta el final; entonces t5 pide t4, que pide t3, y la pila crece hasta cinco marcos antes de poder sumar.">
+<defs><marker id="c8d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c8d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c8d5-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c8d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c8d5-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c8d5-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="14" y="24" class="t t-xs t-b k-red" text-anchor="start" >ACUMULADOR ESTRICTO: un número que se actualiza</text>
+<rect x="40" y="40" width="100" height="44" rx="8" class="caja" />
+<text x="90" y="68" class="t t-b t-mono" text-anchor="middle" >0</text>
+<path d="M144 62L176 62" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d5-r)" />
+<text x="160" y="54" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">+ 1</text>
+<rect x="180" y="40" width="100" height="44" rx="8" class="caja" />
+<text x="230" y="68" class="t t-b t-mono" text-anchor="middle" >1</text>
+<path d="M284 62L316 62" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d5-r)" />
+<text x="300" y="54" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">+ 2</text>
+<rect x="320" y="40" width="100" height="44" rx="8" class="caja" />
+<text x="370" y="68" class="t t-b t-mono" text-anchor="middle" >3</text>
+<path d="M424 62L456 62" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d5-r)" />
+<text x="440" y="54" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">+ 3</text>
+<rect x="460" y="40" width="100" height="44" rx="8" class="caja" />
+<text x="510" y="68" class="t t-b t-mono" text-anchor="middle" >6</text>
+<path d="M564 62L596 62" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d5-r)" />
+<text x="580" y="54" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">+ 4</text>
+<rect x="600" y="40" width="100" height="44" rx="8" class="caja" />
+<text x="650" y="68" class="t t-b t-mono" text-anchor="middle" >10</text>
+<path d="M704 62L736 62" class="ln s-red" style="stroke-width:1.6" marker-end="url(#c8d5-r)" />
+<text x="720" y="54" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">+ 5</text>
+<rect x="740" y="40" width="100" height="44" rx="8" class="c-red" />
+<text x="790" y="68" class="t t-b t-mono" text-anchor="middle" >15</text>
+<text x="14" y="118" class="t t-s t-m" text-anchor="start" >memoria: 1 número a la vez</text>
+<text x="14" y="168" class="t t-xs t-b k-fis" text-anchor="start" >ACUMULADOR PEREZOSO (por necesidad): una cadena de thunks</text>
+<rect x="30" y="190" width="130" height="44" rx="8" class="c-fis" />
+<text x="95" y="217" class="t t-mono t-s t-b" text-anchor="middle" >t1 = 0 + 1</text>
+<path d="M164 212L176 212" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d5-f)" />
+<rect x="180" y="190" width="130" height="44" rx="8" class="c-fis" />
+<text x="245" y="217" class="t t-mono t-s t-b" text-anchor="middle" >t2 = t1 + 2</text>
+<path d="M314 212L326 212" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d5-f)" />
+<rect x="330" y="190" width="130" height="44" rx="8" class="c-fis" />
+<text x="395" y="217" class="t t-mono t-s t-b" text-anchor="middle" >t3 = t2 + 3</text>
+<path d="M464 212L476 212" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d5-f)" />
+<rect x="480" y="190" width="130" height="44" rx="8" class="c-fis" />
+<text x="545" y="217" class="t t-mono t-s t-b" text-anchor="middle" >t4 = t3 + 4</text>
+<path d="M614 212L626 212" class="ln s-fis" style="stroke-width:1.6" marker-end="url(#c8d5-f)" />
+<rect x="630" y="190" width="130" height="44" rx="8" class="c-fis" />
+<text x="695" y="217" class="t t-mono t-s t-b" text-anchor="middle" >t5 = t4 + 5</text>
+<path d="M730 234C730 280 130 280 130 238" class="ln ln-d s-fis" style="stroke-width:1.6" marker-end="url(#c8d5-f)" />
+<text x="430" y="290" class="t t-s" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">al final se fuerza t5: pide t4, que pide t3, que pide t2…</text>
+<text x="14" y="334" class="t t-xs t-b k-apl" text-anchor="start" >LA PILA DE FORZADO CRECE ANTES DE PODER SUMAR</text>
+<rect x="40" y="352" width="120" height="34" rx="6" class="c-apl" />
+<text x="100" y="374" class="t t-s t-mono t-b" text-anchor="middle" >forzar t5</text>
+<rect x="170" y="352" width="120" height="34" rx="6" class="c-apl" />
+<text x="230" y="374" class="t t-s t-mono t-b" text-anchor="middle" >forzar t4</text>
+<rect x="300" y="352" width="120" height="34" rx="6" class="c-apl" />
+<text x="360" y="374" class="t t-s t-mono t-b" text-anchor="middle" >forzar t3</text>
+<rect x="430" y="352" width="120" height="34" rx="6" class="c-apl" />
+<text x="490" y="374" class="t t-s t-mono t-b" text-anchor="middle" >forzar t2</text>
+<rect x="560" y="352" width="120" height="34" rx="6" class="c-apl" />
+<text x="620" y="374" class="t t-s t-mono t-b" text-anchor="middle" >forzar t1</text>
+<text x="40" y="412" class="t t-s" text-anchor="start" >5 marcos pendientes con 5 sumandos; con un millón de sumandos, un millón de marcos (o un desbordamiento de pila).</text>
+<rect x="14" y="428" width="872" height="30" rx="8" class="caja" />
+<text x="30" y="448" class="t t-s t-b" text-anchor="start" >Remedio: forzar el acumulador en cada paso (seq y foldl' en Haskell), o un lenguaje que no sea perezoso por omisión.</text>
+</svg></div><figcaption><b>La fuga de espacio de un acumulador perezoso.</b> Arriba, <code>fold (fun a x -&gt; a + x) 0 [1, 2, 3, 4, 5]</code> con acumulador estricto: un solo número, de 0 a 15, en memoria constante. En medio, con acumulador perezoso, cada paso crea un thunk que apunta al anterior: <code>t1 = 0 + 1</code>, <code>t2 = t1 + 2</code>, hasta <code>t5 = t4 + 5</code>. Abajo, al forzar <code>t5</code> se apilan cinco marcos que esperan a sus predecesores. Con un millón de sumandos, serían un millón de marcos.</figcaption></figure><div class="prose"><p>Este fenómeno, una <b>fuga de espacio</b> (<i>space leak</i>), es el que hizo famoso el <code>foldl</code> perezoso de Haskell frente a <code>foldl'</code>, su variante estricta. Los compiladores lo mitigan con <b>análisis de estrictez</b> (<i>strictness analysis</i>): si se puede demostrar que <code>f</code> siempre usa su argumento, evaluar antes es seguro y más barato. Y el programador puede forzar con <code>seq</code>. Otra forma de retener memoria es dejar una referencia a la cabeza de una lista infinita: <code>let primos = filter es_primo (desde 2)</code> memoriza <b>todas</b> las celdas que alguna vez se forzaron, así que una lista de primos recorrida durante horas ocupa memoria sin fin.</p><p><b>Efectos.</b> El orden de evaluación pasa de ser el orden del texto a ser el orden de la demanda, y lo que pase en ese orden se vuelve difícil de saber. Con las referencias del <a href="12-estado-y-efectos.html">capítulo 12</a>, esta pregunta tiene respuestas distintas:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let c = ref 0 in</span>
+<span class="ln">let x = (c := !c + 1; 10) in</span>
+<span class="ln">x + x</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado es 20 en las tres estrategias, pero el contador <code>c</code> no queda igual. Por valor, el efecto ocurre una vez y <code>!c</code> vale 1. Por nombre, <code>x</code> se evalúa dos veces y <code>!c</code> vale 2. Por necesidad, el efecto ocurre una vez, en el primer uso, y <code>!c</code> vale 1. Y si el cuerpo fuera <code>5</code> en lugar de <code>x + x</code>, por valor <code>!c</code> seguiría valiendo 1, pero por nombre y por necesidad valdría 0: el efecto nunca ocurriría. Con <code>imprimir</code> sería peor: las líneas saldrían en el orden en que los resultados se piden, no en el orden en que se escribieron.</p><p>Por eso los lenguajes perezosos con efectos los separan del cálculo puro. Haskell los lleva al tipo (las mónadas, que el capítulo 12 presenta en una sección): una acción de entrada y salida es un valor que <b>describe</b> un efecto, y el orden lo fija la estructura de la acción, no la evaluación. Esto también ocurre con los errores: si dos argumentos fallan, ¿cuál error se informa? En Haskell se dice que los errores son <b>imprecisos</b> y el programa puede informar cualquiera.</p></div><div class="caso"><b>Un caso real</b><p>El equipo de datos de una tienda en línea procesa cada noche el archivo de pedidos del día, con decenas de millones de líneas. El primer guion leía todo el archivo a una lista, filtraba y contaba: en cuanto el archivo creció, el servidor se quedaba sin memoria. La versión nueva encadena iteradores perezosos (leer una línea, descartar las que no interesan, contar) y solo tiene una línea en memoria a la vez. Es la lista infinita de Ceiba en pequeño: el consumidor decide cuánto se calcula, y el productor nunca construye de más. La contrapartida apareció en las pruebas: un contador de errores que se incrementaba como efecto secundario dentro del filtro dio resultados distintos según cuándo se consumía el flujo, y hubo que moverlo a un lugar explícito.</p></div></section>
+<section><h2>Lenguajes estrictos con pereza opcional y lenguajes perezosos (Haskell)</h2><div class="prose"><p>Hay dos diseños, y los lenguajes reales se reparten entre ellos.</p><p><b>Perezoso por defecto, estricto a pedido.</b> Haskell (cuyo primer informe es de 1990) y su antecesor Miranda (David Turner, 1985) son perezosos por necesidad. Todo argumento es un thunk, y se fuerza con <code>seq</code>, con patrones de exclamación (<code>!x</code>) o con funciones estrictas como <code>foldl'</code>. Su compilador, GHC, hace la mayor parte del trabajo de volver estricto lo que puede demostrar que es seguro. Se paga la complejidad de razonar sobre espacio y la imposibilidad de usar efectos libremente, y se gana composición: <code>take 10 (filter esPrimo [2..])</code> es el <code>primos.ceiba</code> perezoso, sin escribir <code>desde</code> ni <code>tomar</code>.</p><p><b>Estricto por defecto, perezoso a pedido.</b> La mayoría de los lenguajes. OCaml tiene <code>lazy e</code>, que crea un thunk con memoria, y <code>Lazy.force</code>. Scheme tiene <code>delay</code> y <code>force</code>. Los lenguajes mainstream ofrecen la pereza donde más sirve, en las <b>secuencias</b>, con la misma idea de un productor que solo avanza cuando se le pide.</p><div class="tbl"><table><thead><tr><th>Lenguaje</th><th>Cómo se escribe la pereza</th><th>Equivalente de <code>tomar 10 (filter es_primo (desde 2))</code></th></tr></thead><tbody><tr><td>Haskell</td><td>Por defecto</td><td><code>take 10 (filter esPrimo [2..])</code></td></tr><tr><td>OCaml</td><td><code>lazy e</code>, <code>Lazy.force</code>, el módulo <code>Seq</code></td><td>Un <code>Seq</code> infinito y <code>Seq.take</code></td></tr><tr><td>Python</td><td>Generadores e iteradores</td><td><code>islice(filter(es_primo, count(2)), 10)</code></td></tr><tr><td>JavaScript y TypeScript</td><td>Funciones generadoras (<code>function*</code>)</td><td>Un generador <code>desde</code> y una <code>tomar</code></td></tr><tr><td>Rust</td><td>Iteradores: los adaptadores no calculan hasta consumirse</td><td>`(2..).filter(</td><td>&amp;n</td><td>es_primo(n)).take(10)`</td></tr><tr><td>Java</td><td><code>Stream</code> (operaciones intermedias perezosas)</td><td><code>Stream.iterate(2, n -&gt; n + 1).filter(...).limit(10)</code></td></tr></tbody></table></div><p>El detalle fino es <b>dónde</b> se fuerza. Si <code>tomar</code> pidiera el siguiente elemento antes de comprobar que ya tiene los suficientes, forzaría celdas de más. En la práctica de TypeScript de abajo mides esa diferencia: depende del orden de dos líneas.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Generadores en el <i>playground</i> de TypeScript</h3></div><p>Abre https://www.typescriptlang.org/play, borra el contenido y pega este programa. Pulsa «Run» (arriba a la derecha) y abre la pestaña «Logs» para ver la salida.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">function* desde(n: number): Generator&lt;number&gt; {</span>
+<span class="ln">  while (true) {</span>
+<span class="ln">    console.log("celda", n);</span>
+<span class="ln">    yield n;</span>
+<span class="ln">    n++;</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln">function esPrimo(n: number): boolean {</span>
+<span class="ln">  for (let d = 2; d * d &lt;= n; d++) if (n % d === 0) return false;</span>
+<span class="ln">  return n &gt;= 2;</span>
+<span class="ln">}</span>
+<span class="ln">function* filtrar&lt;T&gt;(p: (x: T) =&gt; boolean, xs: Iterable&lt;T&gt;): Generator&lt;T&gt; {</span>
+<span class="ln">  for (const x of xs) if (p(x)) yield x;</span>
+<span class="ln">}</span>
+<span class="ln">function* tomar&lt;T&gt;(k: number, xs: Iterable&lt;T&gt;): Generator&lt;T&gt; {</span>
+<span class="ln">  if (k === 0) return;</span>
+<span class="ln">  for (const x of xs) {</span>
+<span class="ln">    yield x;</span>
+<span class="ln">    if (--k === 0) return;</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln">console.log([...tomar(10, filtrar(esPrimo, desde(2)))]);</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 22 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps"><li><span>Cuenta las líneas «celda n» que aparecen antes del arreglo.</span></li><li><span>Cambia las dos líneas del cuerpo de <code>tomar</code> por <code>if (k-- === 0) return;</code> seguido de <code>yield x;</code>, es decir, comprobar <b>después</b> de pedir el siguiente. Ejecuta de nuevo.</span></li></ol><p><b>Qué observar:</b> con el programa original salen 28 líneas «celda», de la 2 a la 29, igual que las 28 celdas de <code>desde</code> del laboratorio. Con la comprobación al revés salen 30: al pedir el siguiente después de haber juntado los diez, el filtro tuvo que buscar el próximo primo (31) y forzó las celdas 30 y 31. En Ceiba perezoso, <code>tomar</code> evita ese error porque pregunta <code>k == 0</code> antes de usar <code>xs</code>.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> El compilador de Haskell, GHC, representa cada argumento diferido como un thunk que, una vez forzado, se reemplaza por un puntero a su valor, y aplica el análisis de estrictez para evitar thunks que sabe que se forzarán. En el resto de los lenguajes, los iteradores de Rust, los <code>Stream</code> de Java, <code>IEnumerable</code> de C#, las secuencias de Kotlin, las expresiones generadoras de Python y las transformaciones de Apache Spark son la misma estructura: un cálculo que no corre hasta que alguien consume. Las consultas de una base de datos funcionan igual: el plan solo se ejecuta cuando se piden filas.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c8-ejr-1"><p class="enunciado-t"><b>Ejercicio 8.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Para <code>let doble x = x + x in doble (doble 3)</code>, cuenta cuántas veces se evalúa el argumento <code>doble 3</code> y cuántas sumas se hacen en total, por valor, por nombre y por necesidad.</p></div><details class="pista"><summary>Pista</summary><p>El argumento de la llamada externa es <code>doble 3</code>. Por nombre, ¿cuántas veces se evalúa el cuerpo <code>x + x</code>, y cuántas veces vuelve a evaluarse <code>doble 3</code>?</p></details><details class="solucion"><summary>Solución</summary><p>Por valor, <code>doble 3</code> se evalúa una vez al llamar (una suma, <span class="math">3 + 3</span>) y luego <code>6 + 6</code> (otra suma): 1 evaluación del argumento y 2 sumas. Por nombre, <code>x + x</code> evalúa <code>doble 3</code> dos veces (una suma cada vez) y después suma: 2 evaluaciones del argumento y 3 sumas. Por necesidad, la segunda lectura reutiliza el 6: 1 evaluación y 2 sumas. Es el caso <span class="math">n = 2</span> de la proposición <a class="ref" href="#c8-prop-doble">Teorema 8.5</a> (<span class="math">2^2 - 1 = 3</span> sumas por nombre).</p></details><div class="ejercicio" id="c8-ejr-2"><p class="enunciado-t"><b>Ejercicio 8.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Decide cuáles de las tres estrategias terminan en <span class="math">(\lambda x.\,\lambda y.\,y)\,((\lambda z.\,z\,z)\,(\lambda z.\,z\,z))</span> y qué devuelven las que terminan. Después cambia <span class="math">(\lambda x.\,\lambda y.\,y)</span> por <span class="math">(\lambda x.\,x\,x\,x)</span> y repite.</p></div><details class="pista"><summary>Pista</summary><p>En el primer término, ¿usa la función su argumento? En el segundo, ¿qué pasa cuando <span class="math">x</span> se usa tres veces?</p></details><details class="solucion"><summary>Solución</summary><p>En el primero, por nombre y por necesidad el argumento se descarta y el resultado es <span class="math">\lambda y.\,y</span>. Por valor se intenta evaluar <span class="math">\Omega</span> antes de llamar y no termina. En el segundo, la función usa <span class="math">x</span>, así que el argumento se necesita y las tres estrategias hacen lo mismo: ninguna termina, porque <span class="math">\Omega\,\Omega\,\Omega</span> se reduce a sí mismo, sin fin. Es lo que anticipa el teorema <a class="ref" href="#c8-teo-normalizacion">Teorema 8.3</a>: el orden normal solo termina si el término tiene forma normal, y este no la tiene.</p></details><div class="ejercicio" id="c8-ejr-3"><p class="enunciado-t"><b>Ejercicio 8.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>¿Qué hace <code>let rec x = x + 1 in x</code> en Ceiba perezoso (donde <code>let rec</code> admite cualquier expresión), por necesidad y por nombre? ¿Y en modo estricto?</p></div><details class="pista"><summary>Pista</summary><p>Por necesidad, ¿en qué estado está el thunk de <code>x</code> cuando su propio cálculo vuelve a pedir <code>x</code>?</p></details><details class="solucion"><summary>Solución</summary><p>Por necesidad, el primer uso de <code>x</code> pone el thunk en «forzando» y evalúa <code>x + 1</code>, que pide <code>x</code> otra vez: el estado es «forzando» y el intérprete informa <code>Error: el valor depende de sí mismo (bucle)</code>. Por nombre no hay estado, y cada evaluación de <code>x</code> pide otra evaluación de <code>x</code>: no termina (se desborda la pila). En modo estricto, <code>let rec</code> solo liga funciones, así que el programa se rechaza con <code>Error: let rec solo admite una función a la derecha</code>.</p></details><div class="ejercicio" id="c8-ejr-4"><p class="enunciado-t"><b>Ejercicio 8.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Usa la proposición <a class="ref" href="#c8-prop-celdas">Teorema 8.6</a> para calcular cuántas celdas de <code>desde</code> fuerza <code>tomar 3 (filter par (desde 2))</code> y <code>tomar 2 (filter es_primo (desde 14))</code>. Compruébalo en el laboratorio cambiando el programa.</p></div><details class="pista"><summary>Pista</summary><p>Busca el tercer número par <span class="math">\ge 2</span> y el segundo primo <span class="math">\ge 14</span>; las celdas forzadas van desde el primer número hasta ese.</p></details><details class="solucion"><summary>Solución</summary><p>Los pares son 2, 4, 6: <span class="math">m_3 = 6</span>, y se fuerzan las celdas 2 a 6, es decir 5 celdas. Los primos <span class="math">\ge 14</span> son 17 y 19: con <code>desde 14</code>, <span class="math">m_2 = 19</span> y se fuerzan las celdas 14 a 19, es decir 6. La proposición se enunció con <code>desde 2</code>, pero la prueba solo usa el punto de partida <span class="math">a</span>, así que vale cambiando el primer número.</p></details><div class="ejercicio" id="c8-ejr-5"><p class="enunciado-t"><b>Ejercicio 8.5</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Demuestra que, por necesidad, <code>fold</code> con el acumulador perezoso crea una cadena de <span class="math">n</span> thunks antes de forzar ninguno al recorrer una lista de <span class="math">n</span> elementos con <code>fold (fun a x -&gt; a + x) 0</code>, y que la profundidad de forzado del resultado es <span class="math">n</span>.</p></div><details class="pista"><summary>Pista</summary><p>Por inducción en la longitud de la lista: ¿qué contiene el argumento <code>acc</code> en la llamada recursiva <span class="math">j</span>-ésima?</p></details><details class="solucion"><summary>Solución</summary><p>Sea <span class="math">t_0 = 0</span> y <span class="math">t_j</span> el thunk que contiene <code>f acc (cabeza xs)</code> en la llamada <span class="math">j</span>, con <code>acc</code> ligado a <span class="math">t_{j-1}</span>: <span class="math">t_j = t_{j-1} + x_j</span>. Para pasar de la llamada <span class="math">j</span> a la <span class="math">j+1</span>, <code>fold</code> solo evalúa <code>es_vacia xs</code> (estricta) y <code>if</code>; el argumento <code>f acc (cabeza xs)</code> se pasa como thunk sin evaluar. Así, tras recorrer los <span class="math">n</span> elementos hay exactamente <span class="math">t_1, \dots, t_n</span> sin forzar, cada uno referido al anterior. Al forzar <span class="math">t_n</span>, la suma pide <span class="math">t_{n-1}</span>, que pide <span class="math">t_{n-2}</span>, y así hasta <span class="math">t_1</span>, que pide <span class="math">t_0 = 0</span> (un valor). Esos son <span class="math">n</span> forzados anidados antes de la primera suma que se completa: profundidad <span class="math">n</span>. Por valor, cada <span class="math">t_j</span> se evalúa antes de la llamada siguiente y la profundidad máxima es constante.</p></details><div class="ejercicio" id="c8-ejr-6"><p class="enunciado-t"><b>Ejercicio 8.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Muestra con un ejemplo que la pereza no garantiza terminar. Escribe en Ceiba perezoso una expresión <code>tomar k (filter p (desde 2))</code> que termine para <span class="math">k = 3</span> y no para <span class="math">k = 4</span>, y explica por qué el consumidor no puede evitarlo.</p></div><details class="pista"><summary>Pista</summary><p>Elige un predicado <code>p</code> que se cumpla solo para unos pocos números.</p></details><details class="solucion"><summary>Solución</summary><p>Con <code>p = fun n -&gt; n &lt; 5</code>, <code>tomar 3 (filter p (desde 2))</code> fuerza las celdas 2, 3 y 4 y da <code>[2, 3, 4]</code>. Con <span class="math">k = 4</span>, el cuarto elemento exige que <code>filter</code> encuentre otro <span class="math">n &lt; 5</span>, pero busca para siempre en 5, 6, 7, … sin hallarlo: no hay una celda que entregar. La proposición <a class="ref" href="#c8-prop-celdas">Teorema 8.6</a> suponía que <span class="math">p</span> se cumple para infinitos números; aquí no, y no existe <span class="math">m_4</span>. La pereza acorta lo que se calcula, no lo que se busca.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Un argumento se puede evaluar antes de la llamada (por valor), en cada uso (por nombre) o en el primer uso y guardado (por necesidad). Las tres dan el mismo resultado cuando todas terminan, porque dos formas normales de un término son iguales (Church-Rosser); pero el orden normal, que es el de la pereza, termina siempre que algún orden termine, mientras el aplicativo puede perderse en un argumento que ni se iba a usar. Se implementa con <b>thunks</b>, clausuras sin parámetro con un estado que recuerda el valor, y eso permite estructuras infinitas: <code>desde 2</code> solo existe hasta donde el consumidor pide, y <code>tomar 10 (filter es_primo (desde 2))</code> fuerza exactamente 28 celdas. El precio es el espacio, porque un thunk retiene lo que apunta y puede encadenar <span class="math">n</span> cálculos pendientes, y el orden de los efectos, que pasa a depender de la demanda. La estrategia de evaluación cambia qué programas terminan, no lo que calculan los que terminan.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre el paso por nombre y el paso por necesidad?</summary><p>Ambos retrasan la evaluación del argumento hasta que se usa. Por nombre, cada uso lo vuelve a evaluar. Por necesidad, el resultado del primer uso se guarda en el thunk y los demás usos lo reutilizan, de modo que se evalúa a lo más una vez.</p></details><details><summary>¿Qué es un thunk y qué estados tiene?</summary><p>Una clausura sin parámetro creada para retrasar un cálculo: guarda una expresión y su entorno. Está pendiente hasta el primer forzado, forzando mientras se evalúa y lista cuando guardó el valor. Si se fuerza en «forzando», hay un bucle.</p></details><details><summary>¿Por qué <code>&amp;&amp;</code> y <code>if</code> son perezosos incluso en un lenguaje estricto?</summary><p>Porque evalúan solo el operando o la rama que necesitan. No se pueden escribir como funciones comunes en un lenguaje estricto, porque una función evalúa todos sus argumentos antes de entrar.</p></details><details><summary>¿Por qué el orden normal termina cuando el aplicativo no?</summary><p>El orden normal sustituye los argumentos sin evaluarlos, así que un argumento que no se usa nunca se toca. El aplicativo los evalúa primero, y si ese argumento no termina, tampoco lo hace el programa. El teorema de normalización asegura que el orden normal encuentra la forma normal siempre que existe.</p></details><details><summary>¿Cuántas celdas de <code>desde</code> fuerza <code>tomar 10 (filter es_primo (desde 2))</code>?</summary><p>28: las celdas del 2 al 29, porque 29 es el décimo primo. El thunk de la celda 30 queda sin forzar.</p></details><details><summary>¿Por qué un acumulador perezoso puede producir una fuga de espacio?</summary><p>Porque cada paso crea un thunk que apunta al acumulador anterior y nadie lo fuerza hasta el final. Se acumula una cadena de <span class="math">n</span> thunks, y forzar el último apila <span class="math">n</span> marcos.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Cómo decide el análisis de estrictez que <code>f</code> siempre usa su argumento, y qué tiene que ver con la interpretación abstracta?<small>Pista: busca «strictness analysis abstract interpretation Mycroft».</small></li><li>¿Qué es la reducción de grafos (<i>graph reduction</i>) y cómo se relaciona con la máquina STG (<i>Spineless Tagless G-machine</i>) de Haskell?<small>Pista: busca «spineless tagless G-machine Peyton Jones».</small></li><li>¿Qué diferencia hay entre el «tamiz de Turner» y el tamiz genuino de Eratóstenes, y por qué el primero es mucho más lento?<small>Pista: busca «The Genuine Sieve of Eratosthenes O'Neill».</small></li><li>¿Cómo se define formalmente la necesidad con un almacén de thunks, en una semántica operacional?<small>Pista: busca «A natural semantics for lazy evaluation Launchbury».</small></li><li>¿Qué es <i>call-by-push-value</i> y cómo reúne valor y nombre en un solo cálculo?<small>Pista: busca «call-by-push-value Paul Blain Levy».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://en.wikipedia.org/wiki/Evaluation_strategy" target="_blank" rel="noopener">Evaluation strategy en Wikipedia <small>el catálogo de estrategias, con paso por referencia, por compartición y por macro, en inglés</small></a><a class="vid" href="https://wiki.haskell.org/Lazy_evaluation" target="_blank" rel="noopener">Lazy evaluation en el wiki de Haskell <small>qué hace GHC con los thunks y las trampas del <code>foldl</code>, en inglés</small></a><a class="vid" href="https://www.cs.kent.ac.uk/people/staff/dat/miranda/whyfp90.pdf" target="_blank" rel="noopener">Why Functional Programming Matters, de John Hughes <small>el artículo clásico sobre la pereza como ganancia de modularidad, en inglés</small></a><a class="vid" href="https://wiki.haskell.org/Foldr_Foldl_Foldl%27" target="_blank" rel="noopener">Foldr, Foldl y Foldl' en el wiki de Haskell <small>la fuga de espacio del acumulador perezoso, con trazas de evaluación, en inglés</small></a><a class="vid" href="https://plai.org/" target="_blank" rel="noopener">Programming Languages, de Krishnamurthi <small>el libro libre «Programming Languages: Application and Interpretation», con intérpretes de distintas estrategias de evaluación, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="08-lab-1"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Ceiba: analizador y presentación (subconjunto hasta la versión 0.9) ===== */
+const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+class ErrCeiba extends Error{}
+const KW=new Set(['let','rec','in','fun','if','then','else','true','false','not','effect','perform','handle','with','return']);
+function lexico(src){
+  const T=[];let i=0,lin=0,col=0,inicio=0;
+  const n=src.length;
+  while(i<n){
+    const c=src[i];
+    if(c==='\n'){i++;lin++;inicio=i;continue;}
+    if(c===' '||c==='\t'||c==='\r'){i++;continue;}
+    if(c==='-'&&src[i+1]==='-'){while(i<n&&src[i]!=='\n')i++;continue;}
+    const col0=i-inicio;
+    if(/[0-9]/.test(c)){let j=i;while(j<n&&/[0-9]/.test(src[j]))j++;T.push({t:'num',v:+src.slice(i,j),col:col0});i=j;continue;}
+    if(/[A-Za-z_À-ɏ']/.test(c)){
+      let j=i+1;while(j<n&&/[A-Za-z0-9_'À-ɏ]/.test(src[j]))j++;
+      const w=src.slice(i,j);
+      if(KW.has(w))T.push({t:'kw',v:w,col:col0});
+      else if(/^[A-Z]/.test(w))T.push({t:'Id',v:w,col:col0});
+      else T.push({t:'id',v:w,col:col0});
+      i=j;continue;
+    }
+    const tres=src.slice(i,i+2);
+    if(['->','::','==','!=','<=','>=','&&','||',':='].includes(tres)){T.push({t:'op',v:tres,col:col0});i+=2;continue;}
+    if('+-*/%<>=!;:|(),[]^'.includes(c)){T.push({t:'op',v:c,col:col0});i++;continue;}
+    throw new ErrCeiba('Error de sintaxis: carácter inesperado «'+c+'»');
+  }
+  T.push({t:'eof',v:'fin de programa',col:0});
+  return T;
+}
+const N=(k,o)=>Object.assign({k},o);
+function parsear(src){
+  const T=lexico(src);let i=0;
+  const pk=()=>T[i];
+  const es=(v)=>(T[i].t==='op'||T[i].t==='kw')&&T[i].v===v;
+  const cont=()=>T[i].col>0;   // una línea que empieza en la columna 0 no continúa la expresión anterior
+  const esc=(v)=>cont()&&es(v);
+  const sig=()=>T[i++];
+  const falta=(v)=>{throw new ErrCeiba('Error de sintaxis: se esperaba «'+v+'» y llegó «'+pk().v+'»');};
+  const exige=(v)=>{if(!es(v))falta(v);return sig();};
+  function ident(){const t=pk();if(t.t!=='id')throw new ErrCeiba('Error de sintaxis: se esperaba un nombre y llegó «'+t.v+'»');i++;return t.v;}
+  function params(){
+    const ps=[];
+    for(;;){
+      if(pk().t==='id'){ps.push(sig().v);}
+      else if(es('(')&&T[i+1].v===')'&&T[i+1].t==='op'){i+=2;ps.push('_u');}
+      else break;
+    }
+    return ps;
+  }
+  const lam=(ps,b)=>ps.reduceRight((acc,p)=>N('Fun',{param:p,cuerpo:acc}),b);
+  function inicioAtomo(){
+    const t=pk();
+    if(!cont())return false;
+    return t.t==='num'||t.t==='id'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='op'&&(t.v==='('||t.v==='['||t.v==='!'));
+  }
+  function atomo(){
+    const t=pk();
+    if(t.t==='num'){i++;return N('Num',{n:t.v});}
+    if(t.t==='kw'&&(t.v==='true'||t.v==='false')){i++;return N('Bool',{b:t.v==='true'});}
+    if(t.t==='id'){i++;return N('Var',{nombre:t.v});}
+    if(es('(')){
+      i++;
+      if(es(')')){i++;return N('Unit');}
+      const e=expr();exige(')');return e;
+    }
+    if(es('[')){
+      i++;const xs=[];
+      if(!es(']')){for(;;){xs.push(expr1());if(es(','))i++;else break;}}
+      exige(']');
+      return xs.reduceRight((acc,x)=>N('Cons',{cabeza:x,cola:acc}),N('Nil'));
+    }
+    if(es('!')){i++;return N('Deref',{e:atomo()});}
+    throw new ErrCeiba('Error de sintaxis: no se esperaba «'+t.v+'»');
+  }
+  const bajo=()=>{const t=pk();return t.t==='kw'&&(t.v==='let'||t.v==='fun'||t.v==='if'||t.v==='handle');};
+  function formaBaja(){
+    const t=sig();
+    if(t.v==='let'){
+      const rec=es('rec');if(rec)i++;
+      const nombre=ident(),ps=params();exige('=');
+      const v=lam(ps,expr());exige('in');const b=expr();
+      return N(rec?'LetRec':'Let',{nombre,valor:v,cuerpo:b});
+    }
+    if(t.v==='fun'){
+      const ps=params();if(!ps.length)throw new ErrCeiba('Error de sintaxis: «fun» sin parámetros');
+      exige('->');return lam(ps,expr());
+    }
+    if(t.v==='if'){
+      const c=expr();exige('then');const a=expr();exige('else');const b=expr();
+      return N('If',{cond:c,entonces:a,sino:b});
+    }
+    // handle e with | return v -> e | Ef x k -> e
+    const cuerpo=expr();exige('with');
+    const clausulas=[];
+    if(es('|'))i++;
+    for(;;){
+      if(es('return')){i++;const x=ident();exige('->');clausulas.push({ret:true,x,cuerpo:expr()});}
+      else if(pk().t==='Id'){const ef=sig().v;const x=params();if(x.length!==2)throw new ErrCeiba('Error de sintaxis: la cláusula de '+ef+' lleva dos nombres (el valor y la continuación)');exige('->');clausulas.push({ef,x:x[0],k:x[1],cuerpo:expr()});}
+      else throw new ErrCeiba('Error de sintaxis: se esperaba una cláusula de «handle»');
+      if(es('|'))i++;else break;
+    }
+    return N('Handle',{cuerpo,clausulas});
+  }
+  function primario(){
+    if(bajo())return formaBaja();
+    if(es('perform')){i++;const t=pk();if(t.t!=='Id')throw new ErrCeiba('Error de sintaxis: «perform» lleva el nombre de un efecto');i++;return N('Perform',{ef:t.v,e:atomo()});}
+    return atomo();
+  }
+  function app(){
+    let f=primario();
+    while(inicioAtomo())f=N('App',{fn:f,arg:atomo()});
+    return f;
+  }
+  function un(){
+    if(es('not')){i++;return N('Not',{e:un()});}
+    if(es('-')){i++;return N('Neg',{e:un()});}
+    return app();
+  }
+  function bin(niveles,k){
+    if(k===niveles.length)return un();
+    const [ops,asoc]=niveles[k];
+    let izq=bin(niveles,k+1);
+    if(asoc==='izq'){
+      while(cont()&&pk().t==='op'&&ops.includes(pk().v)){const op=sig().v;izq=N('Op',{op,izq,der:bin(niveles,k+1)});}
+      return izq;
+    }
+    if(cont()&&pk().t==='op'&&ops.includes(pk().v)){
+      const op=sig().v;
+      const der=bin(niveles,k);
+      return N('Cons',{cabeza:izq,cola:der});
+    }
+    return izq;
+  }
+  const NIV=[[['::'],'der'],[['+','-','^'],'izq'],[['*','/','%'],'izq']];
+  function cmp(){
+    const izq=bin(NIV,0);
+    if(cont()&&pk().t==='op'&&['==','!=','<','<=','>','>='].includes(pk().v)){const op=sig().v;return N('Op',{op,izq,der:bin(NIV,0)});}
+    return izq;
+  }
+  function y(){const a=cmp();if(esc('&&')){i++;const b=y();return N('If',{cond:a,entonces:b,sino:N('Bool',{b:false}),azucar:'&&'});}return a;}
+  function o(){const a=y();if(esc('||')){i++;const b=o();return N('If',{cond:a,entonces:N('Bool',{b:true}),sino:b,azucar:'||'});}return a;}
+  function asig(){const a=o();if(esc(':=')){i++;return N('Asig',{ref:a,e:o()});}return a;}
+  function seq(){const a=asig();if(esc(';')){i++;return N('Seq',{a,b:seq()});}return a;}
+  function expr(){return seq();}
+  function expr1(){return asig();}      // elemento de lista: sin «;»
+  // ---- programa: declaraciones y expresión final ----
+  const decls=[];let final=null;
+  for(;;){
+    if(es('effect')){
+      i++;if(pk().t!=='Id')throw new ErrCeiba('Error de sintaxis: «effect» lleva el nombre de un efecto');
+      const nombre=sig().v;
+      while(pk().t!=='eof'&&pk().col>0)i++;   // se salta la firma del efecto
+      decls.push({d:'effect',nombre});continue;
+    }
+    if(es('let')){
+      const guarda=i;i++;
+      const rec=es('rec');if(rec)i++;
+      const nombre=ident(),ps=params();exige('=');
+      const v=lam(ps,expr());
+      if(es('in')){i=guarda;final=expr();break;}
+      decls.push({d:rec?'LetRec':'Let',nombre,valor:v});continue;
+    }
+    final=expr();break;
+  }
+  if(pk().t!=='eof')throw new ErrCeiba('Error de sintaxis: no se esperaba «'+pk().v+'»');
+  let e=final;
+  for(let j=decls.length-1;j>=0;j--){const d=decls[j];if(d.d==='effect')continue;e=N(d.d,{nombre:d.nombre,valor:d.valor,cuerpo:e});}
+  return e;
+}
+
+/* ---- presentación en una línea ---- */
+const PREC_OP={'||':4,'&&':5,'==':6,'!=':6,'<':6,'<=':6,'>':6,'>=':6,'+':8,'-':8,'^':8,'*':9,'/':9,'%':9};
+function desazucarFun(e){const ps=[];while(e.k==='Fun'){ps.push(e.param==='_u'?'()':e.param);e=e.cuerpo;}return [ps,e];}
+function mostrar(e,need){
+  need=need||0;
+  const par=(p,s)=>p<need?'('+s+')':s;
+  switch(e.k){
+    case 'Num':return e.n<0?par(10,String(e.n)):String(e.n);
+    case 'Bool':return String(e.b);
+    case 'Unit':return '()';
+    case 'Nil':return '[]';
+    case 'Var':return e.nombre;
+    case 'Not':return par(10,'not '+mostrar(e.e,10));
+    case 'Neg':return par(10,'-'+mostrar(e.e,10));
+    case 'Op':{const p=PREC_OP[e.op]||8;const cmp=p===6;return par(p,mostrar(e.izq,cmp?p+1:p)+' '+e.op+' '+mostrar(e.der,p+1));}
+    case 'Cons':{
+      const xs=[];let l=e;while(l.k==='Cons'){xs.push(l.cabeza);l=l.cola;}
+      if(l.k==='Nil')return '['+xs.map(x=>mostrar(x,3)).join(', ')+']';
+      return par(7,mostrar(e.cabeza,8)+' :: '+mostrar(e.cola,7));
+    }
+    case 'App':return par(11,mostrar(e.fn,11)+' '+mostrar(e.arg,12));
+    case 'Deref':return '!'+mostrar(e.e,12);
+    case 'Asig':return par(3,mostrar(e.ref,4)+' := '+mostrar(e.e,4));
+    case 'Seq':return par(2,mostrar(e.a,3)+'; '+mostrar(e.b,2));
+    case 'If':
+      if(e.azucar==='&&')return par(5,mostrar(e.cond,6)+' && '+mostrar(e.entonces,5));
+      if(e.azucar==='||')return par(4,mostrar(e.cond,5)+' || '+mostrar(e.sino,4));
+      return par(1,'if '+mostrar(e.cond)+' then '+mostrar(e.entonces)+' else '+mostrar(e.sino));
+    case 'Fun':{const [ps,b]=desazucarFun(e);return par(1,'fun '+ps.join(' ')+' -> '+mostrar(b));}
+    case 'Let':case 'LetRec':{
+      const [ps,b]=e.valor.k==='Fun'?desazucarFun(e.valor):[[],e.valor];
+      return par(1,'let '+(e.k==='LetRec'?'rec ':'')+e.nombre+(ps.length?' '+ps.join(' '):'')+' = '+mostrar(b)+' in '+mostrar(e.cuerpo));
+    }
+    case 'Perform':return par(11,'perform '+e.ef+' '+mostrar(e.e,12));
+    case 'Handle':return par(1,'handle '+mostrar(e.cuerpo)+' with '+e.clausulas.map(c=>'| '+(c.ret?'return '+c.x:c.ef+' '+c.x+' '+c.k)+' -> '+mostrar(c.cuerpo)).join(' '));
+  }
+  return '?';
+}
+/* ---- presentación en varias líneas (para el código generado) ---- */
+function bonito(e,ind,ancho){
+  ancho=ancho||64;
+  const sp=n=>' '.repeat(n);
+  const una=mostrar(e);
+  if(ind+una.length<=ancho&&e.k!=='Seq')return una;
+  switch(e.k){
+    case 'Let':case 'LetRec':{
+      const [ps,b]=e.valor.k==='Fun'?desazucarFun(e.valor):[[],e.valor];
+      const cab='let '+(e.k==='LetRec'?'rec ':'')+e.nombre+(ps.length?' '+ps.join(' '):'')+' =';
+      const bv=mostrar(b);
+      const resto=bonito(e.cuerpo,ind,ancho);
+      if(ind+cab.length+bv.length+4<=ancho)return cab+' '+bv+' in\n'+sp(ind)+resto;
+      return cab+'\n'+sp(ind+2)+bonito(b,ind+2,ancho)+'\n'+sp(ind)+'in\n'+sp(ind)+resto;
+    }
+    case 'If':{
+      if(e.azucar&&una.length+ind<=ancho)return una;
+      const c=mostrar(e.cond);
+      let s='if '+c+' then\n'+sp(ind+2)+bonito(e.entonces,ind+2,ancho)+'\n'+sp(ind)+'else';
+      if(e.sino.k==='If'&&!e.sino.azucar)return s+' '+bonito(e.sino,ind,ancho);
+      return s+'\n'+sp(ind+2)+bonito(e.sino,ind+2,ancho);
+    }
+    case 'Fun':{const [ps,b]=desazucarFun(e);return 'fun '+ps.join(' ')+' ->\n'+sp(ind+2)+bonito(b,ind+2,ancho);}
+    case 'App':{
+      const args=[];let f=e;while(f.k==='App'){args.unshift(f.arg);f=f.fn;}
+      const ult=args[args.length-1];
+      if(ult.k==='Fun'||ult.k==='Let'||ult.k==='LetRec'||ult.k==='If'){
+        const cab=[mostrar(f,11)].concat(args.slice(0,-1).map(a=>mostrar(a,12))).join(' ');
+        return cab+' ('+bonito(ult,ind+2,ancho)+')';
+      }
+      return una;
+    }
+    case 'Seq':return mostrar(e.a,3)+';\n'+sp(ind)+bonito(e.b,ind,ancho);
+  }
+  return una;
+}
+/* el programa como declaraciones (let sin «in») y una expresión final */
+function bonitoPrograma(e){
+  const partes=[];
+  while(e.k==='Let'||e.k==='LetRec'){
+    const [ps,b]=e.valor.k==='Fun'?desazucarFun(e.valor):[[],e.valor];
+    const cab='let '+(e.k==='LetRec'?'rec ':'')+e.nombre+(ps.length?' '+ps.join(' '):'')+' =';
+    const bv=mostrar(b);
+    partes.push(cab.length+bv.length+1<=66?cab+' '+bv:cab+'\n  '+bonito(b,2,66));
+    e=e.cuerpo;
+  }
+  partes.push(bonito(e,0,66));
+  return partes.join('\n\n');
+}
+
+  /* ===== Ceiba 0.4: evaluador con tres estrategias (valor, nombre, necesidad) ===== */
+/* Valores: número, booleano, {t:'nil'}, {t:'cons',h,tl} (h y tl pueden ser thunks), {t:'clo'}, {t:'prim'}.
+   Thunk: {t:'thunk', e, env, est:0|1|2, v, etq}. Entorno: lista enlazada {n, v, p}. */
+function evaluarPerezoso(prog, estrategia, opciones){
+  opciones=opciones||{};
+  const limite=opciones.limite||400000;
+  const S={pasos:0,estr:estrategia,cuentas:new Map(),thunksCreados:0,thunksForzados:0,reevaluaciones:0,celdas:new Map(),celdasTotal:0};
+  let sitio=0;
+  const etiqueta=new Map();           // nodo App -> texto del argumento (solo si es no trivial)
+  (function marcar(e){
+    if(!e||typeof e!=='object')return;
+    if(e.k==='App'){
+      const a=e.arg;
+      if(a.k!=='Num'&&a.k!=='Bool'&&a.k!=='Var'&&a.k!=='Nil'&&a.k!=='Unit')etiqueta.set(e,mostrar(a));
+    }
+    for(const c of ['fn','arg','izq','der','e','cond','entonces','sino','valor','cuerpo','cabeza','cola','a','b'])if(e[c]&&typeof e[c]==='object'&&e[c].k)marcar(e[c]);
+  })(prog);
+  const cuenta=(txt)=>S.cuentas.set(txt,(S.cuentas.get(txt)||0)+1);
+  const PRIMS={cabeza:1,cola:1,es_vacia:1};
+  function buscar(env,n){for(let f=env;f;f=f.p)if(f.n===n)return f;return null;}
+  function tick(){if(++S.pasos>limite)throw new ErrCeiba('__limite__');}
+  function nuevoThunk(e,env,etq){S.thunksCreados++;return {t:'thunk',e,env,est:0,v:undefined,etq};}
+  function forzar(x){
+    if(!x||x.t!=='thunk')return x;
+    if(S.estr==='necesidad'){
+      if(x.est===2)return x.v;
+      if(x.est===1)throw new ErrCeiba('Error: el valor depende de sí mismo (bucle)');
+      x.est=1;S.thunksForzados++;
+      if(x.etq)cuenta(x.etq);
+      const v=ev(x.e,x.env);
+      x.est=2;x.v=v;return v;
+    }
+    // por nombre: sin memoria, cada uso vuelve a evaluar
+    if(x.est===2)S.reevaluaciones++;
+    S.thunksForzados++;x.est=2;
+    if(x.etq)cuenta(x.etq);
+    return ev(x.e,x.env);
+  }
+  function pasaArg(a,env,etq){
+    if(a.k==='Num'||a.k==='Bool'||a.k==='Nil'||a.k==='Unit')return ev(a,env);
+    if(S.estr==='valor'){if(etq)cuenta(etq);return ev(a,env);}
+    if(a.k==='Var'){const f=buscar(env,a.nombre);if(f)return f.v;}
+    return nuevoThunk(a,env,etq);
+  }
+  function num(v,op){
+    if(typeof v!=='number')throw new ErrCeiba('Error de tipo: se esperaba int y llegó '+(typeof v==='boolean'?'bool':'otra cosa'));
+    return v;
+  }
+  function ev(e,env){
+    tick();
+    switch(e.k){
+      case 'Num':return e.n;
+      case 'Bool':return e.b;
+      case 'Unit':return {t:'unit'};
+      case 'Nil':return {t:'nil'};
+      case 'Var':{
+        const f=buscar(env,e.nombre);
+        if(!f){if(PRIMS[e.nombre])return {t:'prim',n:e.nombre};throw new ErrCeiba('Error: variable no ligada: '+e.nombre);}
+        return forzar(f.v);
+      }
+      case 'Op':{
+        const a=num(ev(e.izq,env)),b=num(ev(e.der,env));
+        switch(e.op){
+          case '+':return a+b;case '-':return a-b;case '*':return a*b;
+          case '/':if(b===0)throw new ErrCeiba('Error: división por cero');return Math.trunc(a/b);
+          case '%':if(b===0)throw new ErrCeiba('Error: división por cero');return a%b;
+          case '==':return a===b;case '!=':return a!==b;case '<':return a<b;case '<=':return a<=b;case '>':return a>b;case '>=':return a>=b;
+        }
+        throw new ErrCeiba('Error: operador no soportado '+e.op);
+      }
+      case 'Not':{const v=ev(e.e,env);if(typeof v!=='boolean')throw new ErrCeiba('Error de tipo: se esperaba bool y llegó int');return !v;}
+      case 'Neg':return -num(ev(e.e,env));
+      case 'If':{
+        const c=ev(e.cond,env);
+        if(typeof c!=='boolean')throw new ErrCeiba('Error de tipo: se esperaba bool y llegó int');
+        return ev(c?e.entonces:e.sino,env);
+      }
+      case 'Let':{
+        const v=S.estr==='valor'?ev(e.valor,env):nuevoThunk(e.valor,env,null);
+        return ev(e.cuerpo,{n:e.nombre,v,p:env});
+      }
+      case 'LetRec':{
+        const f={n:e.nombre,v:null,p:env};
+        if(e.valor.k==='Fun')f.v={t:'clo',p:e.valor.param,b:e.valor.cuerpo,env:f,nombre:e.nombre};
+        else if(S.estr==='valor')throw new ErrCeiba('Error: let rec solo admite una función a la derecha');
+        else f.v=nuevoThunk(e.valor,f,null);
+        return ev(e.cuerpo,f);
+      }
+      case 'Fun':return {t:'clo',p:e.param,b:e.cuerpo,env,nombre:null};
+      case 'App':{
+        const f=ev(e.fn,env);
+        if(f&&f.t==='prim'){
+          const x=ev(e.arg,env);
+          if(f.n==='es_vacia'){if(!x||(x.t!=='nil'&&x.t!=='cons'))throw new ErrCeiba('Error de tipo: se esperaba una lista');return x.t==='nil';}
+          if(!x||x.t!=='cons')throw new ErrCeiba('Error: '+f.n+' de una lista vacía');
+          return forzar(f.n==='cabeza'?x.h:x.tl);
+        }
+        if(!f||f.t!=='clo')throw new ErrCeiba('Error de tipo: se aplicó algo que no es una función');
+        const etq=etiqueta.get(e)||null;
+        const arg=pasaArg(e.arg,env,etq);
+        if(f.nombre==='desde'&&opciones.contarCeldas){
+          // el nivel de la celda: una más que la celda que la creó
+          let nivel=0;for(let q=env;q;q=q.p)if(q.nivel!==undefined){nivel=q.nivel+1;break;}
+          return ev(f.b,{n:f.p,v:arg,p:f.env,nivel});
+        }
+        return ev(f.b,{n:f.p,v:arg,p:f.env});
+      }
+      case 'Cons':{
+        if(e.marca==='celda'){
+          let nivel=0;for(let q=env;q;q=q.p)if(q.nivel!==undefined){nivel=q.nivel;break;}
+          S.celdas.set(nivel,(S.celdas.get(nivel)||0)+1);S.celdasTotal++;
+        }
+        if(S.estr==='valor')return {t:'cons',h:ev(e.cabeza,env),tl:ev(e.cola,env)};
+        return {t:'cons',h:pasaArg(e.cabeza,env,null),tl:pasaArg(e.cola,env,null)};
+      }
+    }
+    throw new ErrCeiba('Error: Ceiba 0.4 no conoce «'+e.k+'»');
+  }
+  function aTexto(v,maxElem){
+    // fuerza lo necesario para imprimir; las listas largas se cortan
+    v=forzar(v);
+    if(typeof v==='number')return String(v);
+    if(typeof v==='boolean')return String(v);
+    if(v.t==='unit')return '()';
+    if(v.t==='clo')return '<función>';
+    if(v.t==='prim')return '<primitiva>';
+    const xs=[];let l=v;
+    while(l.t==='cons'){
+      if(xs.length>=maxElem)return '['+xs.join(', ')+', …]';
+      xs.push(aTexto(l.h,maxElem));l=forzar(l.tl);
+    }
+    return '['+xs.join(', ')+']';
+  }
+  const r={estrategia,ok:true};
+  try{
+    const v=ev(prog,null);
+    r.valor=aTexto(v,opciones.maxElem||60);
+  }catch(x){
+    r.ok=false;
+    if(x instanceof ErrCeiba)r.error=x.message==='__limite__'?'No termina: se agotó el presupuesto de pasos ('+limite+')':x.message;
+    else if(x instanceof RangeError){r.error='No termina: se desbordó la pila de llamadas';r.desborde=true;}
+    else throw x;
+    if(x instanceof ErrCeiba&&x.message==='__limite__')r.agotado=true;
+    if(r.desborde)r.agotado=true;
+  }
+  r.pasos=S.pasos;r.cuentas=S.cuentas;r.thunksCreados=S.thunksCreados;r.thunksForzados=S.thunksForzados;r.reevaluaciones=S.reevaluaciones;
+  r.celdas=S.celdas;r.celdasTotal=S.celdasTotal;
+  return r;
+}
+
+  const PRIMOS=`-- primos.ceiba, versión 0.3
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)
+`;
+  const EJ=[
+    ['primos.ceiba',PRIMOS],
+    ['El argumento que se usa dos veces',`-- doble usa x dos veces
+let doble x = x + x
+
+doble (2 * 3)
+`],
+    ['Cuatro dobles anidados (2 a la n)',`let doble x = x + x
+
+doble (doble (doble (doble 1)))
+`],
+    ['Un argumento que nadie usa y falla',`-- ignora no mira su argumento
+let ignora x = 42
+
+ignora (1 / 0)
+`],
+    ['Un argumento que nadie usa y no termina',`let rec bucle n = bucle (n + 1)
+
+let const x y = x
+
+const 7 (bucle 0)
+`],
+    ['La lista de todos los enteros',`let rec desde n = n :: desde (n + 1)
+
+cabeza (cola (cola (desde 1)))
+`]
+  ];
+  const ESTR=['valor','nombre','necesidad'];
+  const COL={valor:['var(--c-red)','var(--c-red-s)'],nombre:['var(--c-fis)','var(--c-fis-s)'],necesidad:['var(--c-enl)','var(--c-enl-s)']};
+  const NOM={valor:'por valor',nombre:'por nombre',necesidad:'por necesidad'};
+  let sel='necesidad',res=null;
+  const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  const SEL=q('#l81-sel');
+  EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e[0];SEL.appendChild(o);});
+  function correr(){
+    let prog;
+    try{prog=parsear(q('#l81-src').value);}
+    catch(x){
+      if(!(x instanceof ErrCeiba))throw x;
+      q('#l81-g').innerHTML='';res=null;
+      q('#l81-out span').innerHTML='<b class="warn">'+ESC(x.message)+'</b>';return;
+    }
+    res={};
+    for(const s of ESTR)res[s]=evaluarPerezoso(parsear(q('#l81-src').value),s);
+    pintar();
+  }
+  function recorta(s,n){return s.length>n?s.slice(0,n-1)+'…':s;}
+  function pintar(){
+    // filas: unión de argumentos, de mayor a menor cuenta máxima
+    const mapa=new Map();
+    for(const s of ESTR)for(const [t,c] of res[s].cuentas){if(!mapa.has(t))mapa.set(t,{t,max:0});mapa.get(t).max=Math.max(mapa.get(t).max,c);}
+    let filas=[...mapa.values()].sort((a,b)=>b.max-a.max);
+    let extra=0;if(filas.length>7){extra=filas.length-7;filas=filas.slice(0,7);}
+    const rows=filas.map(f=>({et:f.t,v:ESTR.map(s=>res[s].cuentas.get(f.t)||0)}));
+    rows.push({et:'pasos de evaluación',v:ESTR.map(s=>res[s].pasos),total:true});
+    const mx=Math.max(1,...rows.map(r=>Math.max(...r.v)));
+    const W=720,x0=232,bw=400,alto=15,gap=12,fil=ESTR.length*alto+gap;
+    const H=rows.length*fil+8+(extra?18:0);
+    let h=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Barras con las veces que se evalúa cada argumento por valor, por nombre y por necesidad">`;
+    rows.forEach((r,i)=>{
+      const y=4+i*fil;
+      h+=`<text x="${x0-10}" y="${y+alto+4}" text-anchor="end" style="font:600 12px var(--f-mono);fill:var(--ink)"><title>${ESC(r.et)}</title>${ESC(recorta(r.et,27))}</text>`;
+      ESTR.forEach((s,j)=>{
+        const n=r.v[j],ww=n===0?0:Math.max(4,bw*Math.log10(1+n)/Math.log10(1+mx));
+        const yy=y+j*alto,rr=res[s],falla=!rr.ok;
+        const act=s===sel;
+        h+=`<rect x="${x0}" y="${yy+1}" width="${ww.toFixed(1)}" height="${alto-3}" rx="3" style="fill:${COL[s][1]};stroke:${COL[s][0]};stroke-width:${act?2.2:1};opacity:${act?1:.6}"/>`;
+        h+=`<text x="${(x0+ww+6).toFixed(1)}" y="${yy+alto-3}" style="font:600 11px var(--f-mono);fill:${COL[s][0]}">${n===0?'0':fmt(n)}${falla&&(r.total||n>0)?' ✗':''}</text>`;
+      });
+    });
+    if(extra)h+=`<text x="${x0-10}" y="${H-4}" text-anchor="end" style="font:500 11px var(--f-display);fill:var(--muted)">y ${extra} argumento${extra>1?'s':''} más</text>`;
+    h+='</svg>';
+    q('#l81-g').innerHTML=h;
+    raiz.querySelectorAll('.btns button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e===sel?'true':'false'));
+    // lectura
+    const r=res[sel];
+    let m=`<b>${NOM[sel][0].toUpperCase()+NOM[sel].slice(1)}</b>: `;
+    if(r.ok)m+=`el programa da <b>${ESC(r.valor)}</b> en ${fmt(r.pasos)} pasos de evaluación.`;
+    else m+=`<b class="warn">${ESC(r.error)}</b> (${fmt(r.pasos)} pasos hasta ahí).`;
+    const lista=[...r.cuentas].sort((a,b)=>b[1]-a[1]);
+    if(lista.length){
+      const [t,c]=lista[0];
+      m+=` El argumento más evaluado es «${ESC(recorta(t,40))}»: ${fmt(c)} ${c===1?'vez':'veces'}.`;
+    }else m+=' Ningún argumento compuesto llegó a evaluarse.';
+    const otros=ESTR.filter(s=>s!==sel).map(s=>{const o=res[s];return NOM[s]+', '+(!o.ok?'<b class="warn">'+ESC(o.error.startsWith('No termina')?'no termina':o.error.replace(/^Error: /,''))+'</b>':(r.ok&&o.valor===r.valor)?'el mismo resultado':'<b>'+ESC(o.valor.length>30?o.valor.slice(0,29)+'…':o.valor)+'</b>');});
+    m+=' Las otras dos: '+otros.join('; ')+'.';
+    q('#l81-out span').innerHTML=m;
+  }
+  SEL.addEventListener('change',()=>{q('#l81-src').value=EJ[+SEL.value][1];ajusta();correr();});
+  function ajusta(){const a=q('#l81-src');a.style.height='auto';a.style.height=(a.scrollHeight+6)+'px';}
+  let t=0;q('#l81-src').addEventListener('input',()=>{ajusta();clearTimeout(t);t=setTimeout(correr,250);});
+  raiz.querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>{sel=b.dataset.e;if(res)pintar();}));
+  q('#l81-src').value=EJ[0][1];
+  ajusta();correr();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="08-lab-2"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Ceiba: analizador y presentación (subconjunto hasta la versión 0.9) ===== */
+const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+class ErrCeiba extends Error{}
+const KW=new Set(['let','rec','in','fun','if','then','else','true','false','not','effect','perform','handle','with','return']);
+function lexico(src){
+  const T=[];let i=0,lin=0,col=0,inicio=0;
+  const n=src.length;
+  while(i<n){
+    const c=src[i];
+    if(c==='\n'){i++;lin++;inicio=i;continue;}
+    if(c===' '||c==='\t'||c==='\r'){i++;continue;}
+    if(c==='-'&&src[i+1]==='-'){while(i<n&&src[i]!=='\n')i++;continue;}
+    const col0=i-inicio;
+    if(/[0-9]/.test(c)){let j=i;while(j<n&&/[0-9]/.test(src[j]))j++;T.push({t:'num',v:+src.slice(i,j),col:col0});i=j;continue;}
+    if(/[A-Za-z_À-ɏ']/.test(c)){
+      let j=i+1;while(j<n&&/[A-Za-z0-9_'À-ɏ]/.test(src[j]))j++;
+      const w=src.slice(i,j);
+      if(KW.has(w))T.push({t:'kw',v:w,col:col0});
+      else if(/^[A-Z]/.test(w))T.push({t:'Id',v:w,col:col0});
+      else T.push({t:'id',v:w,col:col0});
+      i=j;continue;
+    }
+    const tres=src.slice(i,i+2);
+    if(['->','::','==','!=','<=','>=','&&','||',':='].includes(tres)){T.push({t:'op',v:tres,col:col0});i+=2;continue;}
+    if('+-*/%<>=!;:|(),[]^'.includes(c)){T.push({t:'op',v:c,col:col0});i++;continue;}
+    throw new ErrCeiba('Error de sintaxis: carácter inesperado «'+c+'»');
+  }
+  T.push({t:'eof',v:'fin de programa',col:0});
+  return T;
+}
+const N=(k,o)=>Object.assign({k},o);
+function parsear(src){
+  const T=lexico(src);let i=0;
+  const pk=()=>T[i];
+  const es=(v)=>(T[i].t==='op'||T[i].t==='kw')&&T[i].v===v;
+  const cont=()=>T[i].col>0;   // una línea que empieza en la columna 0 no continúa la expresión anterior
+  const esc=(v)=>cont()&&es(v);
+  const sig=()=>T[i++];
+  const falta=(v)=>{throw new ErrCeiba('Error de sintaxis: se esperaba «'+v+'» y llegó «'+pk().v+'»');};
+  const exige=(v)=>{if(!es(v))falta(v);return sig();};
+  function ident(){const t=pk();if(t.t!=='id')throw new ErrCeiba('Error de sintaxis: se esperaba un nombre y llegó «'+t.v+'»');i++;return t.v;}
+  function params(){
+    const ps=[];
+    for(;;){
+      if(pk().t==='id'){ps.push(sig().v);}
+      else if(es('(')&&T[i+1].v===')'&&T[i+1].t==='op'){i+=2;ps.push('_u');}
+      else break;
+    }
+    return ps;
+  }
+  const lam=(ps,b)=>ps.reduceRight((acc,p)=>N('Fun',{param:p,cuerpo:acc}),b);
+  function inicioAtomo(){
+    const t=pk();
+    if(!cont())return false;
+    return t.t==='num'||t.t==='id'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='op'&&(t.v==='('||t.v==='['||t.v==='!'));
+  }
+  function atomo(){
+    const t=pk();
+    if(t.t==='num'){i++;return N('Num',{n:t.v});}
+    if(t.t==='kw'&&(t.v==='true'||t.v==='false')){i++;return N('Bool',{b:t.v==='true'});}
+    if(t.t==='id'){i++;return N('Var',{nombre:t.v});}
+    if(es('(')){
+      i++;
+      if(es(')')){i++;return N('Unit');}
+      const e=expr();exige(')');return e;
+    }
+    if(es('[')){
+      i++;const xs=[];
+      if(!es(']')){for(;;){xs.push(expr1());if(es(','))i++;else break;}}
+      exige(']');
+      return xs.reduceRight((acc,x)=>N('Cons',{cabeza:x,cola:acc}),N('Nil'));
+    }
+    if(es('!')){i++;return N('Deref',{e:atomo()});}
+    throw new ErrCeiba('Error de sintaxis: no se esperaba «'+t.v+'»');
+  }
+  const bajo=()=>{const t=pk();return t.t==='kw'&&(t.v==='let'||t.v==='fun'||t.v==='if'||t.v==='handle');};
+  function formaBaja(){
+    const t=sig();
+    if(t.v==='let'){
+      const rec=es('rec');if(rec)i++;
+      const nombre=ident(),ps=params();exige('=');
+      const v=lam(ps,expr());exige('in');const b=expr();
+      return N(rec?'LetRec':'Let',{nombre,valor:v,cuerpo:b});
+    }
+    if(t.v==='fun'){
+      const ps=params();if(!ps.length)throw new ErrCeiba('Error de sintaxis: «fun» sin parámetros');
+      exige('->');return lam(ps,expr());
+    }
+    if(t.v==='if'){
+      const c=expr();exige('then');const a=expr();exige('else');const b=expr();
+      return N('If',{cond:c,entonces:a,sino:b});
+    }
+    // handle e with | return v -> e | Ef x k -> e
+    const cuerpo=expr();exige('with');
+    const clausulas=[];
+    if(es('|'))i++;
+    for(;;){
+      if(es('return')){i++;const x=ident();exige('->');clausulas.push({ret:true,x,cuerpo:expr()});}
+      else if(pk().t==='Id'){const ef=sig().v;const x=params();if(x.length!==2)throw new ErrCeiba('Error de sintaxis: la cláusula de '+ef+' lleva dos nombres (el valor y la continuación)');exige('->');clausulas.push({ef,x:x[0],k:x[1],cuerpo:expr()});}
+      else throw new ErrCeiba('Error de sintaxis: se esperaba una cláusula de «handle»');
+      if(es('|'))i++;else break;
+    }
+    return N('Handle',{cuerpo,clausulas});
+  }
+  function primario(){
+    if(bajo())return formaBaja();
+    if(es('perform')){i++;const t=pk();if(t.t!=='Id')throw new ErrCeiba('Error de sintaxis: «perform» lleva el nombre de un efecto');i++;return N('Perform',{ef:t.v,e:atomo()});}
+    return atomo();
+  }
+  function app(){
+    let f=primario();
+    while(inicioAtomo())f=N('App',{fn:f,arg:atomo()});
+    return f;
+  }
+  function un(){
+    if(es('not')){i++;return N('Not',{e:un()});}
+    if(es('-')){i++;return N('Neg',{e:un()});}
+    return app();
+  }
+  function bin(niveles,k){
+    if(k===niveles.length)return un();
+    const [ops,asoc]=niveles[k];
+    let izq=bin(niveles,k+1);
+    if(asoc==='izq'){
+      while(cont()&&pk().t==='op'&&ops.includes(pk().v)){const op=sig().v;izq=N('Op',{op,izq,der:bin(niveles,k+1)});}
+      return izq;
+    }
+    if(cont()&&pk().t==='op'&&ops.includes(pk().v)){
+      const op=sig().v;
+      const der=bin(niveles,k);
+      return N('Cons',{cabeza:izq,cola:der});
+    }
+    return izq;
+  }
+  const NIV=[[['::'],'der'],[['+','-','^'],'izq'],[['*','/','%'],'izq']];
+  function cmp(){
+    const izq=bin(NIV,0);
+    if(cont()&&pk().t==='op'&&['==','!=','<','<=','>','>='].includes(pk().v)){const op=sig().v;return N('Op',{op,izq,der:bin(NIV,0)});}
+    return izq;
+  }
+  function y(){const a=cmp();if(esc('&&')){i++;const b=y();return N('If',{cond:a,entonces:b,sino:N('Bool',{b:false}),azucar:'&&'});}return a;}
+  function o(){const a=y();if(esc('||')){i++;const b=o();return N('If',{cond:a,entonces:N('Bool',{b:true}),sino:b,azucar:'||'});}return a;}
+  function asig(){const a=o();if(esc(':=')){i++;return N('Asig',{ref:a,e:o()});}return a;}
+  function seq(){const a=asig();if(esc(';')){i++;return N('Seq',{a,b:seq()});}return a;}
+  function expr(){return seq();}
+  function expr1(){return asig();}      // elemento de lista: sin «;»
+  // ---- programa: declaraciones y expresión final ----
+  const decls=[];let final=null;
+  for(;;){
+    if(es('effect')){
+      i++;if(pk().t!=='Id')throw new ErrCeiba('Error de sintaxis: «effect» lleva el nombre de un efecto');
+      const nombre=sig().v;
+      while(pk().t!=='eof'&&pk().col>0)i++;   // se salta la firma del efecto
+      decls.push({d:'effect',nombre});continue;
+    }
+    if(es('let')){
+      const guarda=i;i++;
+      const rec=es('rec');if(rec)i++;
+      const nombre=ident(),ps=params();exige('=');
+      const v=lam(ps,expr());
+      if(es('in')){i=guarda;final=expr();break;}
+      decls.push({d:rec?'LetRec':'Let',nombre,valor:v});continue;
+    }
+    final=expr();break;
+  }
+  if(pk().t!=='eof')throw new ErrCeiba('Error de sintaxis: no se esperaba «'+pk().v+'»');
+  let e=final;
+  for(let j=decls.length-1;j>=0;j--){const d=decls[j];if(d.d==='effect')continue;e=N(d.d,{nombre:d.nombre,valor:d.valor,cuerpo:e});}
+  return e;
+}
+
+/* ---- presentación en una línea ---- */
+const PREC_OP={'||':4,'&&':5,'==':6,'!=':6,'<':6,'<=':6,'>':6,'>=':6,'+':8,'-':8,'^':8,'*':9,'/':9,'%':9};
+function desazucarFun(e){const ps=[];while(e.k==='Fun'){ps.push(e.param==='_u'?'()':e.param);e=e.cuerpo;}return [ps,e];}
+function mostrar(e,need){
+  need=need||0;
+  const par=(p,s)=>p<need?'('+s+')':s;
+  switch(e.k){
+    case 'Num':return e.n<0?par(10,String(e.n)):String(e.n);
+    case 'Bool':return String(e.b);
+    case 'Unit':return '()';
+    case 'Nil':return '[]';
+    case 'Var':return e.nombre;
+    case 'Not':return par(10,'not '+mostrar(e.e,10));
+    case 'Neg':return par(10,'-'+mostrar(e.e,10));
+    case 'Op':{const p=PREC_OP[e.op]||8;const cmp=p===6;return par(p,mostrar(e.izq,cmp?p+1:p)+' '+e.op+' '+mostrar(e.der,p+1));}
+    case 'Cons':{
+      const xs=[];let l=e;while(l.k==='Cons'){xs.push(l.cabeza);l=l.cola;}
+      if(l.k==='Nil')return '['+xs.map(x=>mostrar(x,3)).join(', ')+']';
+      return par(7,mostrar(e.cabeza,8)+' :: '+mostrar(e.cola,7));
+    }
+    case 'App':return par(11,mostrar(e.fn,11)+' '+mostrar(e.arg,12));
+    case 'Deref':return '!'+mostrar(e.e,12);
+    case 'Asig':return par(3,mostrar(e.ref,4)+' := '+mostrar(e.e,4));
+    case 'Seq':return par(2,mostrar(e.a,3)+'; '+mostrar(e.b,2));
+    case 'If':
+      if(e.azucar==='&&')return par(5,mostrar(e.cond,6)+' && '+mostrar(e.entonces,5));
+      if(e.azucar==='||')return par(4,mostrar(e.cond,5)+' || '+mostrar(e.sino,4));
+      return par(1,'if '+mostrar(e.cond)+' then '+mostrar(e.entonces)+' else '+mostrar(e.sino));
+    case 'Fun':{const [ps,b]=desazucarFun(e);return par(1,'fun '+ps.join(' ')+' -> '+mostrar(b));}
+    case 'Let':case 'LetRec':{
+      const [ps,b]=e.valor.k==='Fun'?desazucarFun(e.valor):[[],e.valor];
+      return par(1,'let '+(e.k==='LetRec'?'rec ':'')+e.nombre+(ps.length?' '+ps.join(' '):'')+' = '+mostrar(b)+' in '+mostrar(e.cuerpo));
+    }
+    case 'Perform':return par(11,'perform '+e.ef+' '+mostrar(e.e,12));
+    case 'Handle':return par(1,'handle '+mostrar(e.cuerpo)+' with '+e.clausulas.map(c=>'| '+(c.ret?'return '+c.x:c.ef+' '+c.x+' '+c.k)+' -> '+mostrar(c.cuerpo)).join(' '));
+  }
+  return '?';
+}
+/* ---- presentación en varias líneas (para el código generado) ---- */
+function bonito(e,ind,ancho){
+  ancho=ancho||64;
+  const sp=n=>' '.repeat(n);
+  const una=mostrar(e);
+  if(ind+una.length<=ancho&&e.k!=='Seq')return una;
+  switch(e.k){
+    case 'Let':case 'LetRec':{
+      const [ps,b]=e.valor.k==='Fun'?desazucarFun(e.valor):[[],e.valor];
+      const cab='let '+(e.k==='LetRec'?'rec ':'')+e.nombre+(ps.length?' '+ps.join(' '):'')+' =';
+      const bv=mostrar(b);
+      const resto=bonito(e.cuerpo,ind,ancho);
+      if(ind+cab.length+bv.length+4<=ancho)return cab+' '+bv+' in\n'+sp(ind)+resto;
+      return cab+'\n'+sp(ind+2)+bonito(b,ind+2,ancho)+'\n'+sp(ind)+'in\n'+sp(ind)+resto;
+    }
+    case 'If':{
+      if(e.azucar&&una.length+ind<=ancho)return una;
+      const c=mostrar(e.cond);
+      let s='if '+c+' then\n'+sp(ind+2)+bonito(e.entonces,ind+2,ancho)+'\n'+sp(ind)+'else';
+      if(e.sino.k==='If'&&!e.sino.azucar)return s+' '+bonito(e.sino,ind,ancho);
+      return s+'\n'+sp(ind+2)+bonito(e.sino,ind+2,ancho);
+    }
+    case 'Fun':{const [ps,b]=desazucarFun(e);return 'fun '+ps.join(' ')+' ->\n'+sp(ind+2)+bonito(b,ind+2,ancho);}
+    case 'App':{
+      const args=[];let f=e;while(f.k==='App'){args.unshift(f.arg);f=f.fn;}
+      const ult=args[args.length-1];
+      if(ult.k==='Fun'||ult.k==='Let'||ult.k==='LetRec'||ult.k==='If'){
+        const cab=[mostrar(f,11)].concat(args.slice(0,-1).map(a=>mostrar(a,12))).join(' ');
+        return cab+' ('+bonito(ult,ind+2,ancho)+')';
+      }
+      return una;
+    }
+    case 'Seq':return mostrar(e.a,3)+';\n'+sp(ind)+bonito(e.b,ind,ancho);
+  }
+  return una;
+}
+/* el programa como declaraciones (let sin «in») y una expresión final */
+function bonitoPrograma(e){
+  const partes=[];
+  while(e.k==='Let'||e.k==='LetRec'){
+    const [ps,b]=e.valor.k==='Fun'?desazucarFun(e.valor):[[],e.valor];
+    const cab='let '+(e.k==='LetRec'?'rec ':'')+e.nombre+(ps.length?' '+ps.join(' '):'')+' =';
+    const bv=mostrar(b);
+    partes.push(cab.length+bv.length+1<=66?cab+' '+bv:cab+'\n  '+bonito(b,2,66));
+    e=e.cuerpo;
+  }
+  partes.push(bonito(e,0,66));
+  return partes.join('\n\n');
+}
+
+  /* ===== Ceiba 0.4: evaluador con tres estrategias (valor, nombre, necesidad) ===== */
+/* Valores: número, booleano, {t:'nil'}, {t:'cons',h,tl} (h y tl pueden ser thunks), {t:'clo'}, {t:'prim'}.
+   Thunk: {t:'thunk', e, env, est:0|1|2, v, etq}. Entorno: lista enlazada {n, v, p}. */
+function evaluarPerezoso(prog, estrategia, opciones){
+  opciones=opciones||{};
+  const limite=opciones.limite||400000;
+  const S={pasos:0,estr:estrategia,cuentas:new Map(),thunksCreados:0,thunksForzados:0,reevaluaciones:0,celdas:new Map(),celdasTotal:0};
+  let sitio=0;
+  const etiqueta=new Map();           // nodo App -> texto del argumento (solo si es no trivial)
+  (function marcar(e){
+    if(!e||typeof e!=='object')return;
+    if(e.k==='App'){
+      const a=e.arg;
+      if(a.k!=='Num'&&a.k!=='Bool'&&a.k!=='Var'&&a.k!=='Nil'&&a.k!=='Unit')etiqueta.set(e,mostrar(a));
+    }
+    for(const c of ['fn','arg','izq','der','e','cond','entonces','sino','valor','cuerpo','cabeza','cola','a','b'])if(e[c]&&typeof e[c]==='object'&&e[c].k)marcar(e[c]);
+  })(prog);
+  const cuenta=(txt)=>S.cuentas.set(txt,(S.cuentas.get(txt)||0)+1);
+  const PRIMS={cabeza:1,cola:1,es_vacia:1};
+  function buscar(env,n){for(let f=env;f;f=f.p)if(f.n===n)return f;return null;}
+  function tick(){if(++S.pasos>limite)throw new ErrCeiba('__limite__');}
+  function nuevoThunk(e,env,etq){S.thunksCreados++;return {t:'thunk',e,env,est:0,v:undefined,etq};}
+  function forzar(x){
+    if(!x||x.t!=='thunk')return x;
+    if(S.estr==='necesidad'){
+      if(x.est===2)return x.v;
+      if(x.est===1)throw new ErrCeiba('Error: el valor depende de sí mismo (bucle)');
+      x.est=1;S.thunksForzados++;
+      if(x.etq)cuenta(x.etq);
+      const v=ev(x.e,x.env);
+      x.est=2;x.v=v;return v;
+    }
+    // por nombre: sin memoria, cada uso vuelve a evaluar
+    if(x.est===2)S.reevaluaciones++;
+    S.thunksForzados++;x.est=2;
+    if(x.etq)cuenta(x.etq);
+    return ev(x.e,x.env);
+  }
+  function pasaArg(a,env,etq){
+    if(a.k==='Num'||a.k==='Bool'||a.k==='Nil'||a.k==='Unit')return ev(a,env);
+    if(S.estr==='valor'){if(etq)cuenta(etq);return ev(a,env);}
+    if(a.k==='Var'){const f=buscar(env,a.nombre);if(f)return f.v;}
+    return nuevoThunk(a,env,etq);
+  }
+  function num(v,op){
+    if(typeof v!=='number')throw new ErrCeiba('Error de tipo: se esperaba int y llegó '+(typeof v==='boolean'?'bool':'otra cosa'));
+    return v;
+  }
+  function ev(e,env){
+    tick();
+    switch(e.k){
+      case 'Num':return e.n;
+      case 'Bool':return e.b;
+      case 'Unit':return {t:'unit'};
+      case 'Nil':return {t:'nil'};
+      case 'Var':{
+        const f=buscar(env,e.nombre);
+        if(!f){if(PRIMS[e.nombre])return {t:'prim',n:e.nombre};throw new ErrCeiba('Error: variable no ligada: '+e.nombre);}
+        return forzar(f.v);
+      }
+      case 'Op':{
+        const a=num(ev(e.izq,env)),b=num(ev(e.der,env));
+        switch(e.op){
+          case '+':return a+b;case '-':return a-b;case '*':return a*b;
+          case '/':if(b===0)throw new ErrCeiba('Error: división por cero');return Math.trunc(a/b);
+          case '%':if(b===0)throw new ErrCeiba('Error: división por cero');return a%b;
+          case '==':return a===b;case '!=':return a!==b;case '<':return a<b;case '<=':return a<=b;case '>':return a>b;case '>=':return a>=b;
+        }
+        throw new ErrCeiba('Error: operador no soportado '+e.op);
+      }
+      case 'Not':{const v=ev(e.e,env);if(typeof v!=='boolean')throw new ErrCeiba('Error de tipo: se esperaba bool y llegó int');return !v;}
+      case 'Neg':return -num(ev(e.e,env));
+      case 'If':{
+        const c=ev(e.cond,env);
+        if(typeof c!=='boolean')throw new ErrCeiba('Error de tipo: se esperaba bool y llegó int');
+        return ev(c?e.entonces:e.sino,env);
+      }
+      case 'Let':{
+        const v=S.estr==='valor'?ev(e.valor,env):nuevoThunk(e.valor,env,null);
+        return ev(e.cuerpo,{n:e.nombre,v,p:env});
+      }
+      case 'LetRec':{
+        const f={n:e.nombre,v:null,p:env};
+        if(e.valor.k==='Fun')f.v={t:'clo',p:e.valor.param,b:e.valor.cuerpo,env:f,nombre:e.nombre};
+        else if(S.estr==='valor')throw new ErrCeiba('Error: let rec solo admite una función a la derecha');
+        else f.v=nuevoThunk(e.valor,f,null);
+        return ev(e.cuerpo,f);
+      }
+      case 'Fun':return {t:'clo',p:e.param,b:e.cuerpo,env,nombre:null};
+      case 'App':{
+        const f=ev(e.fn,env);
+        if(f&&f.t==='prim'){
+          const x=ev(e.arg,env);
+          if(f.n==='es_vacia'){if(!x||(x.t!=='nil'&&x.t!=='cons'))throw new ErrCeiba('Error de tipo: se esperaba una lista');return x.t==='nil';}
+          if(!x||x.t!=='cons')throw new ErrCeiba('Error: '+f.n+' de una lista vacía');
+          return forzar(f.n==='cabeza'?x.h:x.tl);
+        }
+        if(!f||f.t!=='clo')throw new ErrCeiba('Error de tipo: se aplicó algo que no es una función');
+        const etq=etiqueta.get(e)||null;
+        const arg=pasaArg(e.arg,env,etq);
+        if(f.nombre==='desde'&&opciones.contarCeldas){
+          // el nivel de la celda: una más que la celda que la creó
+          let nivel=0;for(let q=env;q;q=q.p)if(q.nivel!==undefined){nivel=q.nivel+1;break;}
+          return ev(f.b,{n:f.p,v:arg,p:f.env,nivel});
+        }
+        return ev(f.b,{n:f.p,v:arg,p:f.env});
+      }
+      case 'Cons':{
+        if(e.marca==='celda'){
+          let nivel=0;for(let q=env;q;q=q.p)if(q.nivel!==undefined){nivel=q.nivel;break;}
+          S.celdas.set(nivel,(S.celdas.get(nivel)||0)+1);S.celdasTotal++;
+        }
+        if(S.estr==='valor')return {t:'cons',h:ev(e.cabeza,env),tl:ev(e.cola,env)};
+        return {t:'cons',h:pasaArg(e.cabeza,env,null),tl:pasaArg(e.cola,env,null)};
+      }
+    }
+    throw new ErrCeiba('Error: Ceiba 0.4 no conoce «'+e.k+'»');
+  }
+  function aTexto(v,maxElem){
+    // fuerza lo necesario para imprimir; las listas largas se cortan
+    v=forzar(v);
+    if(typeof v==='number')return String(v);
+    if(typeof v==='boolean')return String(v);
+    if(v.t==='unit')return '()';
+    if(v.t==='clo')return '<función>';
+    if(v.t==='prim')return '<primitiva>';
+    const xs=[];let l=v;
+    while(l.t==='cons'){
+      if(xs.length>=maxElem)return '['+xs.join(', ')+', …]';
+      xs.push(aTexto(l.h,maxElem));l=forzar(l.tl);
+    }
+    return '['+xs.join(', ')+']';
+  }
+  const r={estrategia,ok:true};
+  try{
+    const v=ev(prog,null);
+    r.valor=aTexto(v,opciones.maxElem||60);
+  }catch(x){
+    r.ok=false;
+    if(x instanceof ErrCeiba)r.error=x.message==='__limite__'?'No termina: se agotó el presupuesto de pasos ('+limite+')':x.message;
+    else if(x instanceof RangeError){r.error='No termina: se desbordó la pila de llamadas';r.desborde=true;}
+    else throw x;
+    if(x instanceof ErrCeiba&&x.message==='__limite__')r.agotado=true;
+    if(r.desborde)r.agotado=true;
+  }
+  r.pasos=S.pasos;r.cuentas=S.cuentas;r.thunksCreados=S.thunksCreados;r.thunksForzados=S.thunksForzados;r.reevaluaciones=S.reevaluaciones;
+  r.celdas=S.celdas;r.celdasTotal=S.celdasTotal;
+  return r;
+}
+
+  const BASE=`-- Ceiba 0.4, modo perezoso
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec desde n = n :: desde (n + 1)
+
+let rec tomar k xs =
+  if k == 0 then [] else cabeza xs :: tomar (k - 1) (cola xs)
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+`;
+  const DEFS={es_primo:'',par:'let par n = n % 2 == 0\n\n',mult3:'let mult3 n = n % 3 == 0\n\n'};
+  const ETQ={valor:'por valor',nombre:'por nombre',necesidad:'por necesidad'};
+  let sel='necesidad';
+  const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  function final(){return `tomar ${q('#l82-n').value} (filter ${q('#l82-f').value} (desde 2))\n`;}
+  function armar(){q('#l82-src').value=BASE+DEFS[q('#l82-f').value]+final();ajusta();}
+  function ajusta(){const a=q('#l82-src');a.style.height='auto';a.style.height=(a.scrollHeight+6)+'px';}
+  function marcar(e){for(let x=e;x;x=x.cuerpo){if(x.k==='LetRec'&&x.nombre==='desde'&&x.valor.k==='Fun'){const b=x.valor.cuerpo;if(b.k==='Cons')b.marca='celda';}}}
+  function correr(){
+    const src=q('#l82-src').value;let prog;
+    try{prog=parsear(src);}catch(x){if(!(x instanceof ErrCeiba))throw x;q('#l82-g').innerHTML='';q('#l82-out span').innerHTML='<b class="warn">'+ESC(x.message)+'</b>';return;}
+    marcar(prog);
+    const r=evaluarPerezoso(prog,sel,{contarCeldas:true,maxElem:12});
+    pintar(r);
+  }
+  function pintar(r){
+    const n=+q('#l82-n').value,f=q('#l82-f').value;
+    const og=+((q('#l82-src').value.match(/\bdesde\s+(-?\d+)/)||[0,2])[1]);
+    const hay=[...r.celdas.keys()];
+    const ultimo=hay.length?Math.max(...hay):-1;
+    const devueltos=new Set();
+    if(r.ok){(r.valor.match(/-?\d+/g)||[]).forEach(v=>devueltos.add(+v-og));}
+    const N=Math.max(16,Math.min(36,ultimo+5));
+    const W=760,H=196,x0=10,cw=Math.min(40,(W-20)/N);
+    let h=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Las celdas de desde ${og} según cuáles se forzaron">`;
+    h+=`<text x="${x0}" y="22" style="font:700 11px var(--f-display);fill:var(--muted);letter-spacing:.06em">LA LISTA desde ${og}, CELDA POR CELDA</text>`;
+    for(let j=0;j<N;j++){
+      const x=x0+j*cw,v=j+og,forzada=r.celdas.get(j)||0;
+      const pend=!forzada&&j===ultimo+1&&r.ok&&sel!=='valor';
+      const dev=devueltos.has(j);
+      let fill='var(--card)',stroke='var(--line)',dash='',tc='var(--muted)';
+      if(forzada){fill=dev?'var(--c-fis-s)':'var(--c-enl-s)';stroke=dev?'var(--c-fis)':'var(--c-enl)';tc='var(--ink)';}
+      if(sel==='valor'&&!r.ok&&forzada){fill='var(--c-red-s)';stroke='var(--c-red)';}
+      if(pend){stroke='var(--c-red)';dash='stroke-dasharray:3 3';}
+      h+=`<rect x="${(x+1).toFixed(1)}" y="34" width="${(cw-3).toFixed(1)}" height="40" rx="5" style="fill:${fill};stroke:${stroke};stroke-width:${forzada||pend?2:1};${dash}"/>`;
+      h+=`<text x="${(x+cw/2-.5).toFixed(1)}" y="59" text-anchor="middle" style="font:700 ${cw<26?10:12}px var(--f-mono);fill:${tc}">${v}</text>`;
+      if(pend)h+=`<text x="${(x+cw/2-.5).toFixed(1)}" y="92" text-anchor="middle" style="font:700 12px var(--f-mono);fill:var(--c-red)">?</text>`;
+      if(forzada&&sel==='nombre'&&forzada>1)h+=`<text x="${(x+cw/2-.5).toFixed(1)}" y="90" text-anchor="middle" style="font:600 9px var(--f-mono);fill:var(--c-fis)">×${forzada>999?Math.round(forzada/100)/10+'k':forzada}</text>`;
+      if(dev)h+=`<path d="M${(x+cw/2-.5).toFixed(1)} 98L${(x+cw/2-.5).toFixed(1)} 122" style="stroke:var(--c-fis);stroke-width:1.6;fill:none"/><circle cx="${(x+cw/2-.5).toFixed(1)}" cy="128" r="5" style="fill:var(--c-fis)"/>`;
+    }
+    h+=`<text x="${x0}" y="160" style="font:600 12px var(--f-display);fill:var(--ink)">Resultado de tomar ${n}: ${ESC(r.ok?r.valor:'—')}</text>`;
+    h+=`<text x="${x0}" y="182" style="font:500 11px var(--f-display);fill:var(--muted)">${r.ok?'La marca naranja baja de cada celda que el filtro dejó pasar.':'No hay resultado: la evaluación no terminó.'}</text>`;
+    h+='</svg>';
+    q('#l82-g').innerHTML=h;
+    raiz.querySelectorAll('.btns button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e===sel?'true':'false'));
+    // lectura
+    let m;
+    const distintas=r.celdas.size;
+    if(!r.ok){
+      m=sel==='valor'?`<b class="warn">${ESC(r.error)}.</b> Por valor, el argumento <code>desde 2</code> se evalúa entero antes de llamar a <code>filter</code>, y <code>desde</code> construye su cola antes de devolver la celda: no hay una primera celda que entregar. (Ya iba en la celda ${fmt(r.celdasTotal)} cuando se rindió.)`:`<b class="warn">${ESC(r.error)}</b>`;
+    }else if(sel==='necesidad'){
+      const lo=og,hi=ultimo+og;
+      m=`<b>Por necesidad.</b> Para dar ${n} elemento${n>1?'s':''} se forzaron <b>${distintas}</b> celdas de <code>desde</code> (de ${lo} a ${hi}) y quedó <b>1</b> thunk sin forzar, el de la celda ${hi+1}. En total se crearon ${fmt(r.thunksCreados)} thunks y se forzaron ${fmt(r.thunksForzados)}. Cada celda se calculó exactamente una vez.`;
+    }else{
+      m=`<b>Por nombre.</b> El resultado es el mismo, y se tocaron las mismas <b>${distintas}</b> celdas distintas (de ${og} a ${ultimo+og}), pero el cuerpo de <code>desde</code> se ejecutó <b>${fmt(r.celdasTotal)}</b> veces, en total ${fmt(r.pasos)} pasos: sin memoria, cada vez que un thunk se usa se recalcula todo.`;
+    }
+    q('#l82-out span').innerHTML=m;
+  }
+  q('#l82-n').addEventListener('input',()=>{q('#l82-no').textContent=q('#l82-n').value;armar();correr();});
+  q('#l82-f').addEventListener('change',()=>{armar();correr();});
+  raiz.querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>{sel=b.dataset.e;correr();}));
+  let t=0;q('#l82-src').addEventListener('input',()=>{ajusta();clearTimeout(t);t=setTimeout(correr,300);});
+  armar();correr();
+})();
+</script>
+</body>
+</html>

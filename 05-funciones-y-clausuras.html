@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Funciones y clausuras · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="funciones-y-clausuras">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 05 DE 14</span><h1>Funciones de primera clase y clausuras</h1><p class="lede">Una función que solo se puede llamar es una subrutina. Una función que se puede pasar, devolver y guardar es un valor, y ese pequeño cambio obliga a responder una pregunta difícil: cuando una función sale del lugar donde nació, ¿qué pasa con los nombres que usaba? La respuesta, la clausura, es código más el entorno donde se escribió, y con ella Ceiba 0.3 gana funciones, recursión y listas, y puede escribir `primos.ceiba` completo con `filter`.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Funciones como valores: pasarlas, devolverlas y guardarlas</h2><div class="prose"><p>En el <a href="04-ligaduras-y-alcance.html">capítulo 4</a> Ceiba aprendió a darle nombre a un valor. Falta lo más útil: darle nombre a un <b>cálculo</b> que todavía no se hizo, para repetirlo con otros datos. Eso es una función. La novedad de este capítulo no es que Ceiba tenga funciones (todo lenguaje las tiene), sino que sean <b>valores</b>, iguales de ciudadanos que los números.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una receta escrita en una tarjeta. Puedes guardarla en una caja con otras (una lista), prestársela a un cocinero para que la use con sus ingredientes (pasarla como argumento) o pedirle a un chef que <b>te escriba una tarjeta nueva</b> a tu medida (devolverla como resultado). Una función de primera clase es esa tarjeta: no hace falta cocinar para manipularla. En un lenguaje donde las funciones no son de primera clase, la receta está pegada a la pared de la cocina y solo se puede ir allí a seguirla.</p></div><div class="prose"><p>Se dice que una construcción es de <b>primera clase</b> (<i>first-class</i>, término de Christopher Strachey, 1967) si se puede pasar como argumento, devolver como resultado, guardar en estructuras de datos y ligar a un nombre, sin restricciones. En C las funciones no cumplen del todo: se pueden pasar y guardar como <b>punteros a función</b> (<i>function pointers</i>), pero no se pueden crear nuevas en tiempo de ejecución con datos propios. En Lisp (<i>List Processing</i>, 1958), ML (<i>Meta Language</i>, 1973), JavaScript, Python, Java (desde 2014, con las lambdas), C++ (desde 2011), Go y Rust, sí.</p><h3>Ceiba 0.3</h3><p>La versión 0.3 agrega a Ceiba:</p><div class="tbl"><table><thead><tr><th>Se escribe</th><th>Significa</th></tr></thead><tbody><tr><td><code>fun x -&gt; e</code></td><td>una función de un parámetro (<code>Fun</code>)</td></tr><tr><td><code>fun x y -&gt; e</code></td><td>azúcar de <code>fun x -&gt; fun y -&gt; e</code></td></tr><tr><td><code>f x y</code></td><td>aplicación (<code>App</code>) por yuxtaposición, asociativa a la izquierda: <code>(f x) y</code></td></tr><tr><td><code>let f x y = e in …</code></td><td>azúcar de <code>let f = fun x -&gt; fun y -&gt; e in …</code></td></tr><tr><td><code>let rec f x = e in …</code></td><td><code>f</code> puede llamarse a sí misma en <code>e</code> (<code>LetRec</code>)</td></tr><tr><td><code>[]</code>, <code>x :: xs</code>, <code>[1, 2, 3]</code></td><td>listas (<code>Nil</code>, <code>Cons</code>); el literal es azúcar de <code>1 :: 2 :: 3 :: []</code></td></tr><tr><td><code>cabeza</code>, <code>cola</code>, <code>es_vacia</code></td><td>las tres primitivas de listas</td></tr></tbody></table></div><p>Además, un programa puede empezar con <b>declaraciones de nivel superior</b> (<code>let</code> y <code>let rec</code> sin <code>in</code>) seguidas de la expresión final, que es su valor: se traducen a <code>let … in</code> anidados, como se vio en el <a href="02-sintaxis-concreta-y-abstracta.html">capítulo 2</a>.</p><p>Toda función de Ceiba tiene <b>un solo parámetro</b>. La de dos, <code>fun x y -&gt; x + y</code>, es en realidad una función que recibe <code>x</code> y <b>devuelve otra función</b> que recibe <code>y</code>. Esa forma se llama <b>currificación</b> (<i>currying</i>, por Haskell Curry; la idea es de Moses Schönfinkel, 1924), y tiene una ventaja inmediata: aplicar una función a menos argumentos de los que espera es válido y da otra función, la <b>aplicación parcial</b> (<i>partial application</i>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let suma x y = x + y        -- suma : int -&gt; (int -&gt; int)</span>
+<span class="ln">let suma5 = suma 5          -- suma5 es la función «y -&gt; 5 + y»</span>
+<span class="ln">suma5 10 + suma 1 2         -- 15 + 3 = 18</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con funciones como valores se pueden escribir cosas que antes eran imposibles: recibir una función, devolverla y guardarla en una lista.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let dos_veces f x = f (f x)                       -- recibe una función</span>
+<span class="ln">dos_veces (fun n -&gt; n * n) 3                      -- 81: aplica «elevar al cuadrado» dos veces</span>
+<span class="ln"></span>
+<span class="ln">let componer f g = fun x -&gt; f (g x)               -- devuelve una función</span>
+<span class="ln">let doble = fun x -&gt; x * 2</span>
+<span class="ln">let mas_tres = fun x -&gt; x + 3</span>
+<span class="ln">componer doble mas_tres 4                         -- doble (mas_tres 4) = 14</span>
+<span class="ln"></span>
+<span class="ln">let triple = fun x -&gt; x * 3</span>
+<span class="ln">map (fun f -&gt; f 10) [doble, triple]               -- las funciones viven en una lista: [20, 30]</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En <code>componer</code>, la función devuelta usa <code>f</code> y <code>g</code>, parámetros de <code>componer</code>, y <code>componer</code> ya terminó cuando se la llama: ¿dónde están <code>f</code> y <code>g</code> en ese momento? Es la sección siguiente. Para repasar funciones desde cero, está <a href="https://aaramirez.github.io/fundamentos-programacion/07-funciones.html" target="_blank" rel="noopener">Fundamentos de programación</a>, y la recursión, en <a href="https://aaramirez.github.io/fundamentos-programacion/11-recursion.html" target="_blank" rel="noopener">su capítulo 11</a>.</p></div></section>
+<section><h2>La clausura: código más el entorno donde nació</h2><div class="prose"><p>Cuando se <b>evalúa</b> <code>fun y -&gt; x + y</code> no se ejecuta nada: el resultado es un valor, que debe llevar todo lo necesario para ejecutarse <b>más tarde</b>. Eso incluye el cuerpo <code>x + y</code> y el parámetro <code>y</code>, pero también el valor de <code>x</code>, que no es parámetro y viene del entorno donde la función está escrita. Peter Landin llamó <b>clausura</b> (<i>closure</i>, 1964) a este paquete, porque «cierra» la expresión abierta: le da valores a sus variables libres.</p></div><div class="enunciado enunciado-definicion" id="c5-def-clausura"><p class="enunciado-t"><b>Definición 5.1</b> <span class="nombre">(clausura)</span></p><p>Una <b>clausura</b> es un par <span class="math">\langle \lambda x.\, e,\, \rho \rangle</span>: el código de una función (parámetro <span class="math">x</span> y cuerpo <span class="math">e</span>) junto con el entorno <span class="math">\rho</span> que estaba activo cuando se evaluó. Es un valor de Ceiba, igual que un número.</p></div><div class="prose"><p>La regla de evaluación de una función es la más corta del curso, y la de aplicación es donde se usa el entorno guardado. Con alcance estático, que es el de Ceiba (capítulo 4):</p><div class="math-display">\dfrac{}{\rho \vdash \texttt{fun } x \to e \Downarrow \langle \lambda x.\, e,\, \rho \rangle}\;\textsf{E-Fun}</div><div class="math-display">\dfrac{\rho \vdash e_1 \Downarrow \langle \lambda x.\, e,\, \rho' \rangle \quad \rho \vdash e_2 \Downarrow v_2 \quad \rho',\, x \mapsto v_2 \vdash e \Downarrow v}{\rho \vdash e_1\; e_2 \Downarrow v}\;\textsf{E-App}</div><p><code>E-Fun</code> <b>captura</b> el entorno <span class="math">\rho</span> actual. <code>E-App</code> evalúa la función y el argumento en el entorno de quien llama, y luego evalúa el cuerpo en <span class="math">\rho'</span> (<b>el entorno guardado en la clausura</b>), no en <span class="math">\rho</span>, más el parámetro. Esa única diferencia con el alcance dinámico del capítulo 4 es todo el alcance estático. Con esas dos reglas, el evaluador de referencia en TypeScript gana dos casos:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">case "Fun":</span>
+<span class="ln">  // E-Fun: la clausura guarda el entorno donde nació la función</span>
+<span class="ln">  return { clase: "clausura", param: e.param, cuerpo: e.cuerpo, entorno };</span>
+<span class="ln">case "App": {</span>
+<span class="ln">  const f = evaluar(e.fn, entorno) as Clausura;</span>
+<span class="ln">  const arg = evaluar(e.arg, entorno);</span>
+<span class="ln">  // E-App: el cuerpo se evalúa en el entorno de la clausura, NO en el de quien llama</span>
+<span class="ln">  return evaluar(f.cuerpo, { nombre: f.param, valor: arg, padre: f.entorno });</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con ellas, el ejemplo del capítulo 4 queda resuelto sin adivinar: la clausura <code>f</code> captura el entorno donde <code>x = 1</code>, y al llamarla el marco <code>y = 10</code> <b>cuelga de ese entorno</b> y no del que tiene <code>x = 100</code>. Así <code>x + y</code> da <span class="math">1 + 10 = 11</span>.</p><h3>Una clausura sobrevive a quien la creó</h3><p>El contador de Ceiba es una función que construye otra. Ceiba 0.3 no tiene mutación (llega en el capítulo 12), así que este «contador» no cuenta solo: recuerda de dónde partió.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let crear_contador inicio = fun paso -&gt; inicio + paso in</span>
+<span class="ln">let desde_diez = crear_contador 10 in</span>
+<span class="ln">desde_diez 5</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se evalúa a 15. Llamar <code>crear_contador 10</code> crea un marco con <code>inicio = 10</code> y evalúa <code>fun paso -&gt; inicio + paso</code> en él: la clausura resultante <b>guarda</b> ese marco y se devuelve. La llamada termina; si los marcos vivieran solo en una pila, <code>inicio = 10</code> se destruiría. Pero <code>desde_diez</code> todavía lo necesita: al llamarla con 5, el cuerpo busca <code>inicio</code> en el entorno capturado y lo encuentra. El marco sobrevivió a la función que lo creó.</p></div><figure class="fig fig-esquema" id="05-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 480" style="min-width:760px" role="img" aria-label="Quién sobrevive después de crear_contador 10. Tres momentos, cada uno con la pila de llamadas a la izquierda y el montículo a la derecha. Dentro de la llamada: en la pila están el programa y el marco inicio igual a 10; en el montículo, ese marco. Después de volver: en la pila queda solo el programa, pero el marco inicio igual a 10 sigue en el montículo porque la clausura desde_diez lo apunta. Al llamar desde_diez 5: la pila tiene el programa y un marco paso igual a 5 que cuelga del marco inicio, que sigue en el montículo."><defs><marker id="c5d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c5d1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c5d1-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c5d1-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c5d1-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c5d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="20" y="26" class="t t-b" >Pila de llamadas</text><text x="380" y="26" class="t t-b" >Montículo (heap)</text><path d="M350 10L350 470" class="vida" /><text x="20" y="54" class="t t-s t-m" >1. dentro de crear_contador 10</text><rect x="20" y="128" width="300" height="30" rx="8" class="caja" /><text x="34" y="148" class="t t-mono" >programa principal</text><rect x="20" y="90" width="300" height="36" rx="8" class="c-red" /><text x="34" y="113" class="t t-mono t-b" >crear_contador: inicio = 10</text><rect x="545" y="84" width="130" height="52" rx="8" class="caja" /><text x="553" y="78" class="t t-xs t-mono t-m" >#2</text><text x="610.0" y="108" class="t t-b t-mono" text-anchor="middle" >inicio</text><text x="610.0" y="128" class="t t-mono" text-anchor="middle" >10</text><text x="20" y="196" class="t t-s t-m" >2. la llamada ya volvió</text><rect x="20" y="270" width="300" height="30" rx="8" class="caja" /><text x="34" y="290" class="t t-mono" >programa principal</text><rect x="545" y="226" width="130" height="52" rx="8" class="c-fis" /><text x="553" y="220" class="t t-xs t-mono t-m" >#2</text><text x="610.0" y="250" class="t t-b t-mono" text-anchor="middle" >inicio</text><text x="610.0" y="270" class="t t-mono" text-anchor="middle" >10</text><rect x="710" y="226" width="170" height="52" rx="8" class="caja" /><text x="795" y="248" class="t t-mono t-b" text-anchor="middle" >desde_diez</text><text x="795" y="268" class="t t-mono" text-anchor="middle" >fun paso ↗#2</text><path d="M710 252L679 252" class="ln s-fis" marker-end="url(#c5d1-f)" /><text x="20" y="338" class="t t-s t-m" >3. desde_diez 5</text><rect x="20" y="412" width="300" height="30" rx="8" class="caja" /><text x="34" y="432" class="t t-mono" >programa principal</text><rect x="20" y="374" width="300" height="36" rx="8" class="c-red" /><text x="34" y="397" class="t t-mono t-b" >desde_diez 5: paso = 5</text><rect x="545" y="368" width="130" height="52" rx="8" class="c-fis" /><text x="553" y="362" class="t t-xs t-mono t-m" >#2</text><text x="610.0" y="392" class="t t-b t-mono" text-anchor="middle" >inicio</text><text x="610.0" y="412" class="t t-mono" text-anchor="middle" >10</text><rect x="710" y="368" width="170" height="52" rx="8" class="caja" /><text x="795" y="390" class="t t-mono t-b" text-anchor="middle" >desde_diez</text><text x="795" y="410" class="t t-mono" text-anchor="middle" >fun paso ↗#2</text><path d="M710 394L679 394" class="ln s-fis" marker-end="url(#c5d1-f)" /><rect x="380" y="368" width="130" height="52" rx="8" class="c-red" /><text x="388" y="362" class="t t-xs t-mono t-m" >#3</text><text x="445.0" y="392" class="t t-b t-mono" text-anchor="middle" >paso</text><text x="445.0" y="412" class="t t-mono" text-anchor="middle" >5</text><path d="M510 394L541 394" class="ln" marker-end="url(#c5d1-m)" /><text x="20" y="470" class="t t-s t-m" >En un lenguaje con solo pila, el marco inicio = 10 habría desaparecido en el paso 2.</text></svg></div><figcaption><b>Quién sobrevive después de <code>crear_contador 10</code>.</b> Tres momentos, cada uno con la pila de llamadas a la izquierda y el montículo a la derecha. 1: dentro de la llamada, la pila tiene el programa y el marco <code>inicio = 10</code> encima, y el <b>montículo</b> (<i>heap</i>, la zona de memoria cuyos objetos no mueren al volver de una función) tiene ese marco. 2: la llamada ya volvió y la pila solo tiene el programa, pero el marco <code>inicio = 10</code> (en naranja) sigue en el montículo, porque la clausura <code>desde_diez</code> lo apunta con una flecha. 3: al llamar <code>desde_diez 5</code>, la pila tiene un marco <code>paso = 5</code> cuyo padre es el marco <code>inicio</code>, no el programa. En un lenguaje con solo pila, el marco habría desaparecido en el segundo momento.</figcaption></figure><div class="lab" id="05-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Crea un contador con una clausura y mira el entorno que captura, vivo después de que la función terminó</h3></div><p class="hint">Pulsa «Paso siguiente» y sigue las tres columnas: marcos del entorno activo y de la pila (azul), marcos que sobreviven solo porque una clausura los captura (naranja) y marcos que nadie alcanza (punteados). Cuando <code>crear_contador</code> devuelve su clausura, su marco <code>inicio = 10</code> pasa de azul a naranja. Prueba «Dos contadores»: cada uno captura su propio <code>inicio</code>.</p><style>
+[id="05-lab-1"] .l51-prog{font:500 .92rem/1.45 var(--f-mono);width:100%;min-height:7em;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);box-sizing:border-box;resize:vertical}
+[id="05-lab-1"] .l51-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="05-lab-1"] .l51-lienzo svg{display:block;margin:0 auto;width:100%;height:auto}
+[id="05-lab-1"] .l51-paso{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+[id="05-lab-1"] .l51-paso input[type=range]{flex:1;min-width:140px}
+[id="05-lab-1"] .l51-paso output{font:600 .85rem var(--f-mono);color:var(--muted)}
+[id="05-lab-1"] .l51-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="05-lab-1"] .l51-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="l51-sel">
+      <option value="uno">El contador de un solo argumento (el del capítulo)</option>
+      <option value="dos">Dos contadores creados por la misma función</option>
+      <option value="comp">Componer dos funciones</option>
+    </select>
+  </label>
+</div>
+<textarea class="l51-prog" id="l51-src" spellcheck="false" aria-label="Programa de Ceiba"></textarea>
+<div class="btns">
+  <button type="button" id="l51-ej">Ejecutar programa</button>
+  <button type="button" id="l51-ant">Paso anterior</button>
+  <button type="button" id="l51-sig">Paso siguiente</button>
+</div>
+<div class="l51-paso"><input type="range" id="l51-r" min="0" max="0" value="0" aria-label="Paso de la ejecución"><output id="l51-n" aria-live="polite">paso 0 de 0</output></div>
+<div class="l51-ley"><span><i style="background:var(--c-red-s);border-color:var(--c-red)"></i>en el entorno activo o en la pila de llamadas (azul)</span><span><i style="background:var(--c-fis-s);border-color:var(--c-fis)"></i>vivo solo porque una clausura lo captura</span><span><i style="background:var(--card);border-color:var(--line);border-style:dashed"></i>ya nadie lo alcanza</span></div>
+<div class="l51-lienzo" id="l51-g"></div>
+<div class="readout texto" id="l51-out" aria-live="polite"><span></span></div>
+<p class="hint">Cada caja es un marco del entorno: su nombre, su valor y, en una clausura, la flecha ↗#k hacia el marco que capturó. Avanza hasta que <code>crear_contador</code> termine: su marco con <code>inicio</code> pasa de la columna azul a la naranja. Si el lenguaje guardara los marcos solo en una pila, ese marco ya habría desaparecido y <code>desde_diez 5</code> no podría dar 15.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Una clausura de Python por dentro</h3></div><p>Vas a escribir en Python el contador de Ceiba y a mirar qué guarda la función devuelta. Necesitas Python 3 instalado; guarda el script como <code>clausuras.py</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">def crear_contador(inicio):</span>
+<span class="ln">    def contador(paso):</span>
+<span class="ln">        return inicio + paso</span>
+<span class="ln">    return contador</span>
+<span class="ln"></span>
+<span class="ln">desde_diez = crear_contador(10)</span>
+<span class="ln">print(desde_diez(5))</span>
+<span class="ln">print(desde_diez.__code__.co_freevars)</span>
+<span class="ln">print(desde_diez.__closure__[0].cell_contents)</span>
+<span class="ln"></span>
+<span class="ln">fs = [lambda: i for i in range(3)]</span>
+<span class="ln">print([f() for f in fs])</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python clausuras.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 clausuras.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Ejecuta el comando y lee las cuatro líneas que imprime.</span></li><li><span>Cambia <code>crear_contador(10)</code> por <code>crear_contador(100)</code> y vuelve a ejecutar.</span></li><li><span>Cambia la última función a <code>[lambda i=i: i for i in range(3)]</code> y mira la lista.</span></li></ol><p><b>Qué observar:</b> <code>desde_diez(5)</code> imprime 15 aunque <code>crear_contador</code> ya terminó: la función guarda sus variables libres. <code>co_freevars</code> lista los nombres capturados, <code>('inicio',)</code>, y <code>__closure__</code> guarda una <b>celda</b> con el valor, 10. La última lista imprime <code>[2, 2, 2]</code> y no <code>[0, 1, 2]</code>: Python captura la <b>variable</b> <code>i</code>, no su valor, y las tres funciones comparten la misma celda, que al final del bucle vale 2. Con el truco <code>i=i</code>, cada función copia el valor como argumento por omisión y da <code>[0, 1, 2]</code>. En Ceiba esa diferencia no existe, porque sin mutación una variable no cambia; reaparece en el capítulo 12.</p></div><div class="prose"><h3>Una clausura solo necesita lo que usa</h3><p>Una clausura guarda un entorno entero, pero solo consultará los nombres libres de su cuerpo. Esa observación es la base de cómo los compiladores implementan clausuras: en vez de guardar un puntero al entorno completo (como hace nuestro intérprete), pueden copiar <b>solo los valores de las variables libres</b> de la función. Se puede demostrar que no se pierde nada. Dos entornos <b>concuerdan</b> en un conjunto de nombres <span class="math">S</span> si dan valores equivalentes a todos los nombres de <span class="math">S</span>; y dos valores son <b>equivalentes</b> (<span class="math">\approx</span>) si son iguales (números y booleanos) o si son clausuras con el mismo código cuyos entornos concuerdan en las variables libres de ese código.</p></div><div class="enunciado enunciado-lema" id="c5-lema-coincidencia"><p class="enunciado-t"><b>Lema 5.2</b> <span class="nombre">(coincidencia)</span></p><p>Sea <span class="math">e</span> una expresión de Ceiba sin <code>let rec</code>, y sean <span class="math">\rho</span>, <span class="math">\rho'</span> entornos que concuerdan en <span class="math">\mathrm{FV}(e)</span>. Si <span class="math">\rho \vdash e \Downarrow v</span>, existe <span class="math">v' \approx v</span> con <span class="math">\rho' \vdash e \Downarrow v'</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c5-lema-coincidencia">Lema 5.2</a></summary><p>Por inducción en la derivación de <span class="math">\rho \vdash e \Downarrow v</span>. Constantes: <span class="math">v' = v</span>. Variable <span class="math">x</span>: está en <span class="math">\mathrm{FV}(e)</span>, así que <span class="math">\rho(x) \approx \rho'(x)</span> y se toma <span class="math">v' = \rho'(x)</span>. Operaciones y <code>if</code>: las subexpresiones tienen sus variables libres contenidas en <span class="math">\mathrm{FV}(e)</span>, la hipótesis da valores equivalentes, y en números y booleanos equivalente es igual, así que el resultado es el mismo (y la rama elegida por un <code>if</code> también). <code>let x = e_1 in e_2</code>: la hipótesis para <span class="math">e_1</span> da <span class="math">v_1' \approx v_1</span>; los entornos <span class="math">(\rho, x \mapsto v_1)</span> y <span class="math">(\rho', x \mapsto v_1')</span> concuerdan en <span class="math">\mathrm{FV}(e_2)</span>, porque para <span class="math">x</span> valen <span class="math">v_1 \approx v_1'</span> y para cualquier otro nombre de <span class="math">\mathrm{FV}(e_2)</span>, que está en <span class="math">\mathrm{FV}(e)</span>, concuerdan <span class="math">\rho</span> y <span class="math">\rho'</span>; la hipótesis para <span class="math">e_2</span> termina el caso. <code>fun x -&gt; b</code>: los resultados son <span class="math">\langle \lambda x.\, b,\, \rho \rangle</span> y <span class="math">\langle \lambda x.\, b,\, \rho' \rangle</span>, con el mismo código y entornos que concuerdan en <span class="math">\mathrm{FV}(e)</span>, que es justo lo que pide la equivalencia. Aplicación <span class="math">e_1\, e_2</span>: por hipótesis, <span class="math">e_1</span> da en <span class="math">\rho'</span> una clausura <span class="math">\langle \lambda y.\, b,\, \sigma' \rangle \approx \langle \lambda y.\, b,\, \sigma \rangle</span> (mismo código, con <span class="math">\sigma</span> y <span class="math">\sigma'</span> concordando en <span class="math">\mathrm{FV}(\lambda y.\, b)</span>) y <span class="math">e_2</span> da <span class="math">v_2' \approx v_2</span>. El cuerpo se evaluó en <span class="math">(\sigma, y \mapsto v_2)</span>; esos entornos y <span class="math">(\sigma', y \mapsto v_2')</span> concuerdan en <span class="math">\mathrm{FV}(b)</span>, porque <span class="math">\mathrm{FV}(b) \subseteq \mathrm{FV}(\lambda y.\, b) \cup \{y\}</span>; la hipótesis aplicada a la derivación del cuerpo, que es más pequeña, da <span class="math">v' \approx v</span> con <span class="math">\sigma',\, y \mapsto v_2' \vdash b \Downarrow v'</span>, y por <code>E-App</code> se tiene <span class="math">\rho' \vdash e_1\, e_2 \Downarrow v'</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>En palabras: si dos entornos se parecen en lo que el programa va a mirar, el programa no nota la diferencia. La consecuencia es la <b>clausura plana</b> (<i>flat closure</i>): guardar solo los valores de las variables libres, sin perder significado. Es lo que hacen los compiladores de OCaml y de varios Scheme en la <b>conversión de clausuras</b> (<i>closure conversion</i>), tema de <a href="https://aaramirez.github.io/compiladores/temario.html" target="_blank" rel="noopener">Compiladores</a>, y evita retener en memoria un marco enorme del que solo se necesitaba una variable.</p></div></section>
+<section><h2>Recursión: <code>letrec</code> y el entorno circular</h2><div class="prose"><p>Una función recursiva se llama a sí misma por su nombre. Probemos en Ceiba el factorial con un <code>let</code> normal:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let fact = fun n -&gt; if n == 0 then 1 else n * fact (n - 1) in</span>
+<span class="ln">fact 3</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con alcance estático, esto falla con <code>Error: variable no ligada: fact</code>. La razón está en las reglas: el valor <code>fun n -&gt; …</code> se evalúa <b>antes</b> de que el <code>let</code> ligue <code>fact</code> (el <code>let</code> no es recursivo), así que la clausura captura un entorno donde <code>fact</code> aún no existe. Con alcance dinámico el mismo programa funciona (por accidente: cuando se llama a <code>fact</code>, el nombre <code>fact</code> ya está en el entorno de quien llama), y es una de las razones por las que los primeros Lisp, de alcance dinámico, sintieron menos urgencia por una construcción recursiva aparte (aun así, Lisp 1.5 traía <code>LABEL</code> para nombrar una función anónima recursiva). El laboratorio del capítulo 4 lo muestra. Con alcance estático hay que pedir la recursión de forma explícita, con <code>let rec</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec fact n = if n == 0 then 1 else n * fact (n - 1) in</span>
+<span class="ln">fact 3                        -- 6</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La regla <code>E-LetRec</code> define un entorno <span class="math">\rho'</span> que se incluye a sí mismo: el marco de <code>fact</code> contiene una clausura cuyo entorno capturado <b>es ese mismo marco</b>.</p><div class="math-display">\dfrac{\rho' = \rho,\; f \mapsto \langle \lambda x.\, e_1,\, \rho' \rangle \qquad \rho' \vdash e_2 \Downarrow v}{\rho \vdash \texttt{let rec } f = \texttt{fun } x \to e_1 \texttt{ in } e_2 \Downarrow v}\;\textsf{E-LetRec}</div><p>Fíjate en que <span class="math">\rho'</span> aparece a ambos lados de la primera premisa: el entorno se define en términos de sí mismo. En el intérprete no hay manera de construirlo en un solo paso con marcos inmutables, así que se hace en dos: se crea el marco con un valor provisional, se evalúa la función <b>dentro de ese marco</b> (la clausura captura el marco) y se <b>corrige</b> el marco para que apunte a la clausura. Es la única mutación del intérprete:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">case "LetRec": {</span>
+<span class="ln">  const marco = { nombre: e.nombre, valor: 0 as Valor, padre: entorno }; // valor provisional</span>
+<span class="ln">  marco.valor = evaluar(e.valor, marco);   // la clausura captura el marco que la contiene</span>
+<span class="ln">  return evaluar(e.cuerpo, marco);</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Los dos objetos se apuntan entre sí: el marco guarda la clausura y la clausura guarda el marco. Es un <b>ciclo</b> en memoria: el entorno circular del título.</p></div><figure class="fig fig-esquema" id="05-diagrama-2"><div class="lienzo"><svg viewBox="0 0 820 400" style="min-width:700px" role="img" aria-label="El entorno circular de let rec. Arriba, con let rec: el marco fact, número 1, tiene como padre el entorno vacío y su valor es una clausura fun n; de la clausura sale una flecha de vuelta al marco 1, su entorno capturado, de modo que marco y clausura forman un ciclo. Abajo, con let normal: la clausura captura el entorno vacío, que existe antes de que fact esté ligado, y el marco fact no es visible desde ella; no hay ciclo."><defs><marker id="c5d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c5d2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c5d2-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c5d2-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c5d2-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c5d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="20" y="26" class="t t-b" >let rec fact n = … : el marco y la clausura se apuntan</text><rect x="30" y="78" width="56" height="42" rx="8" class="caja" style="stroke-dasharray:4 3"/><text x="58.0" y="105.0" class="t t-b t-m" text-anchor="middle" >∅</text><rect x="200" y="66" width="160" height="58" rx="8" class="c-red" /><text x="208" y="60" class="t t-xs t-mono t-m" >#1</text><text x="280.0" y="90" class="t t-b t-mono" text-anchor="middle" >fact</text><text x="280.0" y="110" class="t t-mono" text-anchor="middle" >fun n ↗#1</text><path d="M200 95L90 99" class="ln" marker-end="url(#c5d2-m)" /><rect x="500" y="66" width="200" height="58" rx="8" class="c-fis" /><text x="600" y="90" class="t t-xs t-m" text-anchor="middle" >clausura</text><text x="600" y="110" class="t t-mono t-b" text-anchor="middle" >fun n -&gt; … fact …</text><path d="M360 85L497 85" class="ln" marker-end="url(#c5d2-m)" /><text x="430" y="78" class="t t-s t-m" text-anchor="middle" >valor</text><path d="M600 126 C 600 176 280 176 280 128" class="ln s-fis" marker-end="url(#c5d2-f)" style="stroke-width:2.4"/><text x="440" y="188" class="t t-s k-fis" text-anchor="middle" >entorno capturado: el mismo marco #1</text><path d="M20 214L800 214" class="vida" /><text x="20" y="244" class="t t-b" >let fact = fun n -&gt; … : la clausura nace antes que el marco</text><rect x="30" y="298" width="56" height="42" rx="8" class="caja" style="stroke-dasharray:4 3"/><text x="58.0" y="325.0" class="t t-b t-m" text-anchor="middle" >∅</text><rect x="500" y="286" width="200" height="58" rx="8" class="c-fis" /><text x="600" y="310" class="t t-xs t-m" text-anchor="middle" >clausura</text><text x="600" y="330" class="t t-mono t-b" text-anchor="middle" >fun n -&gt; … fact …</text><path d="M500 315 C 400 360 160 360 94 332" class="ln s-fis" marker-end="url(#c5d2-f)" style="stroke-width:2.4"/><text x="320" y="378" class="t t-s k-fis" text-anchor="middle" >captura el entorno vacío: aquí «fact» no existe</text><rect x="200" y="270" width="160" height="58" rx="8" class="caja" /><text x="208" y="264" class="t t-xs t-mono t-m" >#1</text><text x="280.0" y="294" class="t t-b t-mono" text-anchor="middle" >fact</text><text x="280.0" y="314" class="t t-mono" text-anchor="middle" >fun n ↗∅</text><path d="M200 299L90 319" class="ln" marker-end="url(#c5d2-m)" /><path d="M360 299L497 305" class="ln" marker-end="url(#c5d2-m)" /></svg></div><figcaption><b>El entorno circular de <code>let rec</code>.</b> A la izquierda, el entorno de afuera, vacío. Un marco <code>fact</code> (#1) tiene como padre ese entorno; su valor es una clausura <code>fun n -&gt; …</code> dibujada como una caja aparte. De la clausura sale una flecha de vuelta al marco #1: es su entorno capturado. La flecha del marco a la clausura y la de la clausura al marco forman un ciclo. Debajo, la comparación con <code>let</code> normal: la clausura captura el entorno de afuera, donde <code>fact</code> no existe, y no hay ciclo.</figcaption></figure><div class="prose"><p>Con ese ciclo, cada llamada recursiva encuentra a <code>fact</code> en el entorno de la clausura. Un detalle que sorprende: los marcos de las llamadas recursivas <b>no se apilan unos sobre otros</b>. El marco <code>n = 3</code> y el marco <code>n = 2</code> tienen como padre el mismo marco de <code>fact</code>, porque se evalúa el cuerpo en el entorno capturado, no en el del llamador:</p></div><figure class="fig fig-esquema" id="05-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 380" style="min-width:720px" role="img" aria-label="fact 3 con let rec: una rama por llamada. El marco fact, número 1, es el padre de cuatro marcos hermanos: n igual a 3 (número 2), n igual a 2 (número 3), n igual a 1 (número 4) y n igual a 0 (número 5). Todos tienen como padre el marco 1, no el de la llamada anterior. A la derecha el cálculo: fact 3 es 3 por fact 2, fact 2 es 2 por fact 1, fact 1 es 1 por fact 0, fact 0 es 1, y la cuenta da 6 con cuatro llamadas."><defs><marker id="c5d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c5d3-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c5d3-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c5d3-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c5d3-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c5d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><rect x="40" y="150" width="150" height="58" rx="8" class="c-fis" /><text x="48" y="144" class="t t-xs t-mono t-m" >#1</text><text x="115.0" y="174" class="t t-b t-mono" text-anchor="middle" >fact</text><text x="115.0" y="194" class="t t-mono" text-anchor="middle" >fun n ↗#1</text><text x="115" y="232" class="t t-s t-m" text-anchor="middle" >(su clausura apunta aquí)</text><rect x="330" y="40" width="130" height="52" rx="8" class="c-red" /><text x="338" y="34" class="t t-xs t-mono t-m" >#2</text><text x="395.0" y="64" class="t t-b t-mono" text-anchor="middle" >n</text><text x="395.0" y="84" class="t t-mono" text-anchor="middle" >3</text><path d="M330 66 C 270 66 250 179 193 179" class="ln" marker-end="url(#c5d3-m)" /><text x="520" y="71" class="t t-mono" >fact 3 = 3 * fact 2</text><rect x="330" y="120" width="130" height="52" rx="8" class="c-red" /><text x="338" y="114" class="t t-xs t-mono t-m" >#3</text><text x="395.0" y="144" class="t t-b t-mono" text-anchor="middle" >n</text><text x="395.0" y="164" class="t t-mono" text-anchor="middle" >2</text><path d="M330 146 C 270 146 250 179 193 179" class="ln" marker-end="url(#c5d3-m)" /><text x="520" y="151" class="t t-mono" >fact 2 = 2 * fact 1</text><rect x="330" y="200" width="130" height="52" rx="8" class="c-red" /><text x="338" y="194" class="t t-xs t-mono t-m" >#4</text><text x="395.0" y="224" class="t t-b t-mono" text-anchor="middle" >n</text><text x="395.0" y="244" class="t t-mono" text-anchor="middle" >1</text><path d="M330 226 C 270 226 250 179 193 179" class="ln" marker-end="url(#c5d3-m)" /><text x="520" y="231" class="t t-mono" >fact 1 = 1 * fact 0</text><rect x="330" y="280" width="130" height="52" rx="8" class="c-red" /><text x="338" y="274" class="t t-xs t-mono t-m" >#5</text><text x="395.0" y="304" class="t t-b t-mono" text-anchor="middle" >n</text><text x="395.0" y="324" class="t t-mono" text-anchor="middle" >0</text><path d="M330 306 C 270 306 250 179 193 179" class="ln" marker-end="url(#c5d3-m)" /><text x="520" y="311" class="t t-mono" >fact 0 = 1</text><text x="520" y="348" class="t t-mono t-b k-enl" >1 · 1 = 1;  2 · 1 = 2;  3 · 2 = 6</text></svg></div><figcaption><b><code>fact 3</code>: una rama por llamada.</b> Del marco de <code>fact</code> (#1), con su clausura circular, cuelgan cuatro marcos hermanos: <code>n = 3</code> (#2), <code>n = 2</code> (#3), <code>n = 1</code> (#4) y <code>n = 0</code> (#5), uno por llamada. Cada uno tiene como padre el marco #1 (la flecha apunta a #1), y no al marco de la llamada anterior. A la derecha, el cálculo: <span class="math">3 \cdot (2 \cdot (1 \cdot 1)) = 6</span> con cuatro llamadas a <code>fact</code>.</figcaption></figure><div class="prose"><p>Ceiba solo admite una función a la derecha del <code>=</code> en <code>let rec</code>: <code>let rec x = x + 1 in x</code> no tiene sentido (el valor de <code>x</code> depende de sí mismo) y el intérprete lo rechaza. La alternativa sin ciclos ni mutación es calcular la recursión como un <b>punto fijo</b>, con el combinador <span class="math">Y</span> del <a href="06-calculo-lambda.html">capítulo 6</a> y el teorema de Kleene del <a href="07-semantica-formal.html">capítulo 7</a>.</p><p>Un ciclo de objetos no lo libera un contador de referencias (cada objeto sigue apuntado por el otro): hace falta un <b>recolector de basura</b> (<i>garbage collector</i>) que trace ciclos, tema de <a href="https://aaramirez.github.io/compiladores/temario.html" target="_blank" rel="noopener">Compiladores</a>.</p></div></section>
+<section><h2>Funciones de orden superior: <code>map</code>, <code>filter</code> y <code>fold</code> escritas en Ceiba</h2><div class="prose"><p>Una <b>función de orden superior</b> (<i>higher-order function</i>) es una que recibe funciones como argumentos o las devuelve. Con ellas se abstrae una forma de recorrer los datos, y se deja afuera lo que cambia: qué hacer con cada elemento. Tres bastan para casi todo recorrido de una lista, y Ceiba las trae escritas en el propio lenguaje, como un <b>preludio</b> (<i>prelude</i>): no son primitivas, son el código que sigue.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec map f xs =</span>
+<span class="ln">  if es_vacia xs then []</span>
+<span class="ln">  else f (cabeza xs) :: map f (cola xs)</span>
+<span class="ln"></span>
+<span class="ln">let rec filter p xs =</span>
+<span class="ln">  if es_vacia xs then []</span>
+<span class="ln">  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)</span>
+<span class="ln">  else filter p (cola xs)</span>
+<span class="ln"></span>
+<span class="ln">let rec fold f acc xs =</span>
+<span class="ln">  if es_vacia xs then acc</span>
+<span class="ln">  else fold f (f acc (cabeza xs)) (cola xs)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>map f xs</code> aplica <code>f</code> a cada elemento y junta los resultados; <code>filter p xs</code> conserva los elementos para los que el <b>predicado</b> <code>p</code> da <code>true</code>; <code>fold f acc xs</code> (en español, <b>pliegue</b>; en otros lenguajes <code>reduce</code> o <code>foldl</code>) recorre la lista de izquierda a derecha con un <b>acumulador</b>: empieza con <code>acc</code>, y en cada elemento calcula el acumulador nuevo <code>f acc x</code>. Todo se compone con aplicación parcial:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">map (fun x -&gt; x * x) [1, 2, 3, 4]              -- [1, 4, 9, 16]</span>
+<span class="ln">let suma = fold (fun a x -&gt; a + x) 0           -- suma : lista de enteros -&gt; entero</span>
+<span class="ln">suma [1, 2, 3, 4]                              -- 10</span>
+<span class="ln">let invertir = fold (fun a x -&gt; x :: a) []</span>
+<span class="ln">invertir [1, 2, 3]                             -- [3, 2, 1]</span>
+<span class="ln">fold (fun a x -&gt; a - x) 100 [1, 2, 3]          -- ((100 - 1) - 2) - 3 = 94</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>suma</code> e <code>invertir</code> no mencionan la lista: son <code>fold</code> con tres de sus argumentos puestos, y la lista llega después. <code>fold</code> también explica por qué estas dos son parientes: cada una cambia solo la función y el valor inicial.</p></div><figure class="fig fig-esquema" id="05-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 300" style="min-width:760px" role="img" aria-label="fold con suma sobre la lista 1, 2, 3, 4. Cinco cajas con el acumulador: 0, 1, 3, 6 y 10. Entre cada par, la llamada que lo calcula: f 0 1, f 1 2, f 3 3 y f 6 4, donde f suma. Debajo, la lista que falta recorrer en cada paso: 1, 2, 3, 4; luego 2, 3, 4; luego 3, 4; luego 4; y vacía. El valor final es 10 y hay cinco llamadas a fold."><defs><marker id="c5d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c5d4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c5d4-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c5d4-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c5d4-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c5d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="20" y="28" class="t t-xs t-m" >acumulador</text><rect x="30" y="50" width="120" height="54" rx="8" class="caja" /><text x="90" y="85" class="t t-b t-mono" text-anchor="middle" style="font-size:20px">0</text><path d="M154 77L196 77" class="ln" marker-end="url(#c5d4-m)" /><text x="176" y="66" class="t t-s t-mono" text-anchor="middle" >f 0 1</text><text x="90" y="150" class="t t-s t-mono t-m" text-anchor="middle" >fold f 0</text><rect x="30" y="162" width="120" height="40" rx="8" class="caja" /><text x="90" y="187" class="t t-mono" text-anchor="middle" >[1, 2, 3, 4]</text><rect x="200" y="50" width="120" height="54" rx="8" class="caja" /><text x="260" y="85" class="t t-b t-mono" text-anchor="middle" style="font-size:20px">1</text><path d="M324 77L366 77" class="ln" marker-end="url(#c5d4-m)" /><text x="346" y="66" class="t t-s t-mono" text-anchor="middle" >f 1 2</text><text x="260" y="150" class="t t-s t-mono t-m" text-anchor="middle" >fold f 1</text><rect x="200" y="162" width="120" height="40" rx="8" class="caja" /><text x="260" y="187" class="t t-mono" text-anchor="middle" >[2, 3, 4]</text><rect x="370" y="50" width="120" height="54" rx="8" class="caja" /><text x="430" y="85" class="t t-b t-mono" text-anchor="middle" style="font-size:20px">3</text><path d="M494 77L536 77" class="ln" marker-end="url(#c5d4-m)" /><text x="516" y="66" class="t t-s t-mono" text-anchor="middle" >f 3 3</text><text x="430" y="150" class="t t-s t-mono t-m" text-anchor="middle" >fold f 3</text><rect x="370" y="162" width="120" height="40" rx="8" class="caja" /><text x="430" y="187" class="t t-mono" text-anchor="middle" >[3, 4]</text><rect x="540" y="50" width="120" height="54" rx="8" class="caja" /><text x="600" y="85" class="t t-b t-mono" text-anchor="middle" style="font-size:20px">6</text><path d="M664 77L706 77" class="ln" marker-end="url(#c5d4-m)" /><text x="686" y="66" class="t t-s t-mono" text-anchor="middle" >f 6 4</text><text x="600" y="150" class="t t-s t-mono t-m" text-anchor="middle" >fold f 6</text><rect x="540" y="162" width="120" height="40" rx="8" class="caja" /><text x="600" y="187" class="t t-mono" text-anchor="middle" >[4]</text><rect x="710" y="50" width="120" height="54" rx="8" class="c-enl" /><text x="770" y="85" class="t t-b t-mono" text-anchor="middle" style="font-size:20px">10</text><text x="770" y="150" class="t t-s t-mono t-m" text-anchor="middle" >fold f 10</text><rect x="710" y="162" width="120" height="40" rx="8" class="caja" /><text x="770" y="187" class="t t-mono" text-anchor="middle" >[]</text><text x="20" y="134" class="t t-xs t-m" >lista que falta</text><text x="20" y="236" class="t t-s t-m" >f = fun a x -&gt; a + x · cada flecha pasa un elemento al acumulador · 5 llamadas a fold</text><text x="20" y="258" class="t t-s t-m" >la última, con la lista vacía, devuelve el acumulador: 10</text></svg></div><figcaption><b><code>fold</code> con <code>suma</code> sobre <code>[1, 2, 3, 4]</code>.</b> Una fila de cinco cajas con el acumulador: 0 al empezar y luego 1, 3, 6 y 10. Entre cada par, una flecha rotulada con el elemento que entra: <code>f 0 1</code>, <code>f 1 2</code>, <code>f 3 3</code> y <code>f 6 4</code>, donde <code>f</code> es <code>fun a x -&gt; a + x</code>. Abajo, la lista que se va consumiendo: <code>[1, 2, 3, 4]</code>, <code>[2, 3, 4]</code>, <code>[3, 4]</code>, <code>[4]</code> y <code>[]</code>. La última llamada a <code>fold</code>, con la lista vacía, devuelve el acumulador, 10. En total son 5 llamadas a <code>fold</code>.</figcaption></figure><div class="prose"><p>Para recorrer una lista de <span class="math">n</span> elementos, <code>map</code>, <code>filter</code> y <code>fold</code> hacen <span class="math">n + 1</span> llamadas a sí mismos: una por elemento y una más para la lista vacía. Esa cuenta se usa en la sección siguiente.</p><p>Estas funciones también obedecen leyes que permiten reescribir programas sin ejecutarlos. La más conocida dice que dos <code>map</code> seguidos son un solo <code>map</code> de la composición, y se demuestra por inducción en la lista, como en <a href="https://aaramirez.github.io/matematicas-discretas/01-induccion-y-recursion.html" target="_blank" rel="noopener">Matemáticas discretas</a>:</p></div><div class="enunciado enunciado-teorema" id="c5-teo-fusion"><p class="enunciado-t"><b>Teorema 5.3</b> <span class="nombre">(fusión de map)</span></p><p>Para funciones totales <code>f</code> y <code>g</code> y toda lista finita <code>xs</code>, <code>map f (map g xs)</code> y <code>map (fun x -&gt; f (g x)) xs</code> dan la misma lista.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c5-teo-fusion">Teorema 5.3</a></summary><p>Sea $h = $ <code>fun x -&gt; f (g x)</code>. Por inducción en la longitud de <code>xs</code>. Si <code>xs</code> es <code>[]</code>, <code>map g []</code> es <code>[]</code> y <code>map f []</code> es <code>[]</code>; el otro lado también es <code>map h [] = []</code>. Si <code>xs</code> es <code>x :: resto</code>, por la definición de <code>map</code>, <code>map g (x :: resto)</code> es <code>g x :: map g resto</code>, y entonces <code>map f (g x :: map g resto)</code> es <code>f (g x) :: map f (map g resto)</code>. Por la hipótesis de inducción para <code>resto</code>, <code>map f (map g resto)</code> es <code>map h resto</code>. Del otro lado, <code>map h (x :: resto)</code> es <code>h x :: map h resto</code>, y <code>h x</code> es <code>f (g x)</code>. Los dos lados son <code>f (g x) :: map h resto</code>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>La ley no es una curiosidad: los compiladores la usan para fusionar recorridos y evitar la lista intermedia (eliminación de estructuras intermedias, <i>deforestation</i>, en Haskell; los adaptadores perezosos de los iteradores de Rust).</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3><code>map</code>, <code>filter</code> y <code>fold</code> en el <i>playground</i> de OCaml</h3></div><p>Vas a escribir las tres funciones en el <i>playground</i> público de OCaml (ocaml.org/play), sin instalar nada, y a compararlas con las de la biblioteca estándar.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec map f xs = match xs with [] -&gt; [] | x :: resto -&gt; f x :: map f resto;;</span>
+<span class="ln">let rec fold f acc xs = match xs with [] -&gt; acc | x :: resto -&gt; fold f (f acc x) resto;;</span>
+<span class="ln">let suma = fold (+) 0;;</span>
+<span class="ln">suma [1; 2; 3; 4];;</span>
+<span class="ln">List.map (fun x -&gt; x * x) [1; 2; 3; 4];;</span>
+<span class="ln">List.filter (fun x -&gt; x mod 2 = 0) [1; 2; 3; 4];;</span>
+<span class="ln">List.fold_left (fun a x -&gt; a - x) 100 [1; 2; 3];;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps"><li><span>Pega las líneas en el editor del <i>playground</i> y pulsa «Run». La salida muestra, para cada línea, el tipo y el valor.</span></li><li><span>Cambia el <code>0</code> de <code>suma</code> por <code>100</code> y vuelve a evaluar <code>suma [1; 2; 3; 4]</code>.</span></li><li><span>Quita <code>rec</code> de la definición de <code>map</code> y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> OCaml imprime los tipos que infiere: <code>map : ('a -&gt; 'b) -&gt; 'a list -&gt; 'b list</code>, que dice que <code>map</code> sirve para cualquier par de tipos, y <code>suma : int list -&gt; int</code>. Con el acumulador inicial 100, la suma da 110. <code>List.fold_left (fun a x -&gt; a - x) 100 [1; 2; 3]</code> da 94, igual que el <code>fold</code> de Ceiba: el mismo pliegue por la izquierda. Quitar <code>rec</code> da <code>Unbound value map</code>: el mismo error que Ceiba da con <code>variable no ligada</code>. Los tipos de <code>map</code> y de <code>fold</code> son el tema del capítulo 10.</p></div></section>
+<section><h2><code>primos.ceiba</code> con <code>filter</code> y una clausura</h2><div class="prose"><p>Ahora <code>primos.ceiba</code> queda completo en su versión 0.3, la que acompañará al curso hasta el capítulo 10:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- primos.ceiba, versión 0.3</span>
+<span class="ln">let rec filter p xs =</span>
+<span class="ln">  if es_vacia xs then []</span>
+<span class="ln">  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)</span>
+<span class="ln">  else filter p (cola xs)</span>
+<span class="ln"></span>
+<span class="ln">let rec rango a b =</span>
+<span class="ln">  if a &gt; b then [] else a :: rango (a + 1) b</span>
+<span class="ln"></span>
+<span class="ln">let es_primo n =</span>
+<span class="ln">  let rec sin_divisor d =</span>
+<span class="ln">    if d * d &gt; n then true</span>
+<span class="ln">    else if n % d == 0 then false</span>
+<span class="ln">    else sin_divisor (d + 1)</span>
+<span class="ln">  in n &gt;= 2 &amp;&amp; sin_divisor 2</span>
+<span class="ln"></span>
+<span class="ln">filter es_primo (rango 1 30)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado es <code>[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]</code>. Hay tres clausuras que mirar. <code>filter</code> recibe como <code>p</code> la clausura de <code>es_primo</code>, cuyo entorno guardado es el de las declaraciones anteriores (<code>rango</code> y <code>filter</code>). Cada llamada a <code>es_primo n</code> crea una clausura <b>nueva</b>, <code>sin_divisor</code>, que captura el <code>n</code> de esa llamada y a sí misma (es un <code>let rec</code>): una función definida dentro de otra que usa una variable de la de afuera, el uso más común de una clausura en el código de todos los días.</p></div><figure class="fig fig-esquema" id="05-diagrama-5"><div class="lienzo"><svg viewBox="0 0 960 400" style="min-width:820px" role="img" aria-label="Los entornos de primos.ceiba al probar si 29 es primo. Una cadena de seis marcos, del más reciente al más antiguo: d igual a 2, sin_divisor (que se apunta a sí mismo), n igual a 29, rango, filter y el entorno vacío. La clausura de es_primo guarda desde el marco rango en adelante. La clausura de sin_divisor guarda desde su propio marco en adelante. Al buscar n se saltan dos marcos, el de d y el de sin_divisor."><defs><marker id="c5d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c5d5-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c5d5-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c5d5-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c5d5-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c5d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="20" y="28" class="t t-b" >es_primo 29, dentro de la llamada sin_divisor 2</text><rect x="30" y="110" width="130" height="58" rx="8" class="c-red" /><text x="38" y="104" class="t t-xs t-mono t-m" >#7</text><text x="95.0" y="134" class="t t-b t-mono" text-anchor="middle" >d</text><text x="95.0" y="154" class="t t-mono" text-anchor="middle" >2</text><path d="M160 139L187 139" class="ln" marker-end="url(#c5d5-m)" /><rect x="190" y="110" width="130" height="58" rx="8" class="c-fis" /><text x="198" y="104" class="t t-xs t-mono t-m" >#6</text><text x="255.0" y="134" class="t t-b t-mono" text-anchor="middle" >sin_divisor</text><text x="255.0" y="154" class="t t-mono" text-anchor="middle" >fun d ↗#6</text><path d="M320 139L347 139" class="ln" marker-end="url(#c5d5-m)" /><rect x="350" y="110" width="130" height="58" rx="8" class="caja" /><text x="358" y="104" class="t t-xs t-mono t-m" >#5</text><text x="415.0" y="134" class="t t-b t-mono" text-anchor="middle" >n</text><text x="415.0" y="154" class="t t-mono" text-anchor="middle" >29</text><path d="M480 139L507 139" class="ln" marker-end="url(#c5d5-m)" /><rect x="510" y="110" width="130" height="58" rx="8" class="caja" /><text x="518" y="104" class="t t-xs t-mono t-m" >#2</text><text x="575.0" y="134" class="t t-b t-mono" text-anchor="middle" >rango</text><text x="575.0" y="154" class="t t-mono" text-anchor="middle" >fun a ↗#2</text><path d="M640 139L667 139" class="ln" marker-end="url(#c5d5-m)" /><rect x="670" y="110" width="130" height="58" rx="8" class="caja" /><text x="678" y="104" class="t t-xs t-mono t-m" >#1</text><text x="735.0" y="134" class="t t-b t-mono" text-anchor="middle" >filter</text><text x="735.0" y="154" class="t t-mono" text-anchor="middle" >fun p ↗#1</text><path d="M800 139L838 139" class="ln" marker-end="url(#c5d5-m)" /><rect x="842" y="118" width="56" height="42" rx="8" class="caja" style="stroke-dasharray:4 3"/><text x="870.0" y="145.0" class="t t-b t-m" text-anchor="middle" >∅</text><path d="M95 106 C 95 56 415 56 415 104" class="ln s-enl" marker-end="url(#c5d5-e)" style="stroke-width:2.4"/><text x="255" y="50" class="t t-s t-b k-enl" text-anchor="middle" >buscar n: salta 2 marcos (d y sin_divisor)</text><path d="M190 196L800 196" class="ln s-fis" /><path d="M190 190L190 202" class="ln s-fis" /><path d="M800 190L800 202" class="ln s-fis" /><text x="495" y="218" class="t t-s k-fis" text-anchor="middle" >la clausura sin_divisor guarda su marco y todo lo que hay detrás</text><path d="M510 246L800 246" class="ln s-tra" /><path d="M510 240L510 252" class="ln s-tra" /><path d="M800 240L800 252" class="ln s-tra" /><text x="655" y="268" class="t t-s k-tra" text-anchor="middle" >la clausura es_primo guarda solo rango y filter</text><text x="20" y="330" class="t t-s t-m" >Cada llamada a es_primo crea un marco n y una clausura sin_divisor nuevos;</text><text x="20" y="350" class="t t-s t-m" >por eso hay 30 clausuras sin_divisor, una por cada n de 1 a 30.</text></svg></div><figcaption><b>Los entornos de <code>primos.ceiba</code> cuando se prueba si 29 es primo.</b> Una cadena de marcos del más reciente al más antiguo: <code>d = 2</code>, <code>sin_divisor</code> (que se apunta a sí mismo), <code>n = 29</code>, <code>rango</code>, <code>filter</code> y el entorno vacío. Un corchete naranja marca lo que guarda la clausura <code>sin_divisor</code>: su propio marco y todo lo que hay detrás. Uno morado marca lo que guarda la clausura <code>es_primo</code>: solo <code>rango</code> y <code>filter</code>. Al buscar <code>n</code> desde el cuerpo se saltan dos marcos, el de <code>d</code> y el de <code>sin_divisor</code>. La numeración de los marcos es esquemática: el laboratorio los numera en su propio orden de creación.</figcaption></figure><div class="prose"><h3>Las cuentas</h3><p>La versión del capítulo 1 cuenta cuántas llamadas hace el programa. Se justifica con una propiedad de <code>filter</code>, que es como la de <code>map</code>:</p></div><div class="enunciado enunciado-lema" id="c5-lema-filter"><p class="enunciado-t"><b>Lema 5.4</b> <span class="nombre">(llamadas de filter)</span></p><p>Si <code>xs</code> tiene <span class="math">n</span> elementos y <code>p</code> termina siempre, <code>filter p xs</code> hace exactamente <span class="math">n + 1</span> llamadas a <code>filter</code> (contando la inicial) y <span class="math">n</span> llamadas a <code>p</code>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c5-lema-filter">Lema 5.4</a></summary><p>Por inducción en <span class="math">n</span>. Si <span class="math">n = 0</span>, <code>es_vacia xs</code> es <code>true</code> y se devuelve <code>[]</code>: una llamada a <code>filter</code> y ninguna a <code>p</code>, que son <span class="math">0 + 1</span> y <span class="math">0</span>. Si <span class="math">n &gt; 0</span>, <code>filter p xs</code> llama una vez a <code>p (cabeza xs)</code> y después, sea cual sea el resultado, hace exactamente una llamada recursiva <code>filter p (cola xs)</code> (en las dos ramas), sobre una lista de <span class="math">n - 1</span> elementos. Por inducción, esa llamada hace <span class="math">n</span> llamadas a <code>filter</code> y <span class="math">n - 1</span> a <code>p</code>. En total: <span class="math">1 + n</span> llamadas a <code>filter</code> (la actual y las de adentro) y <span class="math">1 + (n - 1) = n</span> a <code>p</code>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p><code>rango 1 30</code> produce una lista de 30 elementos y <code>filter es_primo</code> la recorre, así que hay <span class="math">30 + 1 = 31</span> llamadas a <code>filter</code> y 30 a <code>es_primo</code>. <code>rango</code> hace 31 llamadas: <span class="math">a = 1, \dots, 30</span> producen un elemento cada una y <span class="math">a = 31</span> devuelve la lista vacía. Falta <code>sin_divisor</code>: por cada <span class="math">n</span> de 2 a 30 se prueba <span class="math">d = 2, 3, \dots</span> hasta encontrar un divisor o hasta que <span class="math">d^2 &gt; n</span>, y para <span class="math">n = 1</span>, <code>n &gt;= 2</code> es <code>false</code> y <code>&amp;&amp;</code> en cortocircuito no llama a <code>sin_divisor</code>. Las cuentas por <span class="math">n</span> suman 55:</p><div class="tbl"><table><thead><tr><th>Familia</th><th><span class="math">n</span></th><th>Llamadas a <code>sin_divisor</code> por cada <span class="math">n</span></th><th>Suma</th></tr></thead><tbody><tr><td><code>n</code> par (2 a 30, salvo el 2)</td><td>4, 6, …, 30</td><td>1 (divide por 2)</td><td>14</td></tr><tr><td>el 2 y el 3</td><td>2, 3</td><td>1 y 1 (ya <span class="math">2 \cdot 2 &gt; n</span>)</td><td>2</td></tr><tr><td>compuestos impares</td><td>9, 15, 21, 25, 27</td><td>2, 2, 2, 4, 2</td><td>12</td></tr><tr><td>primos 5 y 7</td><td>5, 7</td><td>2 y 2</td><td>4</td></tr><tr><td>primos 11 y 13</td><td>11, 13</td><td>3 y 3</td><td>6</td></tr><tr><td>primos 17, 19, 23</td><td>17, 19, 23</td><td>4, 4, 4</td><td>12</td></tr><tr><td>el primo 29</td><td>29</td><td>5 (<span class="math">d = 2, 3, 4, 5, 6</span>)</td><td>5</td></tr><tr><td><b>Total</b></td><td></td><td></td><td><b>55</b></td></tr></tbody></table></div><p>La suma por familias es <span class="math">14 + 2 + 12 + 4 + 6 + 12 + 5 = 55</span>, y el 1 no llama.</p><h3>Con una clausura que se arma a la medida</h3><p>Lo que hace útil a <code>filter</code> es que el predicado es un parámetro. Se puede armar uno a la medida con una función que <b>devuelve</b> una función. Por ejemplo, para quedarse con los primos mayores que 10:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let mayor_que m = fun n -&gt; n &gt; m</span>
+<span class="ln"></span>
+<span class="ln">filter (mayor_que 10) (filter es_primo (rango 1 30))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>mayor_que 10</code> es una clausura: su código es <code>n &gt; m</code> y su entorno guardado tiene <code>m = 10</code>. El resultado es <code>[11, 13, 17, 19, 23, 29]</code>, con 42 llamadas a <code>filter</code> en total: 31 del filtro de primos y 11 del segundo, que recorre los 10 primos. Y con <code>fold</code> se pueden sumar los primos: <code>fold (fun a x -&gt; a + x) 0 (filter es_primo (rango 1 30))</code> da 129, con 11 llamadas a <code>fold</code>.</p></div><div class="lab" id="05-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3><code>primos.ceiba</code> en el intérprete: sigue cada llamada a <code>filter</code> y la clausura que recibe</h3></div><p class="hint">Pulsa «Ejecutar programa»: el contador muestra 31 llamadas a <code>filter</code>, 31 a <code>rango</code>, 30 a <code>es_primo</code> y 55 a <code>sin_divisor</code>. Elige una llamada a <code>filter</code>: el primer dibujo es su entorno (<code>xs</code>, el <code>p</code> recibido y los nombres globales) y el segundo, la clausura <code>sin_divisor</code> que <code>es_primo</code> creó para el primer elemento. Con la variante «mayor que 10» las llamadas a <code>filter</code> suben a 42.</p><style>
+[id="05-lab-2"] .l52-prog{font:500 .88rem/1.4 var(--f-mono);width:100%;min-height:15em;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);box-sizing:border-box;resize:vertical;tab-size:2}
+[id="05-lab-2"] .l52-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:2px}
+[id="05-lab-2"] .l52-lienzo svg{display:block;margin:0 auto;width:100%;height:auto}
+[id="05-lab-2"] .l52-paso{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+[id="05-lab-2"] .l52-paso input[type=range]{flex:1;min-width:140px}
+[id="05-lab-2"] .l52-paso output{font:600 .85rem var(--f-mono);color:var(--muted)}
+[id="05-lab-2"] .l52-cuentas{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+[id="05-lab-2"] .l52-cuentas div{border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--card);text-align:center}
+[id="05-lab-2"] .l52-cuentas b{display:block;font:700 1.35rem var(--f-mono)}
+[id="05-lab-2"] .l52-cuentas small{font:600 .72rem var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+[id="05-lab-2"] .l52-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="05-lab-2"] .l52-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+@media (max-width:480px){[id="05-lab-2"] .l52-cuentas{grid-template-columns:1fr 1fr}}
+</style>
+<div class="opciones">
+  <label>Programa
+    <select id="l52-sel">
+      <option value="orig">primos.ceiba, versión 0.3</option>
+      <option value="clau">Con una clausura: los primos mayores que 10</option>
+      <option value="fold">Con fold: la suma de los primos</option>
+    </select>
+  </label>
+  <label>Llamada a filter que se dibuja
+    <select id="l52-llam"></select>
+  </label>
+</div>
+<textarea class="l52-prog" id="l52-src" spellcheck="false" aria-label="Programa de Ceiba"></textarea>
+<div class="btns"><button type="button" id="l52-ej">Ejecutar programa</button><button type="button" id="l52-ant">Llamada anterior</button><button type="button" id="l52-sig">Llamada siguiente</button></div>
+<div class="l52-cuentas" aria-live="polite" id="l52-c"></div>
+<div class="l52-ley"><span><i style="background:var(--c-tra-s);border-color:var(--c-tra)"></i>marco donde se encontró un nombre</span><span><i style="background:var(--c-red-s);border-color:var(--c-red)"></i>marco del parámetro de la llamada</span></div>
+<div class="l52-lienzo" id="l52-g"></div>
+<div class="readout texto" id="l52-out" aria-live="polite"><span></span></div>
+<p class="hint">Cada llamada a <code>filter</code> recibe el predicado <code>p</code> (aquí, una clausura) y una lista. El dibujo de arriba es el entorno que captura la clausura <code>p</code>; el de abajo es el de la clausura <code>sin_divisor</code>, que <code>es_primo</code> crea de nuevo en cada llamada y que recuerda su <code>n</code> y a sí misma. Mueve la llamada con el selector o con los botones. Edita el programa: las cuentas se recalculan.</p></div></section>
+<section><h2>El problema de los <i>funarg</i>: por qué las clausuras obligan a guardar entornos en el montículo</h2><div class="prose"><p>Las clausuras parecen naturales hoy, pero costaron una década de trabajo. En los primeros Lisp, una función podía recibir otra (un <b>argumento funcional</b>, <i>funarg</i>) y devolverla, y la implementación no sabía qué entorno asociarle. En 1970, Joel Moses describió el problema en «The Function of FUNCTION in LISP» y distinguió dos casos:</p><ul><li><b>Funarg hacia abajo</b> (<i>downward funarg</i>): una función se pasa <b>a</b> otra, como el predicado que recibe <code>filter</code>. La función pasada vive menos que quien la creó, así que el entorno que necesita todavía está en la pila cuando se la usa. Algol 60 y Pascal permitían esto, con un puntero a la cadena de marcos de la pila (el <i>static link</i>).</li><li><b>Funarg hacia arriba</b> (<i>upward funarg</i>): una función se <b>devuelve</b> o se guarda y sobrevive a quien la creó, como <code>desde_diez</code>. Su entorno ya no está en la pila: tiene que seguir existiendo en otro lado.</li></ul><p>Un lenguaje con pila de llamadas, como C, no puede dar el segundo caso sin ayuda: al volver de <code>crear_contador</code>, su marco se pisa con el de la siguiente llamada, y una clausura que lo apunte lee basura. Las soluciones son tres, y los lenguajes reales usan las tres:</p><ol class="steps"><li><span><b>Prohibirlo</b>: C no tiene funciones anidadas en el estándar, y Pascal clásico no permitía devolver funciones.</span></li><li><span><b>Guardar el entorno en el montículo</b> y dejar que lo libere un recolector de basura, cuando nadie lo apunta. Es lo que hacen Scheme, ML, JavaScript, Python, Go y Haskell, y lo que hace nuestro intérprete: los marcos son objetos con puntero al padre. Los compiladores optimizan con el <b>análisis de escape</b> (<i>escape analysis</i>): si una clausura no sale de su función, el marco puede quedarse en la pila (Go lo hace así).</span></li><li><span><b>Copiar lo que se usa</b>, la clausura plana de la sección 2: Java guarda <b>una copia</b> de los valores de las variables locales que la lambda usa, que por eso deben ser <i>efectivamente finales</i> (<i>effectively final</i>: no se pueden reasignar, porque la copia no vería el cambio).</span></li></ol><p>En C++, <code>[&amp;]</code> captura por referencia y, si la lambda sale de su función, <b>apunta a un marco muerto</b>; <code>[=]</code> copia. En Rust, el verificador de préstamos rechaza esa clausura, y <code>move</code> la obliga a quedarse con los valores (<a href="https://aaramirez.github.io/rust/temario.html" target="_blank" rel="noopener">Rust</a> lo estudia a fondo). La pila de marcos en el hardware está en <a href="https://aaramirez.github.io/arquitectura-del-computador/07-funciones-y-pila.html" target="_blank" rel="noopener">Arquitectura del computador</a>.</p></div><figure class="fig fig-comparacion" id="05-diagrama-6"><div class="lienzo"><svg viewBox="0 0 940 420" style="min-width:780px" role="img" aria-label="Cómo captura cada lenguaje. C: un puntero a función guarda solo código, sin entorno, y no admite funarg hacia arriba. Pascal y Algol 60: funciones anidadas con enlace estático a la pila, solo funarg hacia abajo. Python, JavaScript, OCaml y Scheme: el entorno vive en el montículo y lo libera el recolector. Java: copia las variables locales, que deben ser efectivamente finales. C++: lo decide el programador, con [=] copia y [&amp;] referencia que puede quedar colgando. Rust: move o préstamo, y el verificador rechaza la referencia que sobrevive."><defs><marker id="c5d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c5d6-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c5d6-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c5d6-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c5d6-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c5d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><rect x="20" y="20" width="164" height="36" rx="8" class="c-red" /><text x="30" y="43" class="t t-b" >Lenguaje</text><rect x="190" y="20" width="304" height="36" rx="8" class="c-red" /><text x="200" y="43" class="t t-b" >Qué captura</text><rect x="500" y="20" width="214" height="36" rx="8" class="c-red" /><text x="510" y="43" class="t t-b" >Dónde vive el entorno</text><rect x="720" y="20" width="194" height="36" rx="8" class="c-red" /><text x="730" y="43" class="t t-b" >Funarg hacia arriba</text><rect x="20" y="62" width="164" height="42" rx="8" class="caja" /><text x="30" y="88" class="t t-s t-b" >C</text><rect x="190" y="62" width="304" height="42" rx="8" class="caja" /><text x="200" y="88" class="t t-s" >solo el código (puntero a función)</text><rect x="500" y="62" width="214" height="42" rx="8" class="caja" /><text x="510" y="88" class="t t-s" >no hay entorno</text><rect x="720" y="62" width="194" height="42" rx="8" class="caja" /><text x="730" y="88" class="t t-s" >no existe</text><rect x="20" y="110" width="164" height="42" rx="8" class="caja" /><text x="30" y="136" class="t t-s t-b" >Pascal, Algol 60</text><rect x="190" y="110" width="304" height="42" rx="8" class="caja" /><text x="200" y="136" class="t t-s" >funciones anidadas, enlace estático</text><rect x="500" y="110" width="214" height="42" rx="8" class="caja" /><text x="510" y="136" class="t t-s" >la pila</text><rect x="720" y="110" width="194" height="42" rx="8" class="caja" /><text x="730" y="136" class="t t-s" >no: solo hacia abajo</text><rect x="20" y="158" width="164" height="42" rx="8" class="caja" /><text x="30" y="184" class="t t-s t-b" >Python, JavaScript</text><rect x="190" y="158" width="304" height="42" rx="8" class="caja" /><text x="200" y="184" class="t t-s" >el entorno, por referencia</text><rect x="500" y="158" width="214" height="42" rx="8" class="caja" /><text x="510" y="184" class="t t-s" >el montículo (recolector)</text><rect x="720" y="158" width="194" height="42" rx="8" class="caja" /><text x="730" y="184" class="t t-s" >sí</text><rect x="20" y="206" width="164" height="42" rx="8" class="caja" /><text x="30" y="232" class="t t-s t-b" >OCaml, Scheme</text><rect x="190" y="206" width="304" height="42" rx="8" class="caja" /><text x="200" y="232" class="t t-s" >las variables libres (clausura plana)</text><rect x="500" y="206" width="214" height="42" rx="8" class="caja" /><text x="510" y="232" class="t t-s" >el montículo (recolector)</text><rect x="720" y="206" width="194" height="42" rx="8" class="caja" /><text x="730" y="232" class="t t-s" >sí</text><rect x="20" y="254" width="164" height="42" rx="8" class="caja" /><text x="30" y="280" class="t t-s t-b" >Java</text><rect x="190" y="254" width="304" height="42" rx="8" class="caja" /><text x="200" y="280" class="t t-s" >copia de las locales, efectivamente finales</text><rect x="500" y="254" width="214" height="42" rx="8" class="caja" /><text x="510" y="280" class="t t-s" >dentro de la clausura</text><rect x="720" y="254" width="194" height="42" rx="8" class="caja" /><text x="730" y="280" class="t t-s" >sí, con copias</text><rect x="20" y="302" width="164" height="42" rx="8" class="caja" /><text x="30" y="328" class="t t-s t-b" >C++</text><rect x="190" y="302" width="304" height="42" rx="8" class="caja" /><text x="200" y="328" class="t t-s" >a elección: [=] copia, [&amp;] referencia</text><rect x="500" y="302" width="214" height="42" rx="8" class="caja" /><text x="510" y="328" class="t t-s" >pila o copia</text><rect x="720" y="302" width="194" height="42" rx="8" class="caja" /><text x="730" y="328" class="t t-s" >peligro con [&amp;]</text><rect x="20" y="350" width="164" height="42" rx="8" class="caja" /><text x="30" y="376" class="t t-s t-b" >Rust</text><rect x="190" y="350" width="304" height="42" rx="8" class="caja" /><text x="200" y="376" class="t t-s" >move (copia o cede) o préstamo</text><rect x="500" y="350" width="214" height="42" rx="8" class="caja" /><text x="510" y="376" class="t t-s" >lo decide el verificador</text><rect x="720" y="350" width="194" height="42" rx="8" class="caja" /><text x="730" y="376" class="t t-s" >sí; rechaza lo colgante</text></svg></div><figcaption><b>Cómo captura cada lenguaje.</b> Una tabla con seis filas. C: puntero a función, sin entorno; no hay funarg hacia arriba. Pascal y Algol 60: funarg hacia abajo con enlace estático a la pila; no se pueden devolver funciones. Python, JavaScript, OCaml y Scheme: el entorno vive en el montículo y lo libera el recolector. Java: copia de las variables locales, que deben ser efectivamente finales. C++: elige el programador, <code>[=]</code> copia y <code>[&amp;]</code> toma referencias, que pueden quedar colgando. Rust: <code>move</code> o préstamos, y el verificador rechaza la referencia que sobrevive al marco.</figcaption></figure><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> Un retorno de llamada (<i>callback</i>) de JavaScript, <code>onClick={() =&gt; contar(n)}</code> en React o un decorador de Python es una clausura. De ahí un error conocido: en React, una función capturada en un <i>render</i> viejo guarda el valor de <code>n</code> de ese momento (una <b>clausura rancia</b>, <i>stale closure</i>). También es la base de las <b>continuaciones</b> (capítulo 13) y de los <b>objetos como clausuras</b> (capítulo 14).</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c5-ejr-1"><p class="enunciado-t"><b>Ejercicio 5.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Evalúa a mano <code>let componer f g = fun x -&gt; f (g x) in let doble = fun x -&gt; x * 2 in let mas_tres = fun x -&gt; x + 3 in componer doble mas_tres 4</code>. ¿Qué entorno captura la función devuelta por <code>componer</code>?</p></div><details class="pista"><summary>Pista</summary><p><code>componer doble mas_tres</code> es una aplicación parcial: crea una clausura con el marco de <code>f</code> y <code>g</code>. Aplica esa clausura a 4.</p></details><details class="solucion"><summary>Solución</summary><p><code>componer doble mas_tres</code> crea los marcos <code>f = doble</code> y <code>g = mas_tres</code>, y devuelve la clausura de <code>fun x -&gt; f (g x)</code>, que <b>guarda</b> esos marcos. Al aplicarla a 4, se crea el marco <code>x = 4</code>, hijo del que tiene <code>f</code> y <code>g</code>. <code>g x</code> es <code>mas_tres 4 = 7</code> y <code>f 7</code> es <code>doble 7 = 14</code>. El resultado es 14.</p></details><div class="ejercicio" id="c5-ejr-2"><p class="enunciado-t"><b>Ejercicio 5.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>¿Qué da <code>let a = 1 in let f = fun x -&gt; x + a in let a = 2 in f 0</code> en Ceiba? ¿Y si el alcance fuera dinámico? Di en cuál de los dos casos <code>f</code> captura el valor 2.</p></div><details class="pista"><summary>Pista</summary><p>La clausura de <code>f</code> guarda el entorno que había cuando se evaluó <code>fun x -&gt; x + a</code>.</p></details><details class="solucion"><summary>Solución</summary><p>En Ceiba, 1: <code>f</code> guardó el entorno con <code>a = 1</code>, y el <code>a = 2</code> posterior no la afecta. Con alcance dinámico daría 2, porque el cuerpo se evalúa en el entorno de quien llama, donde el <code>a</code> más reciente vale 2. En ningún caso la clausura «captura» el 2: en el dinámico no captura nada.</p></details><div class="ejercicio" id="c5-ejr-3"><p class="enunciado-t"><b>Ejercicio 5.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Dibuja los marcos de <code>let suma x y = x + y in suma 3 4</code>. ¿Cuántas clausuras se crean y cuántos marcos?</p></div><details class="pista"><summary>Pista</summary><p><code>let suma x y = …</code> es <code>let suma = fun x -&gt; fun y -&gt; x + y</code>. Aplicar <code>suma 3</code> evalúa la función de afuera y devuelve la de adentro.</p></details><details class="solucion"><summary>Solución</summary><p>Clausuras: la de <code>fun x -&gt; …</code> (al ligar <code>suma</code>), y la de <code>fun y -&gt; …</code> (al llamar con <code>x = 3</code>): dos. Marcos: <code>suma</code> (hijo del entorno exterior), el de <code>x = 3</code> y el de <code>y = 4</code>: tres. El de <code>x = 3</code> <b>no</b> es hijo del de <code>suma</code>: la clausura de <code>fun x</code> se creó con un <code>let</code> no recursivo, y guardó el entorno exterior, así que ese es su padre. El de <code>y = 4</code> es hijo del de <code>x = 3</code>, porque la clausura de <code>fun y</code> guardó el marco de <code>x</code>. El cuerpo <code>x + y</code> encuentra <code>y</code> en el marco más reciente y <code>x</code> en su padre: <span class="math">3 + 4 = 7</span>.</p></details><div class="ejercicio" id="c5-ejr-4"><p class="enunciado-t"><b>Ejercicio 5.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Escribe en Ceiba, usando solo <code>fold</code>, las funciones <code>longitud</code> (cuántos elementos tiene una lista) y <code>maximo_o_cero</code> (el mayor de una lista de enteros no negativos, con 0 si está vacía). Evalúa <code>fold (fun a x -&gt; a - x) 100 [1, 2, 3]</code> y explica por qué no es <code>1 - (2 - (3 - 100))</code>.</p></div><details class="pista"><summary>Pista</summary><p>La función de <code>fold</code> recibe primero el acumulador y después el elemento. El valor inicial de <code>maximo_o_cero</code> es 0.</p></details><details class="solucion"><summary>Solución</summary><p><code>let longitud = fold (fun a x -&gt; a + 1) 0</code>; <code>let maximo_o_cero = fold (fun a x -&gt; if x &gt; a then x else a) 0</code>. El <code>fold</code> de Ceiba plega <b>por la izquierda</b>: <code>fold f (f acc x) resto</code>. Entonces <code>fold (fun a x -&gt; a - x) 100 [1, 2, 3]</code> es <span class="math">((100 - 1) - 2) - 3 = 94</span>. El plegado por la derecha, <code>foldr</code>, daría <span class="math">1 - (2 - (3 - 100)) = -98</span>.</p></details><div class="ejercicio" id="c5-ejr-5"><p class="enunciado-t"><b>Ejercicio 5.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Explica por qué <code>let fact = fun n -&gt; if n == 0 then 1 else n * fact (n - 1) in fact 3</code> falla con alcance estático y funciona con dinámico. ¿Qué cambia en el entorno con <code>let rec</code>?</p></div><details class="pista"><summary>Pista</summary><p>Mira qué entorno captura la clausura de <code>fact</code> en cada caso.</p></details><details class="solucion"><summary>Solución</summary><p>Con <code>let</code>, la clausura captura el entorno de afuera, en el que <code>fact</code> todavía no está ligado; al llamar a <code>fact (n - 1)</code>, el cuerpo se evalúa en ese entorno y no encuentra <code>fact</code>: <code>Error: variable no ligada: fact</code>. Con alcance dinámico el cuerpo se evalúa en el entorno de quien llama, donde <code>fact</code> ya está ligado, y funciona. Con <code>let rec</code>, el marco de <code>fact</code> se crea <b>antes</b> de evaluar la función y la clausura lo captura: el marco y la clausura se apuntan entre sí.</p></details><div class="ejercicio" id="c5-ejr-6"><p class="enunciado-t"><b>Ejercicio 5.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Demuestra por inducción en <code>xs</code> que, para toda función total <code>f</code> y todo <code>g</code>, <code>fold f a (map g xs)</code> da lo mismo que <code>fold (fun acc x -&gt; f acc (g x)) a xs</code>, para todo acumulador <code>a</code>.</p></div><details class="pista"><summary>Pista</summary><p>Generaliza sobre <code>a</code>: la hipótesis de inducción debe valer para cualquier acumulador, porque la llamada recursiva cambia el acumulador.</p></details><details class="solucion"><summary>Solución</summary><p>Sea $h = $ <code>fun acc x -&gt; f acc (g x)</code>. Por inducción en <code>xs</code>, para todo <code>a</code>. Si <code>xs = []</code>: <code>map g []</code> es <code>[]</code> y <code>fold f a []</code> es <code>a</code>; del otro lado, <code>fold h a []</code> también es <code>a</code>. Si <code>xs = x :: resto</code>: <code>map g xs</code> es <code>g x :: map g resto</code>, y <code>fold f a (g x :: map g resto)</code> es <code>fold f (f a (g x)) (map g resto)</code>. Por la hipótesis con el acumulador <code>f a (g x)</code>, eso es <code>fold h (f a (g x)) resto</code>. Del otro lado, <code>fold h a (x :: resto)</code> es <code>fold h (h a x) resto</code>, y <code>h a x</code> es <code>f a (g x)</code>. Los dos son iguales. <span class="math">\blacksquare</span></p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Una clausura es código más entorno: así una función lleva consigo los nombres que usaba. El alcance estático se implementa en una línea, evaluando el cuerpo en el entorno guardado y no en el de quien llama; la recursión se consigue con un entorno circular, donde el marco de la función contiene una clausura que apunta al mismo marco. Las funciones de orden superior (<code>map</code>, <code>filter</code>, <code>fold</code>) abstraen recorridos y se escriben en el propio lenguaje, y <code>primos.ceiba</code> queda completo. El precio es de memoria: como una clausura puede sobrevivir a la función que creó su entorno, los marcos no pueden vivir solo en una pila.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué es una clausura?</summary><p>Un par formado por el código de una función (parámetro y cuerpo) y el entorno que estaba activo cuando se evaluó. Es un valor, y le permite a la función usar después los nombres de su entorno.</p></details><details><summary>¿En qué entorno se evalúa el cuerpo de una función al llamarla, con alcance estático?</summary><p>En el entorno guardado en su clausura, extendido con el parámetro, no en el entorno de quien la llama. Con alcance dinámico se usaría el de quien llama.</p></details><details><summary>¿Por qué <code>let fact = fun n -&gt; … fact (n - 1) …</code> falla con alcance estático?</summary><p>Porque la clausura captura el entorno anterior al <code>let</code>, donde <code>fact</code> todavía no está ligado. <code>let rec</code> crea el marco antes y la clausura lo captura, de modo que <code>fact</code> sí se encuentra.</p></details><details><summary>¿Qué es un entorno circular?</summary><p>Un marco que guarda una clausura cuyo entorno capturado es ese mismo marco: el marco y la clausura se apuntan entre sí. Es la manera de implementar <code>let rec</code> con marcos.</p></details><details><summary>¿Qué es un funarg hacia arriba y qué problema causa?</summary><p>Una función que se devuelve o se guarda y sobrevive a quien la creó. Su entorno ya no puede estar en la pila de llamadas, así que debe guardarse en el montículo o copiarse en la clausura.</p></details><details><summary>¿Cuántas llamadas a <code>filter</code> hace <code>filter es_primo (rango 1 30)</code>?</summary><p>31: una por cada uno de los 30 elementos y una más con la lista vacía.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la conversión de clausuras (<i>closure conversion</i>) y la elevación de lambdas (<i>lambda lifting</i>)?<small>Pista: busca «closure conversion lambda lifting compilers».</small></li><li>¿Qué es la optimización de llamadas de cola (<i>tail call optimization</i>) y por qué <code>fold</code> la necesita en listas largas?<small>Pista: busca «proper tail calls Scheme».</small></li><li>¿Cómo encuentra Pascal una variable de una función que la contiene (el <i>static link</i> o el <i>display</i>) y por qué eso basta para los funarg hacia abajo?<small>Pista: busca «static link display nested procedures».</small></li><li>¿Cómo se extiende <code>let rec</code> a funciones que se llaman entre sí (<code>let rec f … and g …</code>) y cómo cambia el entorno circular?<small>Pista: busca «mutual recursion letrec environment».</small></li><li>¿Cómo libera un recolector de marcado y barrido (<i>mark and sweep</i>) los ciclos de marcos que un contador de referencias no puede liberar?<small>Pista: busca «mark and sweep garbage collection cycles».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://en.wikipedia.org/wiki/Funarg_problem" target="_blank" rel="noopener">Funarg problem, Wikipedia <small>los dos casos de Moses y las soluciones, en inglés</small></a><a class="vid" href="https://sarabander.github.io/sicp/html/3_002e2.xhtml" target="_blank" rel="noopener">Structure and Interpretation of Computer Programs, sección 3.2 <small>el modelo de entornos del libro clásico de Abelson y Sussman, con los marcos que se dibujan en este capítulo</small></a><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation <small>«Lenguajes de programación: aplicación e interpretación», el intérprete con clausuras y entornos, libro libre de Krishnamurthi, en inglés</small></a><a class="vid" href="https://doc.rust-lang.org/book/ch13-01-closures.html" target="_blank" rel="noopener">Closures, The Rust Programming Language <small>cómo Rust captura el entorno por préstamo o por movimiento, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="05-lab-1"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Núcleo de Ceiba 0.3 (analizador + intérprete) ===== */
+const Ceiba=(function(){
+  const KW=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const PRIMS={cabeza:1,cola:1,es_vacia:1};
+  class CeibaError extends Error{}
+  const fallo=m=>{throw new CeibaError(m);};
+  function lex(src){
+    const t=[];let i=0;
+    while(i<src.length){
+      const c=src[i];
+      if(/\s/.test(c)){i++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;t.push({t:'num',v:+src.slice(i,j),p:i});i=j;continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);t.push({t:KW.has(w)?'kw':'id',v:w,p:i});i=j;continue;}
+      const dos=src.slice(i,i+2);
+      if(['->','==','!=','<=','>=','::','&&','||'].includes(dos)){t.push({t:'op',v:dos,p:i});i+=2;continue;}
+      if('+-*/%<>=()[],'.includes(c)){t.push({t:'op',v:c,p:i});i++;continue;}
+      fallo('Error de sintaxis: carácter inesperado «'+c+'»');
+    }
+    t.push({t:'eof',v:'fin',p:src.length});
+    t.forEach(x=>{x.c0=x.p===0||src[x.p-1]===String.fromCharCode(10);});
+    return t;
+  }
+  function parsear(src){
+    const T=lex(src);let k=0;
+    const peek=()=>T[k],es=(v)=>T[k].v===v&&T[k].t!=='num'&&T[k].t!=='id',next=()=>T[k++];
+    const quiero=(v)=>{if(!es(v))fallo('Error de sintaxis: se esperaba «'+v+'» y llegó «'+T[k].v+'»');return next();};
+    const CMP=['==','!=','<','<=','>','>='];
+    function expr(){
+      if(es('let'))return letExpr();
+      if(es('fun'))return funExpr();
+      if(es('if'))return ifExpr();
+      return orE();
+    }
+    function funExpr(){
+      quiero('fun');const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      if(!ps.length)fallo('Error de sintaxis: «fun» necesita un parámetro');
+      quiero('->');let c=expr();
+      for(let i=ps.length-1;i>=0;i--)c={nodo:'Fun',param:ps[i],cuerpo:c};
+      return c;
+    }
+    function ifExpr(){quiero('if');const c=expr();quiero('then');const a=expr();quiero('else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+    function cabecera(){
+      let rec=false;if(es('rec')){next();rec=true;}
+      if(peek().t!=='id')fallo('Error de sintaxis: se esperaba un nombre después de «let»');
+      const nombre=next().v;const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      quiero('=');let v=expr();
+      for(let i=ps.length-1;i>=0;i--)v={nodo:'Fun',param:ps[i],cuerpo:v,fnombre:nombre,pos:i,n:ps.length};
+      return {rec,nombre,valor:v};
+    }
+    function letExpr(){
+      quiero('let');const h=cabecera();quiero('in');const c=expr();
+      return {nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:c};
+    }
+    function orE(){const a=andE();if(es('||')){next();return {nodo:'Op',op:'||',izq:a,der:orE()};}return a;}
+    function andE(){const a=cmpE();if(es('&&')){next();return {nodo:'Op',op:'&&',izq:a,der:andE()};}return a;}
+    function cmpE(){
+      const a=consE();
+      if(peek().t==='op'&&CMP.includes(peek().v)){
+        const op=next().v;const b=consE();
+        if(peek().t==='op'&&CMP.includes(peek().v))fallo('Error de sintaxis: «'+op+'» y «'+peek().v+'» no se pueden encadenar (no son asociativos)');
+        return {nodo:'Op',op,izq:a,der:b};
+      }
+      return a;
+    }
+    function consE(){const a=sumE();if(es('::')){next();return {nodo:'Cons',cabeza:a,cola:consE()};}return a;}
+    function sumE(){let a=mulE();while(peek().t==='op'&&(peek().v==='+'||peek().v==='-')){const op=next().v;a={nodo:'Op',op,izq:a,der:mulE()};}return a;}
+    function mulE(){let a=unE();while(peek().t==='op'&&['*','/','%'].includes(peek().v)){const op=next().v;a={nodo:'Op',op,izq:a,der:unE()};}return a;}
+    function unE(){
+      if(es('not')){next();return {nodo:'Not',e:unE()};}
+      if(es('-')){next();return {nodo:'Neg',e:unE()};}
+      if(es('let')||es('fun')||es('if'))fallo('Error de sintaxis: «'+peek().v+'» no puede ser un operando suelto: ponlo entre paréntesis, «('+peek().v+' …)»');
+      return appE();
+    }
+    function empiezaAtomo(){const x=peek();if(x.c0)return false;return x.t==='num'||x.t==='id'||(x.t==='kw'&&(x.v==='true'||x.v==='false'))||(x.t==='op'&&(x.v==='('||x.v==='['));}
+    function appE(){let f=atomo();while(empiezaAtomo())f={nodo:'App',fn:f,arg:atomo()};return f;}
+    function atomo(){
+      const x=peek();
+      if(x.t==='num'){next();return {nodo:'Num',n:x.v};}
+      if(x.t==='id'){next();return {nodo:'Var',nombre:x.v};}
+      if(x.t==='kw'&&(x.v==='true'||x.v==='false')){next();return {nodo:'Bool',b:x.v==='true'};}
+      if(es('(')){next();const e=expr();quiero(')');return e;}
+      if(es('[')){
+        next();const xs=[];
+        if(!es(']')){xs.push(expr());while(es(',')){next();xs.push(expr());}}
+        quiero(']');let l={nodo:'Nil'};
+        for(let i=xs.length-1;i>=0;i--)l={nodo:'Cons',cabeza:xs[i],cola:l};
+        return l;
+      }
+      fallo('Error de sintaxis: no se esperaba «'+(x.t==='eof'?'el fin del programa':x.v)+'»');
+    }
+    // programa: declaraciones sin «in» y una expresión final
+    const decls=[];let fin=null;
+    while(peek().t!=='eof'){
+      if(es('let')){
+        const ini=k;next();const h=cabecera();
+        if(es('in')){k=ini;fin=expr();break;}
+        decls.push(h);
+      }else{fin=expr();break;}
+    }
+    if(peek().t!=='eof')fallo('Error de sintaxis: sobra «'+peek().v+'» después de la expresión final');
+    if(!fin)fallo('Error de sintaxis: falta la expresión final del programa');
+    for(let i=decls.length-1;i>=0;i--){const h=decls[i];fin={nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:fin};}
+    return fin;
+  }
+  /* ---- valores ---- */
+  const esLista=v=>v&&(v.clase==='nil'||v.clase==='cons');
+  function tipoDe(v){return typeof v==='number'?'int':typeof v==='boolean'?'bool':esLista(v)?'lista':'función';}
+  function mostrar(v){
+    if(typeof v==='number')return String(v);
+    if(typeof v==='boolean')return v?'true':'false';
+    if(esLista(v)){const a=[];while(v.clase==='cons'){a.push(mostrar(v.cabeza));v=v.cola;}return '['+a.join(', ')+']';}
+    if(v.clase==='prim')return '<primitiva '+v.nombre+'>';
+    return '<clausura fun '+v.param+(v.nombre?' · '+v.nombre:'')+'>';
+  }
+  const NIL={clase:'nil'};
+  /* ---- evaluación ---- */
+  let marcoId=0,cloId=0;
+  // opts: {modo:'estatico'|'dinamico', limite, hook:{ligar,buscar,llamar,volver,clausura}}
+  function ejecutar(ast,opts){
+    marcoId=0;cloId=0;opts=opts||{};const modo=opts.modo||'estatico',limite=opts.limite||200000,H=opts.hook||{};
+    const ctx={pasos:0,llamadas:{},marcos:[],pila:[]};
+    function buscar(env,nombre){let saltos=0;for(let m=env;m;m=m.padre,saltos++)if(m.nombre===nombre)return {m,saltos};return null;}
+    function esperaInt(v){if(typeof v!=='number')fallo('Error de tipo: se esperaba int y llegó '+tipoDe(v));return v;}
+    function esperaBool(v){if(typeof v!=='boolean')fallo('Error de tipo: se esperaba bool y llegó '+tipoDe(v));return v;}
+    function nuevoMarco(nombre,valor,padre){const m={nombre,valor,padre,id:++marcoId};ctx.marcos.push(m);return m;}
+    function ev(e,env){
+      if(++ctx.pasos>limite)fallo('Error: demasiados pasos (¿el programa no termina?)');
+      switch(e.nodo){
+        case 'Num':return e.n;
+        case 'Bool':return e.b;
+        case 'Nil':return NIL;
+        case 'Var':{
+          const r=buscar(env,e.nombre);
+          if(r){H.buscar&&H.buscar(e.nombre,r.m,r.saltos,env);return r.m.valor;}
+          if(PRIMS[e.nombre])return {clase:'prim',nombre:e.nombre};
+          fallo('Error: variable no ligada: '+e.nombre);
+        }
+        case 'Not':return !esperaBool(ev(e.e,env));
+        case 'Neg':return -esperaInt(ev(e.e,env));
+        case 'Cons':{const h=ev(e.cabeza,env),t=ev(e.cola,env);if(!esLista(t))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(t));return {clase:'cons',cabeza:h,cola:t};}
+        case 'If':return esperaBool(ev(e.cond,env))?ev(e.entonces,env):ev(e.sino,env);
+        case 'Op':{
+          if(e.op==='&&'){return esperaBool(ev(e.izq,env))?esperaBool(ev(e.der,env)):false;}
+          if(e.op==='||'){return esperaBool(ev(e.izq,env))?true:esperaBool(ev(e.der,env));}
+          const a=ev(e.izq,env),b=ev(e.der,env);
+          switch(e.op){
+            case '+':return esperaInt(a)+esperaInt(b);
+            case '-':return esperaInt(a)-esperaInt(b);
+            case '*':return esperaInt(a)*esperaInt(b);
+            case '/':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return Math.trunc(a/b);}
+            case '%':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return a%b;}
+            case '<':return esperaInt(a)<esperaInt(b);
+            case '<=':return esperaInt(a)<=esperaInt(b);
+            case '>':return esperaInt(a)>esperaInt(b);
+            case '>=':return esperaInt(a)>=esperaInt(b);
+            case '==':case '!=':{
+              if(typeof a!==typeof b||typeof a==='object')fallo('Error de tipo: se esperaba '+tipoDe(a)+' y llegó '+tipoDe(b));
+              return e.op==='=='?a===b:a!==b;
+            }
+          }
+        }
+        case 'Fun':{
+          const c={clase:'clausura',param:e.param,cuerpo:e.cuerpo,entorno:env,id:++cloId,fnombre:e.fnombre||null,pos:e.pos||0,n:e.n||1,nombre:null};
+          H.clausura&&H.clausura(c,env);
+          return c;
+        }
+        case 'Let':{
+          const v=ev(e.valor,env);
+          if(v&&v.clase==='clausura'&&!v.nombre)v.nombre=e.nombre;
+          const m=nuevoMarco(e.nombre,v,env);
+          H.ligar&&H.ligar(m,env,false);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'LetRec':{
+          if(e.valor.nodo!=='Fun')fallo('Error: let rec solo admite una función a la derecha');
+          const m=nuevoMarco(e.nombre,null,env);
+          const v=ev(e.valor,m);v.nombre=e.nombre;m.valor=v;
+          H.ligar&&H.ligar(m,env,true);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'App':{
+          const f=ev(e.fn,env),a=ev(e.arg,env);
+          if(f&&f.clase==='prim'){
+            if(f.nombre==='es_vacia'){if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));return a.clase==='nil';}
+            if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));
+            if(a.clase==='nil')fallo('Error: '+f.nombre+' de la lista vacía');
+            return f.nombre==='cabeza'?a.cabeza:a.cola;
+          }
+          if(!f||f.clase!=='clausura')fallo('Error de tipo: se esperaba función y llegó '+tipoDe(f));
+          const base=modo==='estatico'?f.entorno:env;
+          const m=nuevoMarco(f.param,a,base);
+          const sat=f.fnombre&&f.pos===f.n-1;
+          const nom=f.fnombre||f.nombre||null;
+          if(nom&&(sat||!f.fnombre))ctx.llamadas[nom]=(ctx.llamadas[nom]||0)+1;
+          const info={f,arg:a,marco:m,llamador:env,nombre:nom,saturada:!!sat};
+          ctx.pila.push(env);
+          H.llamar&&H.llamar(info);
+          const r=ev(f.cuerpo,m);
+          ctx.pila.pop();
+          H.volver&&H.volver(info,r);
+          return r;
+        }
+      }
+      fallo('Error: expresión desconocida');
+    }
+    const valor=ev(ast,null);
+    ctx.valor=valor;
+    return ctx;
+  }
+  function correr(src,opts){
+    try{const ast=parsear(src);const ctx=ejecutar(ast,opts);return {ok:true,ast,ctx,texto:mostrar(ctx.valor),valor:ctx.valor};}
+    catch(err){if(err instanceof CeibaError)return {ok:false,error:err.message};if(err instanceof RangeError)return {ok:false,error:'Error: demasiada recursión'};throw err;}
+  }
+  const PRIMOS=`-- primos.ceiba, versión 0.3
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)
+`;
+  return {parsear,ejecutar,correr,mostrar,buscarEn:null,PRIMOS,esLista};
+})();
+
+  /* ===== Dibujo de entornos (SVG generado) ===== */
+const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function corta(s,n){s=String(s);return s.length>n?s.slice(0,n-1)+'…':s;}
+function vtxt(v){
+  if(v===null||v===undefined)return '…';
+  if(v&&v.clase==='clausura')return 'fun '+v.param+' ↗'+(v.entorno?'#'+v.entorno.id:'∅');
+  if(v&&v.clase==='prim')return v.nombre;
+  return corta(Ceiba.mostrar(v),16);
+}
+const ESTILO={
+  '':['var(--card)','var(--muted)',1.5,''],
+  hit:['var(--c-tra-s)','var(--c-tra)',2.6,''],
+  salto:['var(--card)','var(--line)',1.3,'4 3'],
+  actual:['var(--c-red-s)','var(--c-red)',2.6,''],
+  pila:['var(--c-red-s)','var(--c-red)',2.2,''],
+  capt:['var(--c-fis-s)','var(--c-fis)',2.2,''],
+  muerto:['var(--card)','var(--line)',1.2,'4 3'],
+  nuevo:['var(--c-enl-s)','var(--c-enl)',2.6,'']
+};
+const BW=128,BH=46;
+function marcoSvg(x,y,m,est){
+  const E=ESTILO[est||'']||ESTILO[''];
+  const t=est==='muerto'||est==='salto'?'opacity:.6':'';
+  return `<g style="${t}"><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="8" style="fill:${E[0]};stroke:${E[1]};stroke-width:${E[2]}${E[3]?';stroke-dasharray:'+E[3]:''}"/>`+
+    `<text x="${x+8}" y="${y-5}" style="font:600 10px var(--f-mono);fill:var(--muted)">#${m.id}</text>`+
+    `<text x="${x+BW/2}" y="${y+19}" text-anchor="middle" style="font:700 13px var(--f-mono);fill:var(--ink)">${ESC(corta(m.nombre,14))}</text>`+
+    `<text x="${x+BW/2}" y="${y+37}" text-anchor="middle" style="font:500 12px var(--f-mono);fill:var(--ink)">${ESC(vtxt(m.valor))}</text></g>`;
+}
+function marcadores(p){
+  const mk=(k,c)=>`<marker id="${p}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:${c}"/></marker>`;
+  return '<defs>'+mk('g','var(--muted)')+mk('r','var(--c-red)')+mk('f','var(--c-fis)')+'</defs>';
+}
+/* Una cadena de marcos de izquierda (el más reciente) a derecha (el más antiguo). marca: {id:estado} */
+function anchoCadena(env,titulo){let n=0;for(let m=env;m;m=m.padre)n++;return Math.max(14+n*(BW+44)+66,titulo?14+titulo.length*9.4:0);}
+function cadenaSvg(env,marca,pref,aria,titulo,wMin){
+  const ms=[];for(let m=env;m;m=m.padre)ms.push(m);
+  const G=44,top=titulo?34:22;
+  const W=Math.max(14+ms.length*(BW+G)+66,wMin||0,titulo?14+titulo.length*9.4:0),H=top+BH+16;
+  let h=`<svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,520)}px;max-width:${W*1.2}px" role="img" aria-label="${ESC(aria)}">`+marcadores(pref);
+  if(titulo)h+=`<text x="8" y="14" style="font:700 11px var(--f-display);fill:var(--muted);text-transform:uppercase;letter-spacing:.04em">${ESC(titulo)}</text>`;
+  let x=10;
+  ms.forEach((m,i)=>{
+    h+=marcoSvg(x,top,m,(marca&&marca[m.id])||'');
+    h+=`<path d="M${x+BW} ${top+BH/2}L${x+BW+G-3} ${top+BH/2}" style="fill:none;stroke:var(--muted);stroke-width:1.6" marker-end="url(#${pref}-g)"/>`;
+    x+=BW+G;
+  });
+  h+=`<rect x="${x}" y="${top+6}" width="52" height="${BH-12}" rx="8" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 3"/><text x="${x+26}" y="${top+BH/2+5}" text-anchor="middle" style="font:600 14px var(--f-mono);fill:var(--muted)">∅</text>`;
+  return h+'</svg>';
+}
+
+  const EJ={
+    uno:'let crear_contador inicio = fun paso -> inicio + paso in\nlet desde_diez = crear_contador 10 in\ndesde_diez 5',
+    dos:'let crear_contador inicio = fun paso -> inicio + paso in\nlet desde_diez = crear_contador 10 in\nlet desde_cien = crear_contador 100 in\ndesde_diez 5 + desde_cien 5',
+    comp:'let componer f g = fun x -> f (g x) in\nlet doble = fun x -> x * 2 in\nlet mas_tres = fun x -> x + 3 in\nlet h = componer doble mas_tres in\nh 4'
+  };
+  let eventos=[],idx=0;
+  const cierres=(v,out,vis)=>{
+    if(!v)return;
+    if(v.clase==='clausura'){if(!vis.has(v)){vis.add(v);out.push(v);}}
+    else if(v.clase==='cons'){cierres(v.cabeza,out,vis);cierres(v.cola,out,vis);}
+  };
+  function estados(ev){
+    const est={};
+    const raices=[ev.env].concat(ev.pila);
+    raices.forEach(e=>{for(let m=e;m;m=m.padre)est[m.id]='pila';});
+    const vis=new Set(),cola=[];
+    if(ev.vuelo)cierres(ev.vuelo,cola,vis);
+    ev.todos.forEach(m=>{if(est[m.id])cierres(m.valor,cola,vis);});
+    while(cola.length){
+      const c=cola.pop();
+      for(let m=c.entorno;m;m=m.padre){
+        if(!est[m.id])est[m.id]='capt';
+        const nuevos=[];cierres(m.valor,nuevos,vis);nuevos.forEach(x=>cola.push(x));
+      }
+    }
+    return est;
+  }
+  function ejecutar(){
+    eventos=[];const todos=[],pila=[];
+    const reg=(texto,env,vuelo)=>{if(eventos.length<300)eventos.push({texto,env,pila:pila.slice(),vuelo:vuelo||null,todos:todos.slice()});};
+    reg('Todavía no se evaluó nada: no hay ningún marco.',null);
+    const hook={
+      ligar(m){todos.push(m);reg('let '+m.nombre+' = '+vtxt(m.valor)+': nuevo marco #'+m.id+'.',m);},
+      clausura(c,env){reg('Se evalúa «fun '+c.param+' -> …»: nace una clausura que guarda el entorno '+(env?'#'+env.id:'∅')+' donde se escribió.',env);},
+      llamar(info){todos.push(info.marco);pila.push(info.llamador);reg('Llamada con '+info.marco.nombre+' = '+vtxt(info.marco.valor)+': marco #'+info.marco.id+', hijo del entorno guardado en la clausura ('+(info.marco.padre?'#'+info.marco.padre.id:'∅')+').',info.marco);},
+      volver(info,r){pila.pop();reg('La llamada devuelve '+Ceiba.mostrar(r)+'. Su marco #'+info.marco.id+' sale de la pila de llamadas'+(r&&r.clase==='clausura'?', pero la clausura devuelta lo conserva.':'.'),info.llamador,r);},
+      salir(m,fuera){reg('Termina el let de '+m.nombre+': el entorno activo vuelve a '+(fuera?'#'+fuera.id:'∅')+'.',fuera);}
+    };
+    const r=Ceiba.correr(q('#l51-src').value,{hook,limite:20000});
+    reg(r.ok?'Resultado del programa: '+r.texto+'.':r.error,null);
+    idx=0;q('#l51-r').max=eventos.length-1;q('#l51-r').value=0;dibujar();
+  }
+  function dibujar(){
+    const ev=eventos[idx],est=estados(ev);
+    const cols={pila:[],capt:[],muerto:[]};
+    ev.todos.forEach(m=>{(cols[est[m.id]||'muerto']).push(m);});
+    const MAX=5,ancho=BW+22,W=3*ancho+20,H=62+MAX*(BH+16)+24;
+    const tit={pila:'En la pila',capt:'Capturados',muerto:'Liberados'};
+    let h=`<svg viewBox="0 0 ${W} ${H}" style="min-width:420px;max-width:${W*1.2}px" role="img" aria-label="Marcos del entorno separados en tres columnas: los que están en la pila o en el entorno activo, los que sobreviven porque una clausura los captura y los que ya nadie alcanza">`;
+    ['pila','capt','muerto'].forEach((k,c)=>{
+      const x=14+c*ancho;
+      h+=`<text x="${x}" y="18" style="font:700 12px var(--f-display);fill:var(--ink)">${tit[k]} (${cols[k].length})</text>`;
+      const L=cols[k].slice().reverse().slice(0,MAX);
+      L.forEach((m,i)=>{h+=marcoSvg(x,44+i*(BH+16),m,k==='pila'?'pila':k==='capt'?'capt':'muerto')+`<text x="${x+BW-6}" y="${44+i*(BH+16)-5}" text-anchor="end" style="font:500 10px var(--f-mono);fill:var(--muted)">↑${m.padre?'#'+m.padre.id:'∅'}</text>`;});
+      if(cols[k].length>MAX)h+=`<text x="${x}" y="${44+MAX*(BH+16)+8}" style="font:500 11px var(--f-mono);fill:var(--muted)">… y ${cols[k].length-MAX} más</text>`;
+    });
+    q('#l51-g').innerHTML=h+'</svg>';
+    q('#l51-r').value=idx;q('#l51-n').textContent='paso '+idx+' de '+(eventos.length-1);
+    q('#l51-out span').textContent=ev.texto+' Marcos: '+cols.pila.length+' en la pila, '+cols.capt.length+' capturados, '+cols.muerto.length+' liberados.';
+  }
+  q('#l51-sel').addEventListener('change',()=>{q('#l51-src').value=EJ[q('#l51-sel').value];ejecutar();});
+  q('#l51-ej').addEventListener('click',ejecutar);
+  q('#l51-sig').addEventListener('click',()=>{if(idx<eventos.length-1){idx++;dibujar();}});
+  q('#l51-ant').addEventListener('click',()=>{if(idx>0){idx--;dibujar();}});
+  q('#l51-r').addEventListener('input',()=>{idx=+q('#l51-r').value;dibujar();});
+  q('#l51-src').value=EJ.uno;ejecutar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="05-lab-2"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Núcleo de Ceiba 0.3 (analizador + intérprete) ===== */
+const Ceiba=(function(){
+  const KW=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const PRIMS={cabeza:1,cola:1,es_vacia:1};
+  class CeibaError extends Error{}
+  const fallo=m=>{throw new CeibaError(m);};
+  function lex(src){
+    const t=[];let i=0;
+    while(i<src.length){
+      const c=src[i];
+      if(/\s/.test(c)){i++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;t.push({t:'num',v:+src.slice(i,j),p:i});i=j;continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);t.push({t:KW.has(w)?'kw':'id',v:w,p:i});i=j;continue;}
+      const dos=src.slice(i,i+2);
+      if(['->','==','!=','<=','>=','::','&&','||'].includes(dos)){t.push({t:'op',v:dos,p:i});i+=2;continue;}
+      if('+-*/%<>=()[],'.includes(c)){t.push({t:'op',v:c,p:i});i++;continue;}
+      fallo('Error de sintaxis: carácter inesperado «'+c+'»');
+    }
+    t.push({t:'eof',v:'fin',p:src.length});
+    t.forEach(x=>{x.c0=x.p===0||src[x.p-1]===String.fromCharCode(10);});
+    return t;
+  }
+  function parsear(src){
+    const T=lex(src);let k=0;
+    const peek=()=>T[k],es=(v)=>T[k].v===v&&T[k].t!=='num'&&T[k].t!=='id',next=()=>T[k++];
+    const quiero=(v)=>{if(!es(v))fallo('Error de sintaxis: se esperaba «'+v+'» y llegó «'+T[k].v+'»');return next();};
+    const CMP=['==','!=','<','<=','>','>='];
+    function expr(){
+      if(es('let'))return letExpr();
+      if(es('fun'))return funExpr();
+      if(es('if'))return ifExpr();
+      return orE();
+    }
+    function funExpr(){
+      quiero('fun');const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      if(!ps.length)fallo('Error de sintaxis: «fun» necesita un parámetro');
+      quiero('->');let c=expr();
+      for(let i=ps.length-1;i>=0;i--)c={nodo:'Fun',param:ps[i],cuerpo:c};
+      return c;
+    }
+    function ifExpr(){quiero('if');const c=expr();quiero('then');const a=expr();quiero('else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+    function cabecera(){
+      let rec=false;if(es('rec')){next();rec=true;}
+      if(peek().t!=='id')fallo('Error de sintaxis: se esperaba un nombre después de «let»');
+      const nombre=next().v;const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      quiero('=');let v=expr();
+      for(let i=ps.length-1;i>=0;i--)v={nodo:'Fun',param:ps[i],cuerpo:v,fnombre:nombre,pos:i,n:ps.length};
+      return {rec,nombre,valor:v};
+    }
+    function letExpr(){
+      quiero('let');const h=cabecera();quiero('in');const c=expr();
+      return {nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:c};
+    }
+    function orE(){const a=andE();if(es('||')){next();return {nodo:'Op',op:'||',izq:a,der:orE()};}return a;}
+    function andE(){const a=cmpE();if(es('&&')){next();return {nodo:'Op',op:'&&',izq:a,der:andE()};}return a;}
+    function cmpE(){
+      const a=consE();
+      if(peek().t==='op'&&CMP.includes(peek().v)){
+        const op=next().v;const b=consE();
+        if(peek().t==='op'&&CMP.includes(peek().v))fallo('Error de sintaxis: «'+op+'» y «'+peek().v+'» no se pueden encadenar (no son asociativos)');
+        return {nodo:'Op',op,izq:a,der:b};
+      }
+      return a;
+    }
+    function consE(){const a=sumE();if(es('::')){next();return {nodo:'Cons',cabeza:a,cola:consE()};}return a;}
+    function sumE(){let a=mulE();while(peek().t==='op'&&(peek().v==='+'||peek().v==='-')){const op=next().v;a={nodo:'Op',op,izq:a,der:mulE()};}return a;}
+    function mulE(){let a=unE();while(peek().t==='op'&&['*','/','%'].includes(peek().v)){const op=next().v;a={nodo:'Op',op,izq:a,der:unE()};}return a;}
+    function unE(){
+      if(es('not')){next();return {nodo:'Not',e:unE()};}
+      if(es('-')){next();return {nodo:'Neg',e:unE()};}
+      if(es('let')||es('fun')||es('if'))fallo('Error de sintaxis: «'+peek().v+'» no puede ser un operando suelto: ponlo entre paréntesis, «('+peek().v+' …)»');
+      return appE();
+    }
+    function empiezaAtomo(){const x=peek();if(x.c0)return false;return x.t==='num'||x.t==='id'||(x.t==='kw'&&(x.v==='true'||x.v==='false'))||(x.t==='op'&&(x.v==='('||x.v==='['));}
+    function appE(){let f=atomo();while(empiezaAtomo())f={nodo:'App',fn:f,arg:atomo()};return f;}
+    function atomo(){
+      const x=peek();
+      if(x.t==='num'){next();return {nodo:'Num',n:x.v};}
+      if(x.t==='id'){next();return {nodo:'Var',nombre:x.v};}
+      if(x.t==='kw'&&(x.v==='true'||x.v==='false')){next();return {nodo:'Bool',b:x.v==='true'};}
+      if(es('(')){next();const e=expr();quiero(')');return e;}
+      if(es('[')){
+        next();const xs=[];
+        if(!es(']')){xs.push(expr());while(es(',')){next();xs.push(expr());}}
+        quiero(']');let l={nodo:'Nil'};
+        for(let i=xs.length-1;i>=0;i--)l={nodo:'Cons',cabeza:xs[i],cola:l};
+        return l;
+      }
+      fallo('Error de sintaxis: no se esperaba «'+(x.t==='eof'?'el fin del programa':x.v)+'»');
+    }
+    // programa: declaraciones sin «in» y una expresión final
+    const decls=[];let fin=null;
+    while(peek().t!=='eof'){
+      if(es('let')){
+        const ini=k;next();const h=cabecera();
+        if(es('in')){k=ini;fin=expr();break;}
+        decls.push(h);
+      }else{fin=expr();break;}
+    }
+    if(peek().t!=='eof')fallo('Error de sintaxis: sobra «'+peek().v+'» después de la expresión final');
+    if(!fin)fallo('Error de sintaxis: falta la expresión final del programa');
+    for(let i=decls.length-1;i>=0;i--){const h=decls[i];fin={nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:fin};}
+    return fin;
+  }
+  /* ---- valores ---- */
+  const esLista=v=>v&&(v.clase==='nil'||v.clase==='cons');
+  function tipoDe(v){return typeof v==='number'?'int':typeof v==='boolean'?'bool':esLista(v)?'lista':'función';}
+  function mostrar(v){
+    if(typeof v==='number')return String(v);
+    if(typeof v==='boolean')return v?'true':'false';
+    if(esLista(v)){const a=[];while(v.clase==='cons'){a.push(mostrar(v.cabeza));v=v.cola;}return '['+a.join(', ')+']';}
+    if(v.clase==='prim')return '<primitiva '+v.nombre+'>';
+    return '<clausura fun '+v.param+(v.nombre?' · '+v.nombre:'')+'>';
+  }
+  const NIL={clase:'nil'};
+  /* ---- evaluación ---- */
+  let marcoId=0,cloId=0;
+  // opts: {modo:'estatico'|'dinamico', limite, hook:{ligar,buscar,llamar,volver,clausura}}
+  function ejecutar(ast,opts){
+    marcoId=0;cloId=0;opts=opts||{};const modo=opts.modo||'estatico',limite=opts.limite||200000,H=opts.hook||{};
+    const ctx={pasos:0,llamadas:{},marcos:[],pila:[]};
+    function buscar(env,nombre){let saltos=0;for(let m=env;m;m=m.padre,saltos++)if(m.nombre===nombre)return {m,saltos};return null;}
+    function esperaInt(v){if(typeof v!=='number')fallo('Error de tipo: se esperaba int y llegó '+tipoDe(v));return v;}
+    function esperaBool(v){if(typeof v!=='boolean')fallo('Error de tipo: se esperaba bool y llegó '+tipoDe(v));return v;}
+    function nuevoMarco(nombre,valor,padre){const m={nombre,valor,padre,id:++marcoId};ctx.marcos.push(m);return m;}
+    function ev(e,env){
+      if(++ctx.pasos>limite)fallo('Error: demasiados pasos (¿el programa no termina?)');
+      switch(e.nodo){
+        case 'Num':return e.n;
+        case 'Bool':return e.b;
+        case 'Nil':return NIL;
+        case 'Var':{
+          const r=buscar(env,e.nombre);
+          if(r){H.buscar&&H.buscar(e.nombre,r.m,r.saltos,env);return r.m.valor;}
+          if(PRIMS[e.nombre])return {clase:'prim',nombre:e.nombre};
+          fallo('Error: variable no ligada: '+e.nombre);
+        }
+        case 'Not':return !esperaBool(ev(e.e,env));
+        case 'Neg':return -esperaInt(ev(e.e,env));
+        case 'Cons':{const h=ev(e.cabeza,env),t=ev(e.cola,env);if(!esLista(t))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(t));return {clase:'cons',cabeza:h,cola:t};}
+        case 'If':return esperaBool(ev(e.cond,env))?ev(e.entonces,env):ev(e.sino,env);
+        case 'Op':{
+          if(e.op==='&&'){return esperaBool(ev(e.izq,env))?esperaBool(ev(e.der,env)):false;}
+          if(e.op==='||'){return esperaBool(ev(e.izq,env))?true:esperaBool(ev(e.der,env));}
+          const a=ev(e.izq,env),b=ev(e.der,env);
+          switch(e.op){
+            case '+':return esperaInt(a)+esperaInt(b);
+            case '-':return esperaInt(a)-esperaInt(b);
+            case '*':return esperaInt(a)*esperaInt(b);
+            case '/':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return Math.trunc(a/b);}
+            case '%':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return a%b;}
+            case '<':return esperaInt(a)<esperaInt(b);
+            case '<=':return esperaInt(a)<=esperaInt(b);
+            case '>':return esperaInt(a)>esperaInt(b);
+            case '>=':return esperaInt(a)>=esperaInt(b);
+            case '==':case '!=':{
+              if(typeof a!==typeof b||typeof a==='object')fallo('Error de tipo: se esperaba '+tipoDe(a)+' y llegó '+tipoDe(b));
+              return e.op==='=='?a===b:a!==b;
+            }
+          }
+        }
+        case 'Fun':{
+          const c={clase:'clausura',param:e.param,cuerpo:e.cuerpo,entorno:env,id:++cloId,fnombre:e.fnombre||null,pos:e.pos||0,n:e.n||1,nombre:null};
+          H.clausura&&H.clausura(c,env);
+          return c;
+        }
+        case 'Let':{
+          const v=ev(e.valor,env);
+          if(v&&v.clase==='clausura'&&!v.nombre)v.nombre=e.nombre;
+          const m=nuevoMarco(e.nombre,v,env);
+          H.ligar&&H.ligar(m,env,false);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'LetRec':{
+          if(e.valor.nodo!=='Fun')fallo('Error: let rec solo admite una función a la derecha');
+          const m=nuevoMarco(e.nombre,null,env);
+          const v=ev(e.valor,m);v.nombre=e.nombre;m.valor=v;
+          H.ligar&&H.ligar(m,env,true);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'App':{
+          const f=ev(e.fn,env),a=ev(e.arg,env);
+          if(f&&f.clase==='prim'){
+            if(f.nombre==='es_vacia'){if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));return a.clase==='nil';}
+            if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));
+            if(a.clase==='nil')fallo('Error: '+f.nombre+' de la lista vacía');
+            return f.nombre==='cabeza'?a.cabeza:a.cola;
+          }
+          if(!f||f.clase!=='clausura')fallo('Error de tipo: se esperaba función y llegó '+tipoDe(f));
+          const base=modo==='estatico'?f.entorno:env;
+          const m=nuevoMarco(f.param,a,base);
+          const sat=f.fnombre&&f.pos===f.n-1;
+          const nom=f.fnombre||f.nombre||null;
+          if(nom&&(sat||!f.fnombre))ctx.llamadas[nom]=(ctx.llamadas[nom]||0)+1;
+          const info={f,arg:a,marco:m,llamador:env,nombre:nom,saturada:!!sat};
+          ctx.pila.push(env);
+          H.llamar&&H.llamar(info);
+          const r=ev(f.cuerpo,m);
+          ctx.pila.pop();
+          H.volver&&H.volver(info,r);
+          return r;
+        }
+      }
+      fallo('Error: expresión desconocida');
+    }
+    const valor=ev(ast,null);
+    ctx.valor=valor;
+    return ctx;
+  }
+  function correr(src,opts){
+    try{const ast=parsear(src);const ctx=ejecutar(ast,opts);return {ok:true,ast,ctx,texto:mostrar(ctx.valor),valor:ctx.valor};}
+    catch(err){if(err instanceof CeibaError)return {ok:false,error:err.message};if(err instanceof RangeError)return {ok:false,error:'Error: demasiada recursión'};throw err;}
+  }
+  const PRIMOS=`-- primos.ceiba, versión 0.3
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)
+`;
+  return {parsear,ejecutar,correr,mostrar,buscarEn:null,PRIMOS,esLista};
+})();
+
+  /* ===== Dibujo de entornos (SVG generado) ===== */
+const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function corta(s,n){s=String(s);return s.length>n?s.slice(0,n-1)+'…':s;}
+function vtxt(v){
+  if(v===null||v===undefined)return '…';
+  if(v&&v.clase==='clausura')return 'fun '+v.param+' ↗'+(v.entorno?'#'+v.entorno.id:'∅');
+  if(v&&v.clase==='prim')return v.nombre;
+  return corta(Ceiba.mostrar(v),16);
+}
+const ESTILO={
+  '':['var(--card)','var(--muted)',1.5,''],
+  hit:['var(--c-tra-s)','var(--c-tra)',2.6,''],
+  salto:['var(--card)','var(--line)',1.3,'4 3'],
+  actual:['var(--c-red-s)','var(--c-red)',2.6,''],
+  pila:['var(--c-red-s)','var(--c-red)',2.2,''],
+  capt:['var(--c-fis-s)','var(--c-fis)',2.2,''],
+  muerto:['var(--card)','var(--line)',1.2,'4 3'],
+  nuevo:['var(--c-enl-s)','var(--c-enl)',2.6,'']
+};
+const BW=128,BH=46;
+function marcoSvg(x,y,m,est){
+  const E=ESTILO[est||'']||ESTILO[''];
+  const t=est==='muerto'||est==='salto'?'opacity:.6':'';
+  return `<g style="${t}"><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="8" style="fill:${E[0]};stroke:${E[1]};stroke-width:${E[2]}${E[3]?';stroke-dasharray:'+E[3]:''}"/>`+
+    `<text x="${x+8}" y="${y-5}" style="font:600 10px var(--f-mono);fill:var(--muted)">#${m.id}</text>`+
+    `<text x="${x+BW/2}" y="${y+19}" text-anchor="middle" style="font:700 13px var(--f-mono);fill:var(--ink)">${ESC(corta(m.nombre,14))}</text>`+
+    `<text x="${x+BW/2}" y="${y+37}" text-anchor="middle" style="font:500 12px var(--f-mono);fill:var(--ink)">${ESC(vtxt(m.valor))}</text></g>`;
+}
+function marcadores(p){
+  const mk=(k,c)=>`<marker id="${p}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:${c}"/></marker>`;
+  return '<defs>'+mk('g','var(--muted)')+mk('r','var(--c-red)')+mk('f','var(--c-fis)')+'</defs>';
+}
+/* Una cadena de marcos de izquierda (el más reciente) a derecha (el más antiguo). marca: {id:estado} */
+function anchoCadena(env,titulo){let n=0;for(let m=env;m;m=m.padre)n++;return Math.max(14+n*(BW+44)+66,titulo?14+titulo.length*9.4:0);}
+function cadenaSvg(env,marca,pref,aria,titulo,wMin){
+  const ms=[];for(let m=env;m;m=m.padre)ms.push(m);
+  const G=44,top=titulo?34:22;
+  const W=Math.max(14+ms.length*(BW+G)+66,wMin||0,titulo?14+titulo.length*9.4:0),H=top+BH+16;
+  let h=`<svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,520)}px;max-width:${W*1.2}px" role="img" aria-label="${ESC(aria)}">`+marcadores(pref);
+  if(titulo)h+=`<text x="8" y="14" style="font:700 11px var(--f-display);fill:var(--muted);text-transform:uppercase;letter-spacing:.04em">${ESC(titulo)}</text>`;
+  let x=10;
+  ms.forEach((m,i)=>{
+    h+=marcoSvg(x,top,m,(marca&&marca[m.id])||'');
+    h+=`<path d="M${x+BW} ${top+BH/2}L${x+BW+G-3} ${top+BH/2}" style="fill:none;stroke:var(--muted);stroke-width:1.6" marker-end="url(#${pref}-g)"/>`;
+    x+=BW+G;
+  });
+  h+=`<rect x="${x}" y="${top+6}" width="52" height="${BH-12}" rx="8" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 3"/><text x="${x+26}" y="${top+BH/2+5}" text-anchor="middle" style="font:600 14px var(--f-mono);fill:var(--muted)">∅</text>`;
+  return h+'</svg>';
+}
+
+  const BASE=Ceiba.PRIMOS.replace(/\nfilter es_primo \(rango 1 30\)\n$/,'\n');
+  const EJ={
+    orig:Ceiba.PRIMOS,
+    clau:BASE+'let mayor_que m = fun n -> n > m\n\nfilter (mayor_que 10) (filter es_primo (rango 1 30))\n',
+    fold:BASE+'let rec fold f acc xs =\n  if es_vacia xs then acc\n  else fold f (f acc (cabeza xs)) (cola xs)\n\nfold (fun a x -> a + x) 0 (filter es_primo (rango 1 30))\n'
+  };
+  let calls=[],res=null;
+  function ejecutar(){
+    calls=[];const pila=[];
+    const hook={
+      llamar(info){
+        const r={nombre:info.nombre,arg:info.arg,padre:pila[pila.length-1]||null,marco:info.marco,sd:0,p:null,res:null,hijos:[],orden:calls.length};
+        if(info.nombre==='filter'&&info.saturada){r.filter=true;r.p=info.marco.padre?info.marco.padre.valor:null;r.k=calls.filter(c=>c.filter).length+1;}
+        calls.push(r);pila.push(r);
+        if(info.nombre==='sin_divisor'){for(let a=r.padre;a;a=a.padre){if(a.nombre!=='sin_divisor'){a.sd++;if(!a.cierre&&info.f&&info.f.entorno)a.cierre=info.f;break;}}}
+      },
+      volver(info,v){const r=pila.pop();r.res=v;}
+    };
+    res=Ceiba.correr(q('#l52-src').value,{hook,limite:400000});
+    const F=calls.filter(c=>c.filter);
+    // primera llamada de p dentro de cada filter: hija directa que no es filter
+    F.forEach(f=>{f.hijo=calls.find(c=>c.padre===f&&!c.filter&&c.nombre!=='sin_divisor')||null;});
+    const L=res.ok?res.ctx.llamadas:{};
+    const n=['filter','rango','es_primo','sin_divisor'];
+    q('#l52-c').innerHTML=n.map(k=>'<div><b>'+(L[k]||0)+'</b><small>llamadas a '+k+'</small></div>').join('');
+    q('#l52-llam').innerHTML=F.map((f,i)=>'<option value="'+i+'">'+(i+1)+'. filter sobre '+ESC(corta(Ceiba.mostrar(f.arg),22))+'</option>').join('');
+    dibujar();
+  }
+  function dibujar(){
+    const F=calls.filter(c=>c.filter),g=q('#l52-g'),out=q('#l52-out span');
+    if(!res.ok){g.innerHTML='';out.textContent=res.error;return;}
+    if(!F.length){g.innerHTML='<p class="hint">El programa no llama a filter: no hay nada que dibujar.</p>';out.textContent='Resultado: '+res.texto+'.';return;}
+    const i=Math.min(+q('#l52-llam').value||0,F.length-1),f=F[i];
+        let h=cadenaSvg(f.marco,{[f.marco.id]:'actual'},'l52a','Entorno de la llamada a filter: el parámetro xs y, detrás, el parámetro p y el entorno global','Llamada '+(i+1)+': marco de «xs» (azul), luego «p» y los nombres globales');
+    const hj=f.hijo;
+    let txt='filter '+(f.p?(f.p.nombre||'fun '+f.p.param):'p')+' sobre '+Ceiba.mostrar(f.arg)+'. ';
+    if(f.arg.clase==='nil')txt+='La lista está vacía: caso base, devuelve [] sin llamar al predicado.';
+    else if(hj){
+      txt+='El predicado se aplica a '+Ceiba.mostrar(f.arg.cabeza)+' y devuelve '+Ceiba.mostrar(hj.res)+(hj.sd?' (la clausura sin_divisor se llamó '+hj.sd+(hj.sd>1?' veces':' vez')+').':'.');
+      txt+=hj.res===true?' El elemento se queda en el resultado.':hj.res===false?' El elemento se descarta.':'';
+      if(hj.cierre){
+        const c=hj.cierre,mk={};for(let m=c.entorno;m;m=m.padre){mk[m.id]=m.nombre==='n'?'hit':'';}
+        h+=cadenaSvg(c.entorno,mk,'l52b','Entorno que captura la clausura sin_divisor de la primera llamada al predicado','Clausura «sin_divisor» creada por es_primo '+vtxt(f.arg.cabeza)+': captura a sí misma y a n');
+      }
+    }
+    g.innerHTML=h;
+    out.textContent=txt+' Resultado del programa: '+res.texto+'.';
+  }
+  function mover(d){const s=q('#l52-llam'),n=s.options.length;if(!n)return;s.value=String(Math.max(0,Math.min(n-1,(+s.value||0)+d)));dibujar();}
+  q('#l52-sel').addEventListener('change',()=>{q('#l52-src').value=EJ[q('#l52-sel').value];ejecutar();});
+  q('#l52-ej').addEventListener('click',ejecutar);
+  q('#l52-llam').addEventListener('change',dibujar);
+  q('#l52-sig').addEventListener('click',()=>mover(1));
+  q('#l52-ant').addEventListener('click',()=>mover(-1));
+  q('#l52-src').value=EJ.orig;ejecutar();
+})();
+</script>
+</body>
+</html>

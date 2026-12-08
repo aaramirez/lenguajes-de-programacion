@@ -1,0 +1,2274 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Estado y efectos · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="estado-y-efectos">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 12 DE 14</span><h1>Estado mutable y efectos</h1><p class="lede">Hasta ahora Ceiba era pura: la misma expresión daba siempre el mismo valor, y se podía reemplazar un nombre por su definición sin cambiar nada. Este capítulo rompe esa promesa a propósito, con celdas que se leen y se escriben, y mide el precio: hay que agregar un almacén a las reglas de la semántica, aparecen los alias, el polimorfismo de `let` deja de ser seguro y el orden de evaluación pasa a importar. Después muestra las dos salidas que ofrece la teoría: llevar los efectos en los tipos con mónadas, o tratarlos como peticiones que un manejador atiende.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>Hasta el <a href="11-tipos-algebraicos-y-subtipos.html">capítulo 11</a> cada expresión de Ceiba valía lo mismo cada vez que se evaluaba. Esa propiedad se llama <b>transparencia referencial</b> (<i>referential transparency</i>): se puede reemplazar cualquier expresión por su valor sin cambiar el programa. Gracias a ella, el entorno del capítulo 4 nunca se modificaba y el verificador del capítulo 10 generalizaba cualquier <code>let</code>. Los programas reales no viven así: un contador cuenta, una caché recuerda. Un <b>efecto</b> (<i>effect</i>) es todo lo que una expresión hace además de calcular su valor: escribir en memoria, imprimir, fallar, leer de un archivo. Este capítulo sube Ceiba a la <b>versión 0.8</b> y estudia qué cuesta cada efecto en la semántica y en los tipos.</p></div></section>
+<section><h2>Referencias y asignación: el almacén en las reglas de la semántica</h2><div class="analogia"><b>Imagínalo así</b><p>Imagina una consigna de casilleros. Un <b>nombre</b> es una etiqueta pegada a una llave; la etiqueta no cambia nunca (es una ligadura del <code>let</code>). Un <b>casillero</b> es una celda: hay un número finito de ellos y cada uno guarda una cosa a la vez. <code>ref 0</code> alquila un casillero nuevo, guarda un 0 y entrega la <b>llave</b>. <code>!llave</code> abre el casillero y mira lo que hay. <code>llave := 5</code> lo abre y cambia el contenido. Dos personas con copias de la misma llave comparten el casillero. Lo que no cambia es qué llave tiene cada etiqueta; lo que cambia es lo que hay dentro.</p></div><div class="prose"><p>Ceiba 0.8 agrega seis piezas de sintaxis, y cada una tiene su tipo:</p><div class="tbl"><table><thead><tr><th>Forma</th><th>Se lee</th><th>Tipo</th><th>Qué hace</th></tr></thead><tbody><tr><td><code>()</code></td><td>«unit»</td><td><code>unit</code></td><td>el único valor de <code>unit</code>; es el resultado de lo que solo tiene efectos</td></tr><tr><td><code>ref e</code></td><td>«una celda con <code>e</code>»</td><td><code>t ref</code> si <code>e : t</code></td><td>alquila una celda nueva con el valor de <code>e</code> y devuelve su dirección</td></tr><tr><td><code>!e</code></td><td>«el contenido de <code>e</code>»</td><td><code>t</code> si <code>e : t ref</code></td><td>lee la celda</td></tr><tr><td><code>e1 := e2</code></td><td>«asigna»</td><td><code>unit</code></td><td>escribe el valor de <code>e2</code> en la celda <code>e1</code></td></tr><tr><td><code>e1; e2</code></td><td>«luego»</td><td>el de <code>e2</code></td><td>evalúa <code>e1</code>, descarta su valor, evalúa <code>e2</code></td></tr><tr><td><code>"…"</code>, <code>^</code>, <code>imprimir e</code></td><td>cadenas</td><td><code>string</code>, <code>unit</code></td><td>texto, concatenación, salida</td></tr></tbody></table></div><p>Con eso, el contador del capítulo 5, que antes era una función disfrazada, se convierte en un contador con memoria:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let crear_contador () =</span>
+<span class="ln">  let c = ref 0 in</span>
+<span class="ln">  fun () -&gt; c := !c + 1; !c</span>
+<span class="ln"></span>
+<span class="ln">let a = crear_contador ()</span>
+<span class="ln">let b = crear_contador ()</span>
+<span class="ln"></span>
+<span class="ln">a (); a (); b (); a ()</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El programa da 3: <code>a</code> cuenta 1, 2; <code>b</code> cuenta su propio 1, y <code>a</code> sigue en 3. Cada llamada a <code>crear_contador</code> alquila <b>su</b> celda, y la clausura que devuelve captura la llave de esa celda. En <code>fun () -&gt; c := !c + 1; !c</code>, el cuerpo es toda la secuencia, y <code>()</code> es el parámetro de tipo <code>unit</code>: una función que no recibe nada.</p><p>Para dar semántica formal a esto, el juicio de paso grande ya no alcanza. El resultado de una expresión depende del contenido de las celdas, y evaluarla puede cambiarlo, así que el estado de la memoria tiene que entrar y salir del juicio. Los <b>valores</b> ahora incluyen <b>direcciones</b> (<i>locations</i>) <span class="math">\ell \in \mathrm{Loc}</span>, y el <b>almacén</b> (<i>store</i>) <span class="math">\sigma</span> es una función parcial de direcciones a valores. El juicio queda:</p><div class="math-display">\rho \vdash \langle e, \sigma \rangle \Downarrow \langle v, \sigma' \rangle</div><p>«En el entorno <span class="math">\rho</span> y con la memoria <span class="math">\sigma</span>, la expresión <span class="math">e</span> evalúa al valor <span class="math">v</span> y deja la memoria <span class="math">\sigma'</span>». El entorno <span class="math">\rho</span> sigue siendo inmutable: liga nombres a valores, y esos valores pueden ser direcciones. Lo mutable vive solo en <span class="math">\sigma</span>. Las reglas de las que se compone el cálculo ya no son independientes: <b>hilan</b> el almacén de izquierda a derecha, como un testigo en una carrera de relevos.</p><div class="math-display">\dfrac{}{\rho \vdash \langle n, \sigma \rangle \Downarrow \langle n, \sigma \rangle}\;\textsf{E-Num} \qquad \dfrac{\rho \vdash \langle e_1, \sigma \rangle \Downarrow \langle v_1, \sigma_1 \rangle \qquad \rho, x{:}v_1 \vdash \langle e_2, \sigma_1 \rangle \Downarrow \langle v_2, \sigma_2 \rangle}{\rho \vdash \langle \texttt{let}\ x = e_1\ \texttt{in}\ e_2, \sigma \rangle \Downarrow \langle v_2, \sigma_2 \rangle}\;\textsf{E-Let}</div><div class="math-display">\dfrac{\rho \vdash \langle e_1, \sigma \rangle \Downarrow \langle \langle \lambda x.\,e, \rho' \rangle, \sigma_1 \rangle \quad \rho \vdash \langle e_2, \sigma_1 \rangle \Downarrow \langle v, \sigma_2 \rangle \quad \rho', x{:}v \vdash \langle e, \sigma_2 \rangle \Downarrow \langle v', \sigma_3 \rangle}{\rho \vdash \langle e_1\ e_2, \sigma \rangle \Downarrow \langle v', \sigma_3 \rangle}\;\textsf{E-App}</div><p>Las reglas que <b>tocan</b> el almacén son las cuatro nuevas:</p><div class="math-display">\dfrac{\rho \vdash \langle e, \sigma \rangle \Downarrow \langle v, \sigma' \rangle \qquad \ell \notin \mathrm{dom}(\sigma')}{\rho \vdash \langle \texttt{ref}\ e, \sigma \rangle \Downarrow \langle \ell,\ \sigma'[\ell \mapsto v] \rangle}\;\textsf{E-Ref} \qquad \dfrac{\rho \vdash \langle e, \sigma \rangle \Downarrow \langle \ell, \sigma' \rangle}{\rho \vdash \langle {!}e, \sigma \rangle \Downarrow \langle \sigma'(\ell), \sigma' \rangle}\;\textsf{E-Deref}</div><div class="math-display">\dfrac{\rho \vdash \langle e_1, \sigma \rangle \Downarrow \langle \ell, \sigma_1 \rangle \qquad \rho \vdash \langle e_2, \sigma_1 \rangle \Downarrow \langle v, \sigma_2 \rangle}{\rho \vdash \langle e_1 := e_2, \sigma \rangle \Downarrow \langle \texttt{()},\ \sigma_2[\ell \mapsto v] \rangle}\;\textsf{E-Asig} \qquad \dfrac{\rho \vdash \langle e_1, \sigma \rangle \Downarrow \langle v_1, \sigma_1 \rangle \qquad \rho \vdash \langle e_2, \sigma_1 \rangle \Downarrow \langle v_2, \sigma_2 \rangle}{\rho \vdash \langle e_1; e_2, \sigma \rangle \Downarrow \langle v_2, \sigma_2 \rangle}\;\textsf{E-Seq}</div><p>Hay tres consecuencias. La primera: <b>el orden de evaluación entra en el significado</b>. En la regla <code>E-Seq</code> se evalúa <span class="math">e_1</span> antes que <span class="math">e_2</span> porque <span class="math">\sigma_1</span>, lo que <span class="math">e_1</span> dejó, es lo que recibe <span class="math">e_2</span>. El programa <code>let r = ref 0 in (r := !r + 1; !r) - (r := !r * 10; !r)</code> da <span class="math">1 - 10 = -9</span> evaluando de izquierda a derecha, como hace Ceiba, y daría <span class="math">1 - 0 = 1</span> si se evaluara el operando derecho primero. La segunda: <code>E-Ref</code> pide una dirección <b>fresca</b>, así que el determinismo del capítulo 3 se debilita a «determinista salvo renombrar direcciones». La tercera es un hecho útil.</p></div><div class="enunciado enunciado-lema" id="c12-lema-crece"><p class="enunciado-t"><b>Lema 12.1</b> <span class="nombre">(el almacén solo crece)</span></p><p>Si <span class="math">\rho \vdash \langle e, \sigma \rangle \Downarrow \langle v, \sigma' \rangle</span>, entonces <span class="math">\mathrm{dom}(\sigma) \subseteq \mathrm{dom}(\sigma')</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c12-lema-crece">Lema 12.1</a></summary><p>Por inducción sobre la derivación. En <code>E-Num</code> y <code>E-Var</code> el almacén no cambia. En <code>E-Let</code>, <code>E-App</code> y <code>E-Seq</code> los almacenes se encadenan: por hipótesis de inducción <span class="math">\mathrm{dom}(\sigma) \subseteq \mathrm{dom}(\sigma_1) \subseteq \mathrm{dom}(\sigma_2)</span> (y <span class="math">\sigma_3</span> en la aplicación), y la inclusión es transitiva. En <code>E-Deref</code> no cambia. En <code>E-Asig</code>, el resultado es <span class="math">\sigma_2[\ell \mapsto v]</span>, cuyo dominio es <span class="math">\mathrm{dom}(\sigma_2) \cup \{\ell\}</span>, así que <span class="math">\mathrm{dom}(\sigma_2[\ell \mapsto v]) \supseteq \mathrm{dom}(\sigma_2)</span>; por hipótesis de inducción <span class="math">\mathrm{dom}(\sigma) \subseteq \mathrm{dom}(\sigma_1) \subseteq \mathrm{dom}(\sigma_2)</span>, y se encadena la inclusión. En <code>E-Ref</code>, el dominio de <span class="math">\sigma'[\ell \mapsto v]</span> es <span class="math">\mathrm{dom}(\sigma') \cup \{\ell\}</span>, que contiene a <span class="math">\mathrm{dom}(\sigma')</span>, y por hipótesis <span class="math">\mathrm{dom}(\sigma) \subseteq \mathrm{dom}(\sigma')</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Que el almacén nunca se encoja es una decisión del modelo. Un recolector de basura decide después qué celdas ya nadie alcanza (<a href="https://aaramirez.github.io/compiladores/temario.html" target="_blank" rel="noopener">Compiladores</a>). La máquina CEK del capítulo 7 gana una pieza: pasa de <span class="math">\langle c, \rho, \kappa \rangle</span> a <span class="math">\langle c, \rho, \sigma, \kappa \rangle</span>, y el almacén <b>no</b> forma parte de la continuación: capturar una continuación no deshace lo que el programa ya escribió.</p><p>El intérprete de TypeScript lleva el almacén como un <code>Map</code> que se pasa a todas las llamadas. No hace falta devolverlo, porque se muta:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Ceiba 0.8 agrega direcciones y unit a los valores</span>
+<span class="ln">type Loc = { clase: "loc"; l: number };</span>
+<span class="ln">type Valor = number | boolean | string | Clausura | Lista | Loc | { clase: "unit" }</span>
+<span class="ln">  | { clase: "tupla"; elems: Valor[] } | { clase: "con"; k: string; arg: Valor | null };</span>
+<span class="ln">// y cuatro nodos a Expr: Ref { e }, Deref { e }, Asig { ref, valor } y Seq { a, b }</span>
+<span class="ln"></span>
+<span class="ln">type Almacen = Map&lt;number, Valor&gt;;</span>
+<span class="ln"></span>
+<span class="ln">function evaluar(e: Expr, entorno: Entorno, almacen: Almacen): Valor {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    // ... los casos de los capítulos 3 a 5, ahora pasando `almacen` a cada llamada</span>
+<span class="ln">    case "Ref": {                                  // E-Ref</span>
+<span class="ln">      const v = evaluar(e.e, entorno, almacen);</span>
+<span class="ln">      const l = almacen.size;                      // una dirección fresca: el almacén nunca se encoge</span>
+<span class="ln">      almacen.set(l, v);</span>
+<span class="ln">      return { clase: "loc", l };</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Deref": {                                // E-Deref</span>
+<span class="ln">      const r = evaluar(e.e, entorno, almacen) as Loc;</span>
+<span class="ln">      return almacen.get(r.l)!;</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Asig": {                                 // E-Asig</span>
+<span class="ln">      const r = evaluar(e.ref, entorno, almacen) as Loc;</span>
+<span class="ln">      const v = evaluar(e.valor, entorno, almacen);</span>
+<span class="ln">      almacen.set(r.l, v);</span>
+<span class="ln">      return { clase: "unit" };</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Seq":                                    // E-Seq</span>
+<span class="ln">      evaluar(e.a, entorno, almacen);</span>
+<span class="ln">      return evaluar(e.b, entorno, almacen);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 32 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La regla de tipos de cada pieza es la esperada: <code>ref e : t ref</code> si <code>e : t</code>, <code>!e : t</code> si <code>e : t ref</code>, y <code>e1 := e2 : unit</code> si <code>e1 : t ref</code> y <code>e2 : t</code>. Para demostrar que los programas bien tipados no se atascan con almacén, el capítulo 9 necesita una pieza más: un <b>tipado del almacén</b> (<i>store typing</i>) <span class="math">\Sigma</span> que dice qué tipo guarda cada dirección, con la regla <span class="math">\Gamma \mid \Sigma \vdash \ell : \Sigma(\ell)\ \texttt{ref}</span>. La preservación pasa a decir que, si un paso crea o modifica celdas, existe un <span class="math">\Sigma' \supseteq \Sigma</span> con el que el programa resultante sigue bien tipado. Que el almacén solo crezca es lo que hace posible ese <span class="math">\Sigma'</span> (Pierce, <i>Types and Programming Languages</i>, capítulo 13).</p></div><figure class="fig fig-esquema" id="12-diagrama-1"><div class="lienzo"><svg viewBox="0 0 820 345" style="min-width:700px" role="img" aria-label="Entorno y almacén del programa del contador. A la izquierda, el entorno con los nombres crear_contador, a y b. A la derecha, el almacén con dos celdas: la celda l0 contiene 3 y la celda l1 contiene 1. Las clausuras a y b guardan en su entorno capturado la dirección de su celda c; a apunta a l0 y b apunta a l1, así que los contadores son independientes. crear_contador es una clausura que no captura ninguna celda.">
+<defs><marker id="c12d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c12d1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c12d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c12d1-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c12d1-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c12d1-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="180" y="26" class="t t-xs t-b k-red" text-anchor="middle" >ENTORNO ρ: NOMBRES, NO CAMBIAN</text>
+<text x="620" y="26" class="t t-xs t-b k-fis" text-anchor="middle" >ALMACÉN σ: CELDAS, SÍ CAMBIAN</text>
+<rect x="10" y="40" width="340" height="270" rx="12" class="caja" style="stroke-dasharray:4 4;fill:none"/>
+<rect x="470" y="40" width="340" height="270" rx="12" class="caja" style="stroke-dasharray:4 4;fill:none"/>
+<text x="30" y="82" class="t t-b t-mono t-s" text-anchor="start" >crear_contador</text>
+<rect x="190" y="62" width="120" height="32" rx="8" class="c-tra" />
+<text x="250" y="83" class="t t-s t-b" text-anchor="middle" >clausura</text>
+<text x="30" y="150" class="t t-b t-mono" text-anchor="start" >a</text>
+<rect x="190" y="130" width="120" height="32" rx="8" class="c-tra" />
+<text x="250" y="151" class="t t-s t-b" text-anchor="middle" >clausura</text>
+<text x="250" y="178" class="t t-s t-mono t-m" text-anchor="middle" >captura  c</text>
+<text x="30" y="250" class="t t-b t-mono" text-anchor="start" >b</text>
+<rect x="190" y="230" width="120" height="32" rx="8" class="c-tra" />
+<text x="250" y="251" class="t t-s t-b" text-anchor="middle" >clausura</text>
+<text x="250" y="278" class="t t-s t-mono t-m" text-anchor="middle" >captura  c</text>
+<rect x="560" y="90" width="190" height="54" rx="10" class="c-fis" />
+<text x="590" y="124" class="t t-b t-mono" text-anchor="middle" >ℓ0</text>
+<text x="690" y="124" class="t t-b t-mono" text-anchor="middle" style="font-size:18px">3</text>
+<rect x="560" y="210" width="190" height="54" rx="10" class="c-fis" />
+<text x="590" y="244" class="t t-b t-mono" text-anchor="middle" >ℓ1</text>
+<text x="690" y="244" class="t t-b t-mono" text-anchor="middle" style="font-size:18px">1</text>
+<path d="M312 190 C434 190 434 117 556 117" class="ln s-red" style="stroke-width:2" marker-end="url(#c12d1-b)"/>
+<path d="M312 290 C434 290 434 237 556 237" class="ln s-red" style="stroke-width:2" marker-end="url(#c12d1-b)"/>
+<text x="410" y="326" class="t t-s t-m" text-anchor="middle" >cada llamada a crear_contador alquila su propia celda</text>
+</svg></div><figcaption><b>Entorno y almacén.</b> A la izquierda, el entorno <span class="math">\rho</span> del programa del contador, con los nombres <code>crear_contador</code>, <code>a</code> y <code>b</code>. A la derecha, el almacén <span class="math">\sigma</span> con dos celdas: <span class="math">\ell_0</span> contiene 3 y <span class="math">\ell_1</span> contiene 1. Las flechas salen de las clausuras <code>a</code> y <code>b</code>, que guardan en su entorno capturado la dirección de su celda (<code>c</code>). Cada clausura apunta a una celda distinta, así que los contadores son independientes. Los nombres son inmutables; las celdas cambian de contenido.</figcaption></figure><div class="lab" id="12-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El almacén a la vista: ejecuta un programa con referencias y mira las celdas y los nombres que apuntan a cada una</h3></div><p class="hint">Elige un programa de ejemplo o escribe el tuyo, y avanza operación por operación con el deslizador o con los botones. A la izquierda se dibujan los nombres del entorno, y a la derecha las celdas del almacén; la celda que acaba de leerse o escribirse se resalta. Prueba el ejemplo «alias» y cuenta cuántas flechas llegan a la celda de <code>a</code>. Después cambia <code>let b = a</code> por <code>let b = ref !a</code> y vuelve a mirar: la copia tiene su propia celda. Con «la misma celda dos veces» y «dos celdas distintas» la misma función da 4 y 2.</p><style>
+[id="12-lab-1"] .l121-src{width:100%;box-sizing:border-box;min-height:200px;font:500 .84rem/1.45 var(--f-mono);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical;tab-size:2}
+[id="12-lab-1"] .l121-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="12-lab-1"] .l121-lienzo svg{display:block;margin:0 auto}
+[id="12-lab-1"] .l121-evs{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+[id="12-lab-1"] .l121-evs button{font:500 .78rem var(--f-mono);padding:4px 8px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+[id="12-lab-1"] .l121-evs button[aria-current="step"]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+[id="12-lab-1"] .l121-evs button.hecho{opacity:.6}
+[id="12-lab-1"] .l121-sal{margin:0;padding:8px 10px;border-radius:8px;background:var(--paper);font:500 .82rem var(--f-mono);white-space:pre-wrap}
+[id="12-lab-1"] .l121-sal:empty{display:none}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="l121-sel">
+      <option value="cont">dos contadores con ref (el del capítulo)</option>
+      <option value="alias">alias: dos nombres, una celda</option>
+      <option value="frr">una función con la misma celda dos veces</option>
+      <option value="frs">la misma función con dos celdas distintas</option>
+      <option value="comp">paso por compartición: agregar a una lista</option>
+      <option value="par">dos clausuras que comparten una celda</option>
+    </select>
+  </label>
+</div>
+<textarea class="l121-src" id="l121-src" spellcheck="false" aria-label="Programa de Ceiba 0.8"></textarea>
+<div class="ctl">
+  <label for="l121-k">Paso del programa</label><output id="l121-ko">0</output>
+  <input type="range" id="l121-k" min="0" max="0" step="1" value="0">
+</div>
+<div class="btns">
+  <button type="button" id="l121-ant">Paso anterior</button>
+  <button type="button" id="l121-sig">Siguiente paso</button>
+  <button type="button" id="l121-fin">Hasta el final</button>
+</div>
+<div class="l121-lienzo" id="l121-g"></div>
+<ol class="l121-evs" id="l121-evs" aria-label="Operaciones con el almacén, en orden"></ol>
+<pre class="l121-sal" id="l121-sal"></pre>
+<div class="readout texto" id="l121-out" aria-live="polite"><span></span></div>
+<p class="hint">A la izquierda, el entorno ρ: nombres que no cambian de significado. A la derecha, el almacén σ: celdas ℓ0, ℓ1… que sí cambian. Cada flecha dice «este nombre, o esta clausura, guarda la dirección de esa celda». Dos flechas a la misma celda son un alias. Prueba cambiar el programa: agrega un <code>let c = ref !a in</code> y mira cómo la copia tiene su propia celda.</p></div></section>
+<section><h2>Aliasing: dos nombres para la misma celda</h2><div class="prose"><p>Cuando dos expresiones del programa pueden referirse a la misma celda hay un <b>alias</b> (<i>aliasing</i>). Pasa en cuanto una dirección se copia: <code>let b = a</code> copia la <b>llave</b>, no el casillero.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let a = ref 1</span>
+<span class="ln">let b = a</span>
+<span class="ln">let c = ref !a</span>
+<span class="ln"></span>
+<span class="ln">b := 5;</span>
+<span class="ln">  (!a, !b, !c)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado es <code>(5, 5, 1)</code>. <code>a</code> y <code>b</code> son dos nombres de la celda <span class="math">\ell_0</span>; <code>c</code> tiene su propia celda <span class="math">\ell_1</span>, con una copia del <b>contenido</b> de <code>a</code>. Copiar la llave y copiar el contenido son operaciones distintas, y confundirlas es un error muy común.</p><p>El alias rompe algo valioso: la posibilidad de razonar sobre una función mirando solo su texto. Esta función incrementa dos celdas y devuelve la suma de sus contenidos:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let f x y =</span>
+<span class="ln">  x := !x + 1;</span>
+<span class="ln">  y := !y + 1;</span>
+<span class="ln">  !x + !y</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con dos celdas distintas, <code>r</code> y <code>s</code>, ambas en 0, <code>f r s</code> devuelve 2. Con la misma celda dos veces, <code>f r r</code> devuelve <b>4</b>: el primer incremento deja un 1, el segundo un 2, y se suma <span class="math">2 + 2</span>. La función es la misma y el texto de la llamada es casi el mismo; lo que cambia es una propiedad del almacén, si las dos llaves coinciden, que no se ve en ninguna parte. Por eso optimizar código con punteros es difícil.</p><p>Las defensas son tres: <b>Copiar</b> al recibir (copia defensiva, <i>defensive copy</i>), que cuesta tiempo y memoria; la <b>inmutabilidad</b>, porque si nadie escribe un alias es inofensivo; y que el lenguaje <b>prohíba</b> los alias que escriben, el camino de Rust.</p></div></section>
+<section><h2>Paso por referencia, por valor y por compartición</h2><div class="prose"><p>Los alias nacen en la llamada a una función, y los lenguajes los resuelven de maneras distintas que se describen con el modelo del almacén. Llamemos «variable» a un nombre ligado a una celda que se puede cambiar (en Ceiba, una <code>ref</code>), y veamos qué recibe la función <code>f</code> cuando se la llama con un argumento <code>x</code>.</p><ul><li><b>Por valor</b> (<i>call by value</i>): se evalúa <code>x</code> y se pasa <b>una copia</b> del valor, en una celda nueva del almacén para el parámetro. Lo que <code>f</code> haga con el parámetro no cambia la celda de <code>x</code> en quien llamó. Es el modo de C (siempre), de Go y, con las matizaciones de abajo, de Java.</li><li><b>Por referencia</b> (<i>call by reference</i>): el parámetro es un <b>alias de la variable</b> de quien llama: ambos nombres designan la misma celda. Lo que <code>f</code> escriba lo ve quien llamó. Es el modo de Fortran, de <code>var</code> en Pascal y de <code>&amp;</code> en C++.</li><li><b>Por compartición</b> (<i>call by sharing</i>, o «por objeto»): los valores compuestos viven en una zona común (el montículo, <i>heap</i>), y las variables guardan referencias a ellos. Se pasa <b>una copia de la referencia</b>: <code>f</code> puede modificar el objeto, y lo ve quien llamó, pero si reasigna su parámetro a otro objeto, solo cambia el nombre local. Es el modo de Python, JavaScript, Ruby y de los objetos en Java.</li></ul><p>En Ceiba, como las variables no se pueden reasignar, lo único que se pasa es un <b>valor</b>, y ese valor puede ser una dirección. Para obtener un efecto como el de la referencia, se pasa la <code>ref</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let intercambiar a b =</span>
+<span class="ln">  let t = !a in</span>
+<span class="ln">  a := !b;</span>
+<span class="ln">  b := t</span>
+<span class="ln"></span>
+<span class="ln">let x = ref 1</span>
+<span class="ln">let y = ref 2</span>
+<span class="ln"></span>
+<span class="ln">intercambiar x y;</span>
+<span class="ln">  (!x, !y)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Da <code>(2, 1)</code>. Sin referencias, una función con dos enteros solo puede devolver el par al revés.</p></div><figure class="fig fig-comparacion" id="12-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="Tres maneras de pasar un argumento, con la misma llamada f de x y x en la celda l0. Por valor: la función recibe una celda nueva l1 con una copia del valor, y escribir en ella no toca l0. Por referencia: el parámetro y x apuntan a la misma celda l0, y escribir cambia a x. Por compartición: la variable x guarda la dirección de un objeto del montículo y la función recibe una copia de esa dirección; puede mutar el objeto, y se ve desde x, pero reasignar el parámetro no cambia a x.">
+<defs><marker id="c12d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c12d2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c12d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c12d2-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c12d2-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c12d2-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="10" y="10" width="280" height="380" rx="12" class="caja" />
+<text x="150" y="36" class="t t-xs t-b k-red" text-anchor="middle" >POR VALOR</text>
+<text x="150" y="54" class="t t-s t-m" text-anchor="middle" >C, Go, Java (primitivos)</text>
+<text x="30" y="98" class="t t-b t-mono" text-anchor="start" >x</text>
+<text x="30" y="208" class="t t-b t-mono" text-anchor="start" >p</text>
+<text x="30" y="118" class="t t-s t-m" text-anchor="start" >(quien llama)</text>
+<text x="30" y="228" class="t t-s t-m" text-anchor="start" >(parámetro de f)</text>
+<rect x="180" y="76" width="90" height="44" rx="8" class="c-fis" />
+<text x="200" y="103" class="t t-b t-mono t-s" text-anchor="start" >ℓ0</text>
+<text x="250" y="103" class="t t-b t-mono" text-anchor="middle" >10</text>
+<rect x="180" y="186" width="90" height="44" rx="8" class="c-fis" />
+<text x="200" y="213" class="t t-b t-mono t-s" text-anchor="start" >ℓ1</text>
+<text x="250" y="213" class="t t-b t-mono" text-anchor="middle" >10</text>
+<path d="M130 98L178 98" class="ln s-red"  marker-end="url(#c12d2-b)"/>
+<path d="M130 208L178 208" class="ln s-red"  marker-end="url(#c12d2-b)"/>
+<text x="150" y="270" class="t t-s t-b" text-anchor="middle" >una copia en una celda nueva</text>
+<text x="150" y="292" class="t t-s t-mono" text-anchor="middle" >p := 99 cambia ℓ1;</text>
+<text x="150" y="310" class="t t-s t-mono" text-anchor="middle" >x sigue valiendo 10</text>
+<path d="M30 340L270 340" class="ln ln-d" />
+<text x="150" y="366" class="t t-s t-m" text-anchor="middle" >aislamiento total, con costo de copiar</text>
+<rect x="305" y="10" width="280" height="380" rx="12" class="caja" />
+<text x="445" y="36" class="t t-xs t-b k-red" text-anchor="middle" >POR REFERENCIA</text>
+<text x="445" y="54" class="t t-s t-m" text-anchor="middle" >Fortran, C++ con &amp;, Pascal var</text>
+<text x="325" y="98" class="t t-b t-mono" text-anchor="start" >x</text>
+<text x="325" y="208" class="t t-b t-mono" text-anchor="start" >p</text>
+<text x="325" y="118" class="t t-s t-m" text-anchor="start" >(quien llama)</text>
+<text x="325" y="228" class="t t-s t-m" text-anchor="start" >(parámetro de f)</text>
+<rect x="475" y="120" width="90" height="44" rx="8" class="c-fis" />
+<text x="495" y="147" class="t t-b t-mono t-s" text-anchor="start" >ℓ0</text>
+<text x="545" y="147" class="t t-b t-mono" text-anchor="middle" >10</text>
+<path d="M425 98L473 134" class="ln s-red"  marker-end="url(#c12d2-b)"/>
+<path d="M425 208L473 152" class="ln s-red"  marker-end="url(#c12d2-b)"/>
+<text x="445" y="270" class="t t-s t-b" text-anchor="middle" >p es otro nombre de la misma celda</text>
+<text x="445" y="292" class="t t-s t-mono" text-anchor="middle" >p := 99 cambia ℓ0;</text>
+<text x="445" y="310" class="t t-s t-mono" text-anchor="middle" >x vale ahora 99</text>
+<path d="M325 340L565 340" class="ln ln-d" />
+<text x="445" y="366" class="t t-s t-m" text-anchor="middle" >hay alias: x y p son la misma</text>
+<rect x="600" y="10" width="280" height="380" rx="12" class="caja" />
+<text x="740" y="36" class="t t-xs t-b k-red" text-anchor="middle" >POR COMPARTICIÓN</text>
+<text x="740" y="54" class="t t-s t-m" text-anchor="middle" >Python, JavaScript, Java (objetos)</text>
+<text x="620" y="98" class="t t-b t-mono" text-anchor="start" >x</text>
+<text x="620" y="208" class="t t-b t-mono" text-anchor="start" >p</text>
+<text x="620" y="118" class="t t-s t-m" text-anchor="start" >(quien llama)</text>
+<text x="620" y="228" class="t t-s t-m" text-anchor="start" >(parámetro de f)</text>
+<rect x="700" y="76" width="70" height="44" rx="8" class="c-fis" />
+<text x="712" y="103" class="t t-b t-mono t-s" text-anchor="start" >ℓ0</text>
+<text x="752" y="103" class="t t-b" text-anchor="middle" >→</text>
+<rect x="700" y="186" width="70" height="44" rx="8" class="c-fis" />
+<text x="712" y="213" class="t t-b t-mono t-s" text-anchor="start" >ℓ1</text>
+<text x="752" y="213" class="t t-b" text-anchor="middle" >→</text>
+<rect x="796" y="130" width="70" height="56" rx="8" class="c-enl" />
+<text x="831" y="154" class="t t-s t-b" text-anchor="middle" >objeto</text>
+<text x="831" y="172" class="t t-s t-mono" text-anchor="middle" >[1, 2]</text>
+<path d="M640 96L698 98" class="ln s-red"  marker-end="url(#c12d2-b)"/>
+<path d="M640 206L698 208" class="ln s-red"  marker-end="url(#c12d2-b)"/>
+<path d="M772 98L804 130" class="ln s-enl"  marker-end="url(#c12d2-g)"/>
+<path d="M772 208L804 186" class="ln s-enl"  marker-end="url(#c12d2-g)"/>
+<text x="740" y="270" class="t t-s t-b" text-anchor="middle" >se copia la dirección, no el objeto</text>
+<text x="740" y="292" class="t t-s t-mono" text-anchor="middle" >p.append(3) se ve desde x;</text>
+<text x="740" y="310" class="t t-s t-mono" text-anchor="middle" >p = otra_lista no cambia x</text>
+<path d="M620 340L860 340" class="ln ln-d" />
+<text x="740" y="366" class="t t-s t-m" text-anchor="middle" >alias del objeto, no de la variable</text>
+</svg></div><figcaption><b>Tres maneras de pasar un argumento.</b> Tres paneles que ejecutan la misma llamada <code>f(x)</code> con <code>x</code> en la celda <span class="math">\ell_0</span>. Por valor: la función recibe una celda nueva <span class="math">\ell_1</span> con copia del valor; escribir en ella no toca <span class="math">\ell_0</span>. Por referencia: el parámetro y <code>x</code> apuntan a la misma celda <span class="math">\ell_0</span>; escribir cambia a <code>x</code>. Por compartición: la variable <code>x</code> guarda la dirección de un objeto <span class="math">\ell_0</span> en el montículo y la función recibe una copia de esa dirección; puede mutar el objeto (se ve desde <code>x</code>), pero reasignar el parámetro a otro objeto no cambia a <code>x</code>.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Paso por compartición en Python</h3></div><p>Vas a comprobar con Python que una función puede mutar el objeto que recibe pero no cambiar a qué objeto apunta el nombre de quien llama. Necesitas Python 3, que ya trae el sistema o se instala desde python.org.</p><ol class="steps"><li><span>Guarda este programa como <code>comparticion.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">def f(lista, n):</span>
+<span class="ln">    lista.append(99)   # muta el objeto compartido</span>
+<span class="ln">    lista = [0]        # solo cambia el nombre local</span>
+<span class="ln">    n = n + 1          # los enteros no se pueden mutar</span>
+<span class="ln"></span>
+<span class="ln">a = [1]</span>
+<span class="ln">m = 10</span>
+<span class="ln">f(a, m)</span>
+<span class="ln">print(a, m)</span>
+<span class="ln"></span>
+<span class="ln">x = [1]</span>
+<span class="ln">y = x</span>
+<span class="ln">y.append(2)</span>
+<span class="ln">print(x, x is y)</span>
+<span class="ln"></span>
+<span class="ln">z = list(x)</span>
+<span class="ln">z.append(3)</span>
+<span class="ln">print(x, z)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo con el comando de tu sistema.</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python comparticion.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 comparticion.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Cambia <code>lista.append(99)</code> por <code>lista += [99]</code> y vuelve a correrlo. Después deja <code>lista.append(99)</code> y cambia <code>lista = [0]</code> por <code>lista[:] = [0]</code>.</span></li></ol><p><b>Qué observar:</b> la primera línea es <code>[1, 99] 10</code>: la lista cambió (por compartición, <code>f</code> la mutó) y el entero no. La segunda, <code>[1, 2] True</code>: <code>x</code> e <code>y</code> son el mismo objeto, un alias; <code>is</code> pregunta si son la misma celda. La tercera, <code>[1, 2] [1, 2, 3]</code>: <code>list(x)</code> es una copia. En el paso 3, <code>+=</code> muta el objeto y nada cambia; con <code>lista[:] = [0]</code> la primera línea pasa a <code>[0] 10</code>.</p></div></section>
+<section><h2>Referencias y polimorfismo: la restricción de valores de ML</h2><div class="prose"><p>La familia <b>ML</b> (<i>Meta Language</i>, de la que vienen Standard ML y OCaml) fue la primera en toparse con este problema. En el capítulo 10 la regla del <code>let</code> generaliza: si <code>e1</code> tiene tipo <span class="math">\tau</span>, el nombre se liga al esquema <span class="math">\forall \bar\alpha.\,\tau</span> con las variables que no aparecen en el entorno, y cada uso del nombre puede instanciarlas distinto. Con celdas eso se vuelve inseguro. Considera esta secuencia:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let r = ref []</span>
+<span class="ln">r := [1];</span>
+<span class="ln">cabeza !r ^ "!"</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>ref []</code> tiene tipo <code>'a list ref</code>, con <code>'a</code> libre. Si el <code>let</code> generaliza, <code>r</code> recibe el esquema <span class="math">\forall \alpha.\ \alpha\ \texttt{list ref}</span> y cada uso instancia <span class="math">\alpha</span> por separado. En <code>r := [1]</code> es <code>int</code>: se guarda una lista de enteros. En <code>cabeza !r ^ "!"</code> es <code>string</code>: se lee la <b>misma celda</b> como una lista de cadenas y se concatena. El verificador aceptaría el programa y la ejecución sumaría un entero como texto: la seguridad de tipos del capítulo 9 se rompe. Una variable de tipo libre promete que el valor sirve para cualquier tipo, y una celda mutable no puede cumplirlo.</p><p>La solución clásica es la <b>restricción de valores</b> (<i>value restriction</i>, Wright 1995; antes Tofte 1990 con variables «imperativas»). Solo se generaliza el <code>let</code> cuando el lado derecho es un <b>valor sintáctico</b> (<i>syntactic value</i>), una expresión que no puede crear celdas ni ejecutar efectos al evaluarse: constantes, variables, funciones (<code>fun x -&gt; e</code>), constructores y tuplas aplicados a valores, <code>[]</code> y <code>v :: vs</code>. La aplicación de función y <code>ref e</code> <b>no</b> son valores sintácticos (podrían hacer cualquier cosa). La regla de <code>let</code> se parte en dos:</p><div class="math-display">\dfrac{\Gamma \vdash e_1 : \tau_1 \quad e_1\ \text{es un valor sintáctico} \quad \Gamma,\ x : \mathrm{gen}(\Gamma, \tau_1) \vdash e_2 : \tau_2}{\Gamma \vdash \texttt{let}\ x = e_1\ \texttt{in}\ e_2 : \tau_2}\;\textsf{T-LetGen}</div><div class="math-display">\dfrac{\Gamma \vdash e_1 : \tau_1 \quad e_1\ \text{no es un valor sintáctico} \quad \Gamma,\ x : \tau_1 \vdash e_2 : \tau_2}{\Gamma \vdash \texttt{let}\ x = e_1\ \texttt{in}\ e_2 : \tau_2}\;\textsf{T-LetMono}</div><p>Con <code>T-LetMono</code>, las variables de <span class="math">\tau_1</span> no se cuantifican: quedan <b>débiles</b> (<i>weak type variables</i>), y el primer uso las fija. <code>let r = ref []</code> da <code>r : '_weak1 list ref</code> en OCaml (en Standard ML, <code>'_a</code>), y tras <code>r := [1]</code> la variable queda fijada en <code>int</code>: leer la celda como lista de cadenas ya es un error de tipo. A cambio rechaza algunos programas buenos, sobre todo las <b>aplicaciones parciales</b>: <code>let f = map (fun x -&gt; x)</code> no se generaliza. La salida habitual es <b>expandir η</b> (<i>eta-expansion</i>): <code>fun xs -&gt; map (fun x -&gt; x) xs</code> es una función y sí se generaliza.</p></div><div class="enunciado enunciado-teorema" id="c12-teo-valores"><p class="enunciado-t"><b>Teorema 12.2</b> <span class="nombre">(la restricción de valores es segura)</span></p><p>En Ceiba 0.8, con <code>T-LetGen</code> solo para valores sintácticos y <code>T-LetMono</code> en los demás casos, todo programa cerrado bien tipado nunca se atasca: cada configuración alcanzable es un valor, es <code>error</code> (una división por cero, <code>cabeza []</code>, un <code>perform</code> sin manejador o un <code>match</code> incompleto, como en el <a href="09-sistemas-de-tipos.html">capítulo 9</a>) o puede dar un paso.</p></div><div class="prose"><p>La demostración completa es la de progreso y preservación con tipado del almacén (Wright y Felleisen, 1994). El esquema de los dos casos que importan es este:</p><ul><li><b><code>let x = e1 in e2</code> con <code>T-LetGen</code>.</b> Como <span class="math">e_1</span> es un valor sintáctico, evaluarlo no toca el almacén ni crea celdas. Entonces el lema de sustitución polimórfica vale: cada uso de <code>x</code> en <span class="math">e_2</span> se reemplaza por una copia de <span class="math">e_1</span> con el tipo que ese uso instancia, y las copias no comparten nada, porque ninguna contiene una celda.</li><li><b><code>let x = e1 in e2</code> con <code>T-LetMono</code>.</b> Aquí <span class="math">\tau_1</span> no se generaliza, así que <code>x</code> tiene <b>un solo</b> tipo en todo <span class="math">e_2</span>. Si <span class="math">e_1</span> se evalúa a una dirección <span class="math">\ell</span>, la preservación da un <span class="math">\Sigma'</span> con <span class="math">\Sigma'(\ell) = \tau</span> (el tipado del almacén es monomórfico: una celda, un tipo), y todos los usos de <code>x</code> ven <span class="math">\ell : \tau\ \texttt{ref}</span>. Escribir por un uso y leer por otro siempre coincide en <span class="math">\tau</span>: el caso de <code>ref []</code> del principio no tiene derivación.</li></ul><p>El progreso sale de que un valor bien tipado de tipo <code>t ref</code> es una dirección del dominio de <span class="math">\Sigma</span>.</p><p>OCaml usa una restricción <b>relajada</b> (Garrigue, 2004) que generaliza las variables que aparecen solo en posiciones covariantes, la varianza del capítulo 11. Haskell no tiene este problema porque las celdas viven en <code>IO</code>: el siguiente tema.</p></div><figure class="fig fig-esquema" id="12-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:760px" role="img" aria-label="Por qué ref de lista vacía no se puede generalizar. Arriba, el programa en tres líneas: crear r como ref de lista vacía, escribir una lista de enteros y leer la cabeza como cadena. A la izquierda, el let generalizando, en rosa: r tiene el tipo para todo alfa, lista ref de alfa, y dos usos lo ven como lista de enteros ref y como lista de cadenas ref, pero las dos flechas llegan a la misma celda con tipos incompatibles. A la derecha, la restricción de valores, en verde: r conserva un solo tipo débil, el primer uso fija entero, y el segundo uso que pide cadena es un error de tipo antes de ejecutar.">
+<defs><marker id="c12d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c12d3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c12d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c12d3-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c12d3-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c12d3-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="20" y="14" width="860" height="82" rx="10" class="caja" />
+<text x="40" y="38" class="t t-mono t-s t-b" text-anchor="start" >let r = ref []</text>
+<text x="40" y="57" class="t t-mono t-s t-b" text-anchor="start" >r := [1];</text>
+<text x="40" y="76" class="t t-mono t-s t-b" text-anchor="start" >cabeza !r ^ "!"</text>
+<text x="300" y="38" class="t t-s t-m" text-anchor="start" >← r : ?</text>
+<text x="300" y="57" class="t t-s t-m" text-anchor="start" >← usa r como int list ref</text>
+<text x="300" y="76" class="t t-s t-m" text-anchor="start" >← usa r como string list ref</text>
+<rect x="20" y="116" width="420" height="290" rx="12" class="c-apl" />
+<text x="230" y="142" class="t t-xs t-b k-apl" text-anchor="middle" >SI EL LET GENERALIZA (INSEGURO)</text>
+<rect x="40" y="160" width="380" height="40" rx="8" class="caja" />
+<text x="230" y="185" class="t t-b t-mono t-s" text-anchor="middle" >r : ∀α. α list ref</text>
+<text x="100" y="238" class="t t-s t-m" text-anchor="middle" >uso 1</text>
+<rect x="60" y="246" width="130" height="34" rx="8" class="caja" />
+<text x="125" y="268" class="t t-mono t-s t-b" text-anchor="middle" >int list ref</text>
+<text x="350" y="238" class="t t-s t-m" text-anchor="middle" >uso 2</text>
+<rect x="285" y="246" width="130" height="34" rx="8" class="caja" />
+<text x="350" y="268" class="t t-mono t-s t-b" text-anchor="middle" >string list ref</text>
+<path d="M160 200L125 244" class="ln s-apl"  marker-end="url(#c12d3-p)"/>
+<path d="M300 200L350 244" class="ln s-apl"  marker-end="url(#c12d3-p)"/>
+<rect x="155" y="330" width="150" height="44" rx="10" class="c-fis" />
+<text x="175" y="358" class="t t-b t-mono t-s" text-anchor="start" >ℓ0</text>
+<text x="262" y="358" class="t t-b t-mono" text-anchor="middle" >[1]</text>
+<path d="M125 282L190 328" class="ln s-apl"  marker-end="url(#c12d3-p)"/>
+<path d="M350 282L270 328" class="ln s-apl"  marker-end="url(#c12d3-p)"/>
+<path d="M221 297L239 315" class="ln s-apl" style="stroke-width:3"/>
+<path d="M221 315L239 297" class="ln s-apl" style="stroke-width:3"/>
+<text x="230" y="396" class="t t-s k-apl t-b" text-anchor="middle" >la misma celda leída como dos tipos</text>
+<rect x="460" y="116" width="420" height="290" rx="12" class="c-enl" />
+<text x="670" y="142" class="t t-xs t-b k-enl" text-anchor="middle" >CON LA RESTRICCIÓN DE VALORES</text>
+<rect x="480" y="160" width="380" height="40" rx="8" class="caja" />
+<text x="670" y="185" class="t t-b t-mono t-s" text-anchor="middle" >r : '_weak1 list ref   (débil)</text>
+<text x="560" y="238" class="t t-s t-m" text-anchor="middle" >uso 1</text>
+<rect x="500" y="246" width="150" height="34" rx="8" class="c-enl" />
+<text x="575" y="268" class="t t-mono t-s t-b" text-anchor="middle" >'_weak1 := int</text>
+<text x="790" y="238" class="t t-s t-m" text-anchor="middle" >uso 2</text>
+<rect x="715" y="246" width="140" height="34" rx="8" class="c-apl" />
+<text x="785" y="268" class="t t-mono t-s t-b" text-anchor="middle" >string ≠ int</text>
+<path d="M600 200L575 244" class="ln s-enl"  marker-end="url(#c12d3-g)"/>
+<path d="M740 200L785 244" class="ln s-apl"  marker-end="url(#c12d3-p)"/>
+<rect x="575" y="330" width="150" height="44" rx="10" class="c-fis" />
+<text x="595" y="358" class="t t-b t-mono t-s" text-anchor="start" >ℓ0</text>
+<text x="682" y="358" class="t t-b t-mono" text-anchor="middle" >[1]</text>
+<path d="M575 282L620 328" class="ln s-enl"  marker-end="url(#c12d3-g)"/>
+<path d="M776 297L794 315" class="ln s-apl" style="stroke-width:3"/>
+<path d="M776 315L794 297" class="ln s-apl" style="stroke-width:3"/>
+<text x="670" y="396" class="t t-s k-enl t-b" text-anchor="middle" >error de tipo antes de ejecutar</text>
+</svg></div><figcaption><b>Por qué <code>ref []</code> no se puede generalizar.</b> Arriba, el programa en tres pasos. Debajo, dos columnas. A la izquierda, el <code>let</code> generalizando (en rojo): la celda <span class="math">\ell_0</span> está única, pero el nombre <code>r</code> tiene tipo <span class="math">\forall\alpha.\,\alpha\ \texttt{list}\ \texttt{ref}</span>, y dos usos lo ven como <code>int list ref</code> y <code>string list ref</code> a la vez: las dos flechas llegan a la misma celda con tipos incompatibles. A la derecha, la restricción de valores (en verde): <code>r</code> conserva un solo tipo débil, el primer uso fija <code>int</code>, y el segundo uso, que pide <code>string</code>, es un error de tipo antes de ejecutar.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Variables de tipo débiles en OCaml</h3></div><p>Vas a ver el verificador de OCaml aplicar la restricción de valores. No necesitas instalar nada.</p><ol class="steps"><li><span>Abre el <i>playground</i> de OCaml, <a href="https://ocaml.org/play" target="_blank" rel="noopener">ocaml.org/play</a>.</span></li><li><span>Ejecuta <code>let r = ref []</code> y mira el tipo que muestra.</span></li><li><span>Ejecuta <code>r := [1]</code> y vuelve a pedir el tipo con <code>r</code> en otra línea.</span></li><li><span>Ejecuta <code>let id = fun x -&gt; x</code>, <code>let id2 = id id</code> y <code>let id3 = fun x -&gt; id id x</code>, y compara los tres tipos.</span></li><li><span>Prueba <code>"a" :: !r</code> y mira el error.</span></li></ol><p><b>Qué observar:</b> en el paso 2, <code>r : '_weak1 list ref</code>: la variable débil es la señal de que el verificador no generalizó, y en el paso 3 el tipo cambió a <code>int list ref</code>: el primer uso fijó la variable. En el paso 4, <code>id : 'a -&gt; 'a</code> se generaliza por ser una función; <code>id id</code> es una aplicación, así que <code>id2</code> queda con una variable débil; y <code>id3</code>, expandida en η, vuelve a ser polimórfica. El paso 5 da un error de tipo: la lista de enteros y la de cadenas ya no se pueden mezclar, que es la protección que no existiría sin la restricción.</p></div></section>
+<section><h2>Efectos como tipos: mónadas en una sección</h2><div class="prose"><p>Hay una segunda manera de convivir con los efectos: <b>no tenerlos</b> en el lenguaje, y representarlos como datos. Un efecto es un <b>cómputo</b> (<i>computation</i>) que, cuando se ejecute, hace cosas; el tipo del cómputo lo dice. Así Haskell es puro: una acción que imprime tiene otro tipo, <code>IO a</code>, «un programa que, al ejecutarse, produce un <code>a</code>». La estructura matemática detrás es la <b>mónada</b> (<i>monad</i>), que Eugenio Moggi (1991) propuso como modelo de los efectos y Philip Wadler (década de 1990) llevó a la programación.</p><p>Una mónada es un constructor de tipos <span class="math">M</span> con dos operaciones:</p><ul><li><span class="math">\mathrm{retornar} : a \to M\,a</span>, que convierte un valor puro en un cómputo que no hace nada y lo devuelve;</li><li><span class="math">\mathrm{ligar} : M\,a \to (a \to M\,b) \to M\,b</span> (en Haskell, <code>&gt;&gt;=</code>, <i>bind</i>), que <b>encadena</b> un cómputo con lo que sigue, pasándole su resultado.</li></ul><p>Que cumplan tres leyes: <span class="math">\mathrm{ligar}\ (\mathrm{retornar}\ x)\ f = f\ x</span> (identidad por la izquierda), <span class="math">\mathrm{ligar}\ m\ \mathrm{retornar} = m</span> (identidad por la derecha) y <span class="math">\mathrm{ligar}\ (\mathrm{ligar}\ m\ f)\ g = \mathrm{ligar}\ m\ (\lambda x.\,\mathrm{ligar}\ (f\ x)\ g)</span> (asociatividad). Con Ceiba 0.8 se puede escribir la mónada de <b>estado</b>: un cómputo con estado es una función que recibe el estado y devuelve el par (valor, estado nuevo).</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let retornar x = fun s -&gt; (x, s)</span>
+<span class="ln"></span>
+<span class="ln">let ligar m f = fun s -&gt;</span>
+<span class="ln">  match m s with</span>
+<span class="ln">  | (a, s1) -&gt; f a s1</span>
+<span class="ln"></span>
+<span class="ln">let obtener = fun s -&gt; (s, s)</span>
+<span class="ln">let poner n = fun s -&gt; ((), n)</span>
+<span class="ln"></span>
+<span class="ln">let incrementar = ligar obtener (fun n -&gt; poner (n + 1))</span>
+<span class="ln">let dos_veces = ligar incrementar (fun u -&gt; incrementar)</span>
+<span class="ln"></span>
+<span class="ln">match dos_veces 5 with</span>
+<span class="ln">  | (v, s) -&gt; s</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Da 7: <code>dos_veces</code> es un cómputo que, aplicado al estado inicial 5, lo incrementa dos veces. No hay celdas ni asignaciones: el estado es el segundo componente del par, y <code>ligar</code> lo hila de un cómputo al siguiente, que es exactamente lo que las reglas <code>E-Seq</code> y <code>E-Let</code> hacían con <span class="math">\sigma</span>. La identidad por la derecha es el ejercicio 4.</p><p>El precio es la comodidad: todo código con estado se escribe en esa forma, o con una notación que la disfraza (<code>do</code> en Haskell). Y los efectos distintos se componen mal: combinar estado, fallos y registro exige apilar mónadas con <b>transformadores de mónadas</b> (<i>monad transformers</i>).</p></div></section>
+<section><h2>Efectos algebraicos y manejadores: excepciones, estado y generadores con una sola idea</h2><div class="prose"><p>Las mónadas tienen un inconveniente: ligan el <b>significado</b> del efecto a la forma en que se encadena. Los <b>efectos algebraicos</b> (Plotkin y Power, 2001-2003) separan las dos cosas: el programa solo <b>pide</b> el efecto (una <i>operación</i>), y otro código, el <b>manejador</b> (<i>handler</i>, Plotkin y Pretnar, 2009), decide qué significa. Es como lanzar una excepción, pero el que atiende puede <b>devolver una respuesta</b> y dejar que el programa siga donde se quedó.</p></div><div class="analogia"><b>Imagínalo así</b><p>Un empleado necesita una firma. En vez de salir a buscarla, deja una nota en la bandeja y espera. Un asistente (el manejador) la recoge y decide: trae la firma (y el empleado sigue desde el mismo punto), dice «la gerente no está» y cancela el trámite, o prueba con tres firmantes distintos. El empleado solo sabe que pidió algo. La nota es el <b>efecto</b>; lo que hace el asistente es el <b>manejador</b>.</p></div><div class="prose"><p>Ceiba 0.8 agrega tres formas, con esta sintaxis exacta (el <a href="13-continuaciones-y-concurrencia.html">capítulo 13</a> la reutiliza para los generadores):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">effect Leer : unit -&gt; int                  -- declara un efecto: nombre, tipo del argumento y del resultado</span>
+<span class="ln"></span>
+<span class="ln">perform Leer ()                            -- pide el efecto Leer con el argumento (): el programa se suspende aquí</span>
+<span class="ln"></span>
+<span class="ln">handle e with</span>
+<span class="ln">| return x -&gt; e1                           -- si e termina con el valor x, el resultado es e1</span>
+<span class="ln">| Leer () k -&gt; e2                          -- si e pide Leer (), corre e2 con k = «el resto de e»; k v reanuda con v</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Un efecto se declara con <code>effect</code> y un nombre que empieza con mayúscula, como un constructor, y con un tipo <code>a -&gt; b</code>: recibe un <code>a</code> y su respuesta es un <code>b</code>. <code>perform Op v</code> es una expresión de tipo <code>b</code>. <code>handle e with …</code> evalúa <code>e</code>; si <code>e</code> termina con un valor, entra la cláusula <code>return x -&gt;</code>. Si <code>e</code> hace <code>perform Op v</code> para una operación que el manejador conoce, se <b>interrumpe</b> <code>e</code>, y se corre la cláusula <code>Op patrón k -&gt; …</code>, donde <code>k</code> es la <b>continuación</b>: una función que representa «lo que le faltaba hacer a <code>e</code> desde el <code>perform</code> hasta el final del <code>handle</code>». Llamar <code>k w</code> <b>reanuda</b> a <code>e</code>, y el <code>perform</code> que lo suspendió vale <code>w</code>. Las reglas de tipos no llevan anotaciones de efectos:</p><div class="math-display">\dfrac{\texttt{effect}\ \mathsf{Op} : \tau_1 \to \tau_2 \qquad \Gamma \vdash e : \tau_1}{\Gamma \vdash \texttt{perform}\ \mathsf{Op}\ e : \tau_2}\;\textsf{T-Perform}</div><div class="math-display">\dfrac{\Gamma \vdash e : \tau \qquad \Gamma,\ x{:}\tau \vdash e_r : \sigma \qquad \forall i.\ \texttt{effect}\ \mathsf{Op}_i : \tau_i \to \tau_i' \quad \Gamma,\ p_i{:}\tau_i,\ k{:}\tau_i' \to \sigma \vdash e_i : \sigma}{\Gamma \vdash \texttt{handle}\ e\ \texttt{with}\ |\ \texttt{return}\ x \to e_r\ |\ \mathsf{Op}_i\ p_i\ k \to e_i : \sigma}\;\textsf{T-Handle}</div><p>Fíjate en el tipo de <code>k</code>: va de <code>τ'</code> (lo que responde el <code>perform</code>) a <code>σ</code>, el tipo del <b>resultado de toda la expresión</b> <code>handle</code>. La semántica de paso pequeño usa <b>contextos de evaluación</b> (<i>evaluation contexts</i>) <span class="math">E</span> (el «hueco» donde ocurre el siguiente paso, como en el capítulo 7). Con <span class="math">h</span> el manejador completo:</p><div class="math-display">\texttt{handle}\ v\ \texttt{with}\ h \;\to\; e_r[x := v] \qquad\textsf{P-Return}</div><div class="math-display">\texttt{handle}\ E[\texttt{perform}\ \mathsf{Op}\ v]\ \texttt{with}\ h \;\to\; e_{\mathsf{Op}}[p := v,\ k := \lambda y.\ \texttt{handle}\ E[y]\ \texttt{with}\ h] \qquad\textsf{P-Op}</div><p>La segunda regla vale cuando <span class="math">E</span> no contiene otro <code>handle</code> que maneje <span class="math">\mathsf{Op}</span> (el más cercano gana). Dice todo: se corta el programa en el punto del <code>perform</code>, y <b>lo que quedaba</b>, <span class="math">E</span>, se convierte en la función <span class="math">\lambda y.\ \texttt{handle}\ E[y]\ \texttt{with}\ h</span>, que vuelve a envolver el trozo reanudado en el mismo manejador (un manejador «profundo», <i>deep handler</i>). En la máquina CEK, <span class="math">E</span> es el trozo de <span class="math">\kappa</span> entre el marco del <code>perform</code> y el del <code>handle</code> que lo maneja: capturar es cortar la lista de marcos, y reanudar es volver a ponerlos donde se llama a <code>k</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Marco = { f: string; next: Marco | null; [campo: string]: unknown };</span>
+<span class="ln">type Continuacion = { trozo: Marco[]; manejador: Marco }; // los marcos entre el perform y el handle, y el handle</span>
+<span class="ln"></span>
+<span class="ln">// k v: pone el trozo, otra vez con su manejador, sobre la continuación del lugar donde se llama a k</span>
+<span class="ln">function reanudar(k: Continuacion, actual: Marco | null): Marco | null {</span>
+<span class="ln">  let kont: Marco | null = { ...k.manejador, next: actual };</span>
+<span class="ln">  for (let i = k.trozo.length - 1; i &gt;= 0; i--) kont = { ...k.trozo[i], next: kont };</span>
+<span class="ln">  return kont;</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con esa sola idea se escriben, como bibliotecas, cosas que otros lenguajes tienen como características separadas. Los tres usos clásicos se distinguen por <b>cuántas veces se llama a <code>k</code></b>.</p><p><b>Cero veces: una excepción.</b> Si la cláusula no llama a <code>k</code>, el programa suspendido no se reanuda nunca: se descarta, y el resultado del <code>handle</code> es lo que diga la cláusula.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">effect Fallar : string -&gt; int</span>
+<span class="ln">type 'a resultado = Ok of 'a | Falla of string</span>
+<span class="ln"></span>
+<span class="ln">let con_excepcion prog =</span>
+<span class="ln">  handle prog () with</span>
+<span class="ln">  | return x -&gt; Ok x</span>
+<span class="ln">  | Fallar m k -&gt; Falla m</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Una vez: estado.</b> Un manejador de estado hace que cada cláusula devuelva una <b>función del estado</b>, y reanuda con la respuesta y el estado actualizado. Con dos efectos, <code>Obtener : unit -&gt; int</code> y <code>Poner : int -&gt; unit</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">effect Obtener : unit -&gt; int</span>
+<span class="ln">effect Poner : int -&gt; unit</span>
+<span class="ln"></span>
+<span class="ln">let con_estado inicial prog =</span>
+<span class="ln">  (handle prog () with</span>
+<span class="ln">   | return x -&gt; (fun s -&gt; (x, s))</span>
+<span class="ln">   | Obtener () k -&gt; (fun s -&gt; k s s)</span>
+<span class="ln">   | Poner n k -&gt; (fun s -&gt; k () n)) inicial</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En <code>Obtener () k -&gt; (fun s -&gt; k s s)</code>, la cláusula devuelve una función que, dado el estado <code>s</code>, reanuda el programa con <code>s</code> como respuesta de <code>Obtener</code> (primer <code>s</code>) y sigue con el mismo estado (segundo <code>s</code>). En <code>Poner n k</code>, reanuda con <code>()</code> y con el estado nuevo <code>n</code>. El <code>return</code> devuelve el par (valor, estado final). Con <code>programa () = perform Poner (perform Obtener () + 1); perform Poner (perform Obtener () * 2); perform Obtener ()</code>, el estado 5 se vuelve 6, luego 12, y <code>con_estado 5 programa</code> da <code>(12, 12)</code>. <b>Hace lo mismo que la mónada de estado de la sección anterior, pero el programa no está escrito en forma monádica</b>: usa <code>perform</code> como si fuera una llamada normal.</p><p><b>Muchas veces: no determinismo.</b> Si la cláusula llama a <code>k</code> dos veces, el resto del programa corre <b>una vez por cada respuesta</b>. Con <code>effect Elegir : unit -&gt; bool</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">effect Elegir : unit -&gt; bool</span>
+<span class="ln"></span>
+<span class="ln">let rec anexar a b =</span>
+<span class="ln">  match a with</span>
+<span class="ln">  | [] -&gt; b</span>
+<span class="ln">  | x :: xs -&gt; x :: anexar xs b</span>
+<span class="ln"></span>
+<span class="ln">let todos prog =</span>
+<span class="ln">  handle prog () with</span>
+<span class="ln">  | return x -&gt; [x]</span>
+<span class="ln">  | Elegir () k -&gt; anexar (k true) (k false)</span>
+<span class="ln"></span>
+<span class="ln">todos (fun () -&gt; let a = perform Elegir () in let b = perform Elegir () in (a, b))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado es <code>[(true, true), (true, false), (false, true), (false, false)]</code>: las cuatro combinaciones, porque <code>k</code> se llamó dos veces en cada <code>Elegir</code>. En Ceiba las continuaciones se pueden <b>reusar</b>; en OCaml 5 (2022) cada una se reanuda <b>una sola vez</b>, por rendimiento.</p><p>El poder de los manejadores se ve al <b>combinarlos</b>. El mismo programa, con efectos de registro (<code>Log</code>), estado, y falla (<code>Fallar</code>), cambia de significado según qué manejadores se pongan, y en qué orden:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let programa () =</span>
+<span class="ln">  perform Log "empiezo";</span>
+<span class="ln">  let x = perform Obtener () in</span>
+<span class="ln">  perform Poner (x + 1);</span>
+<span class="ln">  perform Log "sumo uno";</span>
+<span class="ln">  if x &gt; 3 then perform Fallar "x es muy grande" else x * 10</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con el estado inicial 5, <code>x &gt; 3</code> y el programa falla. Con <code>con_registro (fun () -&gt; con_estado 5 (fun () -&gt; con_excepcion programa))</code> el resultado es <code>((Falla "x es muy grande", 6), "empiezo;sumo uno;")</code>: la excepción es la capa de <b>adentro</b>, así que se desecha solo lo que quedaba del programa, y el estado (6) y el registro sobreviven. Con <code>con_registro (fun () -&gt; con_excepcion (fun () -&gt; con_estado 5 programa))</code> el resultado es <code>(Falla "x es muy grande", "empiezo;sumo uno;")</code>: ahora la excepción está <b>fuera</b> del estado, y descartar la continuación descarta también el manejador de estado: el 6 se pierde. Con la excepción en la capa de más afuera, hasta el registro se pierde y el resultado es solo <code>Falla "x es muy grande"</code>. Con manejadores esto se decide al <b>instalarlos</b>, sin tocar el programa.</p></div><figure class="fig fig-flujo" id="12-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:780px" role="img" aria-label="El camino de un perform en un diagrama de secuencia con tres participantes: el programa, la capa de excepción y la capa de estado, la de estado por fuera. Uno: el programa ejecuta perform Poner 6. Dos: la capa de excepción no maneja Poner y lo deja pasar. Tres: la capa de estado lo maneja y su cláusula recibe la continuación k, que incluye la capa de excepción. Cuatro: la cláusula llama k de unit con el estado nuevo y el programa se reanuda justo después del perform. Cinco: más tarde, perform Fallar es manejado por la capa de excepción, que no llama a k: el programa no se reanuda y el handle devuelve Falla.">
+<defs><marker id="c12d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c12d4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c12d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c12d4-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c12d4-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c12d4-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<rect x="25" y="14" width="210" height="38" rx="8" class="c-tra" />
+<text x="130" y="38" class="t t-b t-s" text-anchor="middle" >programa</text>
+<path d="M130 52L130 452" class="vida" />
+<rect x="345" y="14" width="210" height="38" rx="8" class="c-apl" />
+<text x="450" y="38" class="t t-b t-s" text-anchor="middle" >capa excepción (adentro)</text>
+<path d="M450 52L450 452" class="vida" />
+<rect x="665" y="14" width="210" height="38" rx="8" class="c-red" />
+<text x="770" y="38" class="t t-b t-s" text-anchor="middle" >capa estado (afuera)</text>
+<path d="M770 52L770 452" class="vida" />
+<path d="M130 100L450 100" class="ln s-red" style="stroke-width:2" marker-end="url(#c12d4-b)"/>
+<text x="290" y="92" class="t t-s t-mono t-b" text-anchor="middle" >①  perform Poner 6</text>
+<path d="M450 136L770 136" class="ln s-apl ln-d" style="stroke-width:2" marker-end="url(#c12d4-p)"/>
+<text x="610" y="128" class="t t-s t-mono t-b" text-anchor="middle" >②  Poner no es mío: sube</text>
+<rect x="610" y="156" width="270" height="64" rx="8" class="c-red" />
+<text x="745" y="178" class="t t-s t-mono" text-anchor="middle" >③ cláusula  Poner n k</text>
+<text x="745" y="194" class="t t-s t-mono" text-anchor="middle" >k = el resto del programa</text>
+<text x="745" y="210" class="t t-s t-mono" text-anchor="middle" >(con la capa excepción)</text>
+<path d="M770 262L130 262" class="ln s-red" style="stroke-width:2" marker-end="url(#c12d4-b)"/>
+<text x="450" y="254" class="t t-s t-mono t-b" text-anchor="middle" >④  k ()  →  el programa sigue tras el perform</text>
+<path d="M130 316L450 316" class="ln s-red" style="stroke-width:2" marker-end="url(#c12d4-b)"/>
+<text x="290" y="308" class="t t-s t-mono t-b" text-anchor="middle" >⑤  perform Fallar "…"</text>
+<rect x="320" y="336" width="260" height="56" rx="8" class="c-apl" />
+<text x="450" y="358" class="t t-s t-mono" text-anchor="middle" >cláusula  Fallar m k</text>
+<text x="450" y="374" class="t t-s t-mono" text-anchor="middle" >no llama a k: se descarta el resto</text>
+<path d="M450 396L450 430" class="ln s-apl" style="stroke-width:2" marker-end="url(#c12d4-p)"/>
+<text x="450" y="448" class="t t-s t-b k-apl" text-anchor="middle" >el handle de excepción vale  Falla "…"</text>
+</svg></div><figcaption><b>El camino de un <code>perform</code>.</b> Diagrama de secuencia con tres participantes: el programa, el manejador de estado y el manejador de excepción, uno dentro del otro. ① El programa ejecuta <code>perform Poner 6</code>. ② El efecto sube: el manejador de excepción no maneja <code>Poner</code>, lo deja pasar. ③ El manejador de estado sí lo maneja: recibe la continuación <code>k</code> (la que incluye al manejador de excepción) y corre su cláusula. ④ La cláusula llama <code>k ()</code> con el estado nuevo y el programa se reanuda justo después del <code>perform</code>. ⑤ Más tarde, <code>perform Fallar</code> sube, es manejado por el de excepción, y como esa cláusula no llama a <code>k</code>, el programa no se reanuda: el resultado de ese <code>handle</code> es <code>Falla</code>.</figcaption></figure><figure class="fig fig-comparacion" id="12-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="El orden de los manejadores cambia el resultado del mismo programa. A la izquierda, estado afuera y excepción adentro: la falla descarta solo el resto del programa, el estado 6 se conserva y el resultado es Falla con estado 6. A la derecha, excepción afuera y estado adentro: la falla descarta la continuación que incluía al manejador de estado, el 6 se pierde y el resultado es solo Falla. Cada columna dibuja las capas como cajas anidadas y la zona que se descarta en rosa.">
+<defs><marker id="c12d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c12d5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c12d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c12d5-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c12d5-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c12d5-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker></defs>
+<text x="225" y="26" class="t t-xs t-b k-red" text-anchor="middle" >ESTADO AFUERA, EXCEPCIÓN ADENTRO</text>
+<rect x="10" y="40" width="430" height="290" rx="12" class="c-red" />
+<text x="26" y="64" class="t t-b t-mono t-s" text-anchor="start" >con_estado 5</text>
+<rect x="40" y="82" width="370" height="230" rx="12" class="c-tra" />
+<text x="56" y="106" class="t t-b t-mono t-s" text-anchor="start" >con_excepcion</text>
+<rect x="70" y="124" width="310" height="170" rx="10" class="caja" />
+<text x="86" y="148" class="t t-b t-mono t-s" text-anchor="start" >programa ()</text>
+<rect x="76" y="160" width="298" height="128" rx="10" class="c-apl" style="fill-opacity:.55;stroke-dasharray:6 4;stroke-width:2.4"/>
+<text x="225" y="230" class="t t-s t-b k-apl" text-anchor="middle" >el resto del programa se descarta</text>
+<text x="225" y="250" class="t t-s t-m" text-anchor="middle" >la capa de estado queda intacta</text>
+<text x="225" y="362" class="t t-s t-mono t-m" text-anchor="middle" >perform Fallar "x es muy grande"</text>
+<path d="M225 372L225 392" class="ln s-red"  marker-end="url(#c12d5-b)"/>
+<rect x="50" y="394" width="350" height="34" rx="8" class="c-enl" />
+<text x="225" y="416" class="t t-b t-mono t-s" text-anchor="middle" >(Falla "x es muy grande", 6)</text>
+<text x="225" y="452" class="t t-s t-b k-enl" text-anchor="middle" >el estado 6 sobrevive</text>
+<text x="675" y="26" class="t t-xs t-b k-red" text-anchor="middle" >EXCEPCIÓN AFUERA, ESTADO ADENTRO</text>
+<rect x="460" y="40" width="430" height="290" rx="12" class="c-tra" />
+<text x="476" y="64" class="t t-b t-mono t-s" text-anchor="start" >con_excepcion</text>
+<rect x="490" y="82" width="370" height="230" rx="12" class="c-red" />
+<text x="506" y="106" class="t t-b t-mono t-s" text-anchor="start" >con_estado 5</text>
+<rect x="520" y="124" width="310" height="170" rx="10" class="caja" />
+<text x="536" y="148" class="t t-b t-mono t-s" text-anchor="start" >programa ()</text>
+<rect x="484" y="76" width="382" height="244" rx="14" class="c-apl" style="fill-opacity:.0;stroke-dasharray:6 4;stroke-width:2.4"/>
+<text x="675" y="270" class="t t-s t-b k-apl" text-anchor="middle" >se descarta la continuación hasta aquí</text>
+<text x="675" y="190" class="t t-s t-m" text-anchor="middle" >Poner 6 ya ocurrió</text>
+<text x="675" y="208" class="t t-s t-m" text-anchor="middle" >pero su capa se fue con k</text>
+<text x="675" y="362" class="t t-s t-mono t-m" text-anchor="middle" >perform Fallar "x es muy grande"</text>
+<path d="M675 372L675 392" class="ln s-red"  marker-end="url(#c12d5-b)"/>
+<rect x="500" y="394" width="350" height="34" rx="8" class="c-enl" />
+<text x="675" y="416" class="t t-b t-mono t-s" text-anchor="middle" >Falla "x es muy grande"</text>
+<text x="675" y="452" class="t t-s t-b k-apl" text-anchor="middle" >el estado 6 se pierde</text>
+</svg></div><figcaption><b>El orden de los manejadores cambia el resultado.</b> Dos columnas con el mismo programa. A la izquierda, estado afuera y excepción adentro: la falla descarta solo el programa, el estado 6 se conserva y el resultado es <code>(Falla, 6)</code>. A la derecha, excepción afuera y estado adentro: la falla descarta la continuación que incluía al manejador de estado, el 6 se pierde y el resultado es <code>Falla</code>. Cada columna dibuja las capas como cajas anidadas y la zona que se descarta en rosa.</figcaption></figure><div class="lab" id="12-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un manejador de efectos en Ceiba: el mismo código produce un registro, un estado o una excepción según el manejador</h3></div><p class="hint">El programa de arriba (editable) se envuelve en hasta tres capas: registro, estado y excepción. Elige las capas y su orden con las tres listas, y cambia el estado inicial. El deslizador recorre cada <code>perform</code>, cada reanudación <code>k v</code> y cada <code>return</code>: la figura dibuja la capa que atiende y las capas que se saltan. Prueba el orden «excepción afuera, estado adentro» y compara el resultado con «estado afuera, excepción adentro», y quita la capa de excepción con el estado inicial en 5 para ver el error de un efecto sin manejador.</p><style>
+[id="12-lab-2"] .l122-src{width:100%;box-sizing:border-box;min-height:140px;font:500 .84rem/1.45 var(--f-mono);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical;tab-size:2}
+[id="12-lab-2"] .l122-caps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+[id="12-lab-2"] .l122-caps label{display:grid;gap:3px;font:600 .8rem var(--f-display);color:var(--muted);min-width:0}
+[id="12-lab-2"] .l122-caps select,[id="12-lab-2"] .l122-caps input{font:500 .88rem var(--f-display);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%;min-width:0;box-sizing:border-box}
+[id="12-lab-2"] .l122-comp{margin:0;padding:8px 10px;border-radius:8px;background:var(--paper);font:600 .82rem var(--f-mono);overflow-x:auto;white-space:pre-wrap}
+[id="12-lab-2"] .l122-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="12-lab-2"] .l122-lienzo svg{display:block;margin:0 auto}
+[id="12-lab-2"] .l122-evs{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+[id="12-lab-2"] .l122-evs button{font:500 .78rem var(--f-mono);padding:4px 8px;width:100%;text-align:left;overflow-wrap:anywhere}
+[id="12-lab-2"] .l122-evs button[aria-current="step"]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+[id="12-lab-2"] .l122-evs button.hecho{opacity:.62}
+[id="12-lab-2"] details summary{cursor:pointer;font:600 .85rem var(--f-display);color:var(--accent)}
+[id="12-lab-2"] details pre{margin:6px 0 0;padding:8px 10px;background:var(--paper);border-radius:8px;font:500 .78rem/1.45 var(--f-mono);overflow-x:auto}
+</style>
+<div class="l122-caps">
+  <label>Capa de afuera<select id="l122-c1"><option value="">ninguna</option><option value="registro">registro</option><option value="estado" selected>estado</option><option value="excepcion">excepción</option></select></label>
+  <label>Capa del medio<select id="l122-c2"><option value="">ninguna</option><option value="registro" selected>registro</option><option value="estado">estado</option><option value="excepcion">excepción</option></select></label>
+  <label>Capa de adentro<select id="l122-c3"><option value="">ninguna</option><option value="registro">registro</option><option value="estado">estado</option><option value="excepcion" selected>excepción</option></select></label>
+  <label>Estado inicial<input type="number" id="l122-ini" value="5" min="0" max="9" step="1"></label>
+</div>
+<textarea class="l122-src" id="l122-src" spellcheck="false" aria-label="El programa, que usa los efectos Log, Obtener, Poner y Fallar"></textarea>
+<pre class="l122-comp" id="l122-comp"></pre>
+<details><summary>Ver los manejadores que usa el laboratorio</summary><pre id="l122-lib"></pre></details>
+<div class="ctl">
+  <label for="l122-k">Paso de la ejecución</label><output id="l122-ko">0</output>
+  <input type="range" id="l122-k" min="0" max="0" step="1" value="0">
+</div>
+<div class="btns">
+  <button type="button" id="l122-ant">Paso anterior</button>
+  <button type="button" id="l122-sig">Siguiente paso</button>
+  <button type="button" id="l122-fin">Hasta el final</button>
+</div>
+<div class="l122-lienzo" id="l122-g"></div>
+<ol class="l122-evs" id="l122-evs" aria-label="Pasos: cada perform, cada reanudación y cada retorno"></ol>
+<div class="readout texto" id="l122-out" aria-live="polite"><span></span></div>
+<p class="hint">El programa es el mismo; cambia lo que lo rodea. Cada capa es un <code>handle</code>: <b>registro</b> junta los mensajes de <code>Log</code>, <b>estado</b> responde <code>Obtener</code> y <code>Poner</code>, <b>excepción</b> contesta <code>Fallar</code> sin reanudar. Cambia el orden de las capas (¿se pierde el estado o el registro cuando ocurre la falla?), quita una (¿qué pasa con un efecto que nadie maneja?) o cambia el estado inicial a 2 para que el programa no falle.</p></div></section>
+<section><h2>La propiedad y los préstamos de Rust como respuesta al aliasing (a fondo en Rust)</h2><div class="prose"><p>Rust ataca el problema de raíz con una regla que el verificador comprueba antes de ejecutar: en cada momento, un valor tiene <b>un dueño</b> y se puede tener o bien varias referencias de solo lectura (<code>&amp;T</code>) o bien <b>una</b> referencia de escritura (<code>&amp;mut T</code>), nunca las dos. Con eso no hay alias que escriban, y la función <code>f</code> de arriba con <code>f(&amp;mut r, &amp;mut r)</code> no compila. El detalle está en el temario de <a href="https://aaramirez.github.io/rust/temario.html" target="_blank" rel="noopener">Rust</a>.</p></div><div class="caso"><b>Un caso real</b><p>Un equipo de una plataforma de reservas tenía una caché compartida: un diccionario que varios módulos usaban para guardar el resultado de consultas. Un módulo recibía un objeto de la caché, lo modificaba para dar formato a un informe y lo devolvía; semanas después otro módulo mostraba datos con formato extraño. El objeto modificado era el mismo de la caché: dos nombres, un solo objeto, y nadie había copiado. La corrección fue copiar al sacar el objeto y, después, volverlo inmutable.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> Los manejadores de efectos están en OCaml 5 (módulo <code>Effect</code>, 2022), en el lenguaje Koka (Daan Leijen) que los lleva en el tipo y en Eff. Las mónadas son la norma en Haskell (<code>IO</code>, <code>State</code>).</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c12-ejr-1"><p class="enunciado-t"><b>Ejercicio 12.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>¿Qué valor da <code>let r = ref 1 in let s = r in r := 2; !s</code>? ¿Y <code>let r = ref 1 in let s = ref !r in r := 2; !s</code>? Explica la diferencia con los casilleros.</p></div><details class="pista"><summary>Pista</summary><p>En el primero <code>s</code> copia la llave; en el segundo, el contenido.</p></details><details class="solucion"><summary>Solución</summary><p>El primero da 2: <code>r</code> y <code>s</code> son dos nombres de la misma celda. El segundo da 1: <code>ref !r</code> alquila un casillero nuevo con una copia del contenido de <code>r</code>, y <code>r := 2</code> solo cambia el casillero viejo.</p></details><div class="ejercicio" id="c12-ejr-2"><p class="enunciado-t"><b>Ejercicio 12.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Calcula <code>let r = ref 0 in (r := !r + 1; !r) - (r := !r * 10; !r)</code> evaluando de izquierda a derecha y de derecha a izquierda.</p></div><details class="pista"><summary>Pista</summary><p>Lleva el contenido de <code>r</code> paso a paso en cada orden.</p></details><details class="solucion"><summary>Solución</summary><p>De izquierda a derecha: el operando izquierdo deja <code>r = 1</code> y vale 1; el derecho deja <code>r = 10</code> y vale 10; el resultado es <span class="math">1 - 10 = -9</span>. De derecha a izquierda: el derecho deja <span class="math">r = 0 \cdot 10 = 0</span> y vale 0; el izquierdo deja <code>r = 1</code> y vale 1; el resultado es <span class="math">1 - 0 = 1</span>. Con efectos, el orden de evaluación es parte del significado.</p></details><div class="ejercicio" id="c12-ejr-3"><p class="enunciado-t"><b>Ejercicio 12.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Con la restricción de valores, ¿cuáles de estos <code>let</code> se generalizan? (a) <code>let id = fun x -&gt; x</code>; (b) <code>let r = ref []</code>; (c) <code>let p = ([], [])</code>; (d) <code>let f = map (fun x -&gt; x)</code>; (e) <code>let n = (fun x -&gt; x) 5</code>.</p></div><details class="pista"><summary>Pista</summary><p>Un <code>let</code> se generaliza solo si el lado derecho es un valor sintáctico: variable, constante, <code>fun</code>, constructor o tupla de valores. Una aplicación nunca lo es.</p></details><details class="solucion"><summary>Solución</summary><p>(a) Sí: es una función. (b) No: <code>ref []</code> es una aplicación de <code>ref</code>, y es justamente el caso peligroso. (c) Sí: es una tupla de valores (<code>[]</code> es un valor). (d) No: es una aplicación parcial, y su tipo <code>'a list -&gt; 'a list</code> quedaría débil; se arregla con <code>fun xs -&gt; map (fun x -&gt; x) xs</code>. (e) No es un valor, pero su tipo es <code>int</code> y no tiene variables que generalizar: no se pierde nada.</p></details><div class="ejercicio" id="c12-ejr-4"><p class="enunciado-t"><b>Ejercicio 12.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra la identidad por la derecha de la mónada de estado: <code>ligar m retornar = m</code>, para todo cómputo <code>m</code> (una función que recibe un estado y devuelve un par).</p></div><details class="pista"><summary>Pista</summary><p>Dos funciones son iguales si dan el mismo resultado para todo <code>s</code>. Desarrolla <code>ligar m retornar</code> sobre un <code>s</code> cualquiera.</p></details><details class="solucion"><summary>Solución</summary><p><code>ligar m retornar</code> es <code>fun s -&gt; match m s with (a, s1) -&gt; retornar a s1</code>. Como <code>retornar a s1 = (a, s1)</code>, queda <code>fun s -&gt; match m s with (a, s1) -&gt; (a, s1)</code>. Como <code>m s</code> es un par, hacer <code>match</code> y reconstruirlo es lo mismo que <code>m s</code>, y entonces la función es <code>fun s -&gt; m s</code>, que es <code>m</code> por extensionalidad.</p></details><div class="ejercicio" id="c12-ejr-5"><p class="enunciado-t"><b>Ejercicio 12.5</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Escribe un manejador <code>contar</code> para <code>effect Elegir : unit -&gt; bool</code> que devuelva <b>cuántos caminos</b> tiene un programa, es decir, cuántas veces llega al final cuando se toman todas las combinaciones de respuestas. ¿Cuántos son con tres <code>perform Elegir ()</code> seguidos?</p></div><details class="pista"><summary>Pista</summary><p>El <code>return</code> cuenta 1; cada <code>Elegir</code> suma lo que da reanudar con <code>true</code> y con <code>false</code>.</p></details><details class="solucion"><summary>Solución</summary><p><code>let contar prog = handle prog () with | return x -&gt; 1 | Elegir () k -&gt; k true + k false</code>. Con tres <code>Elegir</code> el resultado es 8: cada <code>Elegir</code> duplica los caminos (<span class="math">2^3</span>). Es un manejador que llama a <code>k</code> dos veces, y por eso necesita continuaciones que se puedan reanudar más de una vez (en OCaml 5 esto no se puede, y se resolvería de otra manera).</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>El estado mutable rompe la transparencia referencial y obliga a ampliar la semántica con un almacén que se hila de una subexpresión a la siguiente; con él, el orden de evaluación pasa a importar, aparecen los alias y la generalización del <code>let</code> solo es segura para valores sintácticos. Hay dos maneras de gobernar los efectos: llevarlos en los tipos como mónadas, o separar la petición (<code>perform</code>) de su significado (el manejador), que recibe como <code>k</code> lo que le faltaba al programa y decide si reanudarlo cero, una o muchas veces: excepciones, estado y no determinismo son tres manejadores de la misma idea. Hacer explícito el estado en la semántica es lo que permite razonar sobre programas con efectos.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué tiene que agregar la semántica de paso grande para dar significado a <code>ref</code>, <code>!</code> y <code>:=</code>?</summary><p>Un almacén <span class="math">\sigma</span>, función parcial de direcciones a valores, que entra y sale de cada juicio: <span class="math">\rho \vdash \langle e, \sigma \rangle \Downarrow \langle v, \sigma' \rangle</span>. Las reglas hilan el almacén de izquierda a derecha, y el orden de evaluación pasa a importar.</p></details><details><summary>¿Qué es un alias y por qué complica el razonamiento?</summary><p>Dos nombres para la misma celda: una escritura por uno se ve por el otro, y <code>f x y</code> se comporta distinto si <code>x</code> e <code>y</code> coinciden, algo que el texto de la llamada no muestra.</p></details><details><summary>¿En qué se diferencian el paso por referencia y el de compartición?</summary><p>En el primero el parámetro es un alias de la variable de quien llama. En el segundo se copia la referencia a un objeto: se puede mutar el objeto, pero reasignar el parámetro solo cambia el nombre local.</p></details><details><summary>¿Por qué no se puede generalizar <code>let r = ref []</code>?</summary><p>Porque <code>r : ∀'a. 'a list ref</code> permitiría escribir una lista de enteros y leerla como lista de cadenas por la misma celda. La restricción de valores solo generaliza si el lado derecho es un valor sintáctico, y <code>ref []</code> no lo es.</p></details><details><summary>¿Qué hace la continuación <code>k</code> en un manejador de efectos?</summary><p>Representa el resto del programa desde el <code>perform</code> hasta el <code>handle</code>. Llamar <code>k v</code> reanuda el programa con <code>v</code> como respuesta del <code>perform</code>; no llamarla lo descarta (una excepción); llamarla varias veces repite el resto (no determinismo).</p></details><details><summary>¿Por qué importa el orden de los manejadores?</summary><p>Al descartar una continuación se descartan los manejadores que contenía: con la excepción afuera del estado, el estado se pierde; con el estado afuera, sobrevive.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la lógica de separación y cómo razona sobre programas con punteros y alias?<small>Pista: busca «separation logic Reynolds O'Hearn».</small></li><li>¿Cambia el resultado según se apile <code>StateT</code> sobre <code>ExceptT</code> o al revés, y cómo se compara con el orden de los manejadores de este capítulo?<small>Pista: busca «StateT over ExceptT vs ExceptT over StateT».</small></li><li>¿Qué es el tipado de efectos con filas (<i>effect rows</i>) en Koka?<small>Pista: busca «Koka row-polymorphic effect types».</small></li><li>¿Cómo se comparan los <i>lenses</i>, las estructuras de datos persistentes y la inmutabilidad como alternativas al estado mutable?<small>Pista: busca «persistent data structures Okasaki».</small></li><li>¿Qué es un manejador «superficial» (<i>shallow handler</i>) y en qué se distingue del profundo?<small>Pista: busca «shallow versus deep handlers Hillerström Lindley».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://homepages.inf.ed.ac.uk/gdp/publications/Effect_Handlers.pdf" target="_blank" rel="noopener">Handlers of Algebraic Effects, de Plotkin y Pretnar <small>el artículo que introdujo los manejadores, en inglés</small></a><a class="vid" href="https://ocaml.org/manual/effects.html" target="_blank" rel="noopener">Effect handlers, en el manual de OCaml <small>el módulo <code>Effect</code> de OCaml 5, en inglés</small></a><a class="vid" href="https://koka-lang.github.io/koka/doc/book.html" target="_blank" rel="noopener">Koka, el lenguaje con tipos de efectos <small>una guía con ejemplos de manejadores, en inglés</small></a><a class="vid" href="https://homepages.inf.ed.ac.uk/wadler/papers/marktoberdorf/baastad.pdf" target="_blank" rel="noopener">Monads for functional programming, de Philip Wadler <small>la introducción clásica a las mónadas, en inglés</small></a><a class="vid" href="https://www.math.nagoya-u.ac.jp/~garrigue/papers/morepoly-long.pdf" target="_blank" rel="noopener">Relaxing the value restriction, de Jacques Garrigue <small>la restricción de valores de OCaml, en inglés</small></a><a class="vid" href="https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html" target="_blank" rel="noopener">Understanding Ownership, en The Rust Book <small>propiedad y préstamos, en inglés</small></a><a class="vid" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Types and Programming Languages, de Pierce <small>el capítulo 13 sobre referencias y tipado del almacén, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="12-lab-1"]');
+  const q=s=>raiz.querySelector(s);
+  /* Ceiba 0.8: analizador, máquina con almacén y manejadores de efectos, y exhaustividad de patrones.
+   Se inserta tal cual dentro de cada laboratorio (cada uno trae su propia copia). */
+const Ceiba=(function(){
+  class CeibaError extends Error{}
+  const err=m=>{throw new CeibaError(m);};
+  const KW=new Set(['let','rec','in','fun','if','then','else','match','with','type','of','effect','perform','handle','return','true','false','not','ref']);
+
+  /* ---------- analizador léxico ---------- */
+  function lexer(src){
+    const T=[];let i=0,line=1,ls=0;
+    const push=(t,v,pos,end)=>T.push({t,v,pos,end,col:pos-ls,line});
+    while(i<src.length){
+      const c=src[i];
+      if(c==='\n'){i++;line++;ls=i;continue;}
+      if(c===' '||c==='\t'||c==='\r'){i++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      const s=i;
+      if(/[0-9]/.test(c)){while(i<src.length&&/[0-9]/.test(src[i]))i++;push('num',parseInt(src.slice(s,i),10),s,i);continue;}
+      if(c==='"'){
+        i++;let v='';
+        while(i<src.length&&src[i]!=='"'){
+          if(src[i]==='\\'){i++;const e=src[i];v+=e==='n'?'\n':e==='t'?'\t':e;i++;}
+          else{if(src[i]==='\n')err('Error de sintaxis: cadena sin cerrar (línea '+line+')');v+=src[i++];}
+        }
+        if(i>=src.length)err('Error de sintaxis: cadena sin cerrar (línea '+line+')');
+        i++;push('str',v,s,i);continue;
+      }
+      if(c==="'"&&/[a-z_]/.test(src[i+1]||'')){i++;while(i<src.length&&/[A-Za-z0-9_']/.test(src[i]))i++;push('tv',src.slice(s,i),s,i);continue;}
+      if(/[A-Za-z_]/.test(c)){
+        while(i<src.length&&/[A-Za-z0-9_']/.test(src[i]))i++;
+        const w=src.slice(s,i);
+        if(w==='_')push('sym','_',s,i);
+        else if(KW.has(w))push('kw',w,s,i);
+        else if(/[A-Z]/.test(w[0]))push('Con',w,s,i);
+        else push('id',w,s,i);
+        continue;
+      }
+      const dos=src.slice(i,i+2);
+      if(['::',':=','==','!=','<=','>=','&&','||','->'].includes(dos)){i+=2;push('sym',dos,s,i);continue;}
+      if('()[]{},;:=<>+-*/%^|!._'.includes(c)){i++;push('sym',c,s,i);continue;}
+      err('Error de sintaxis: carácter inesperado «'+c+'» (línea '+line+')');
+    }
+    T.push({t:'eof',v:'',pos:src.length,end:src.length,col:0,line});
+    return T;
+  }
+
+  /* ---------- analizador sintáctico ---------- */
+  function parse(src){
+    const T=lexer(src);
+    let i=0,itemStart=0,col0=true,lastEnd=0;
+    const tipos={tipos:{},ctors:{},efectos:{},campos:{}};
+    const inicia=t=>t.t==='id'||t.t==='Con'||t.t==='num'||t.t==='str'||(t.t==='kw'&&['let','type','effect','fun','if','match','handle','perform','ref','not','true','false'].includes(t.v))||(t.t==='sym'&&['(','[','{','!','-'].includes(t.v));
+    const ABIERTO=new Set([';',',','(','[','{','=','->','|',':=','::','+','-','*','/','%','^','==','!=','<','<=','>','>=','&&','||',':','!','.']);
+    const KABIERTO=new Set(['in','then','else','with','of','let','rec','fun','match','if','handle','perform','not','return','type','effect','ref']);
+    const sigue=()=>{const p=T[i-1];return p&&((p.t==='sym'&&ABIERTO.has(p.v))||(p.t==='kw'&&KABIERTO.has(p.v)));};
+    const cur=()=>{const t=T[i];return(col0&&i>itemStart&&t.col===0&&inicia(t)&&!sigue())?{t:'eof',v:'',pos:t.pos,end:t.pos,line:t.line,corte:true}:t;};
+    const nxt=()=>{const t=cur();if(t.t!=='eof'){lastEnd=t.end;i++;}return t;};
+    const es=(t,v)=>{const k=cur();return k.t===t&&(v===undefined||k.v===v);};
+    const esS=v=>es('sym',v), esK=v=>es('kw',v);
+    const donde=t=>t.t==='eof'?'el fin del programa':'«'+(t.t==='str'?'"'+t.v+'"':t.v)+'» (línea '+t.line+')';
+    const exp=(t,v,que)=>{if(!es(t,v))err('Error de sintaxis: se esperaba '+(que||'«'+v+'»')+' y llegó '+donde(cur()));return nxt();};
+    const N=(nodo,p,ini)=>{const n=Object.assign({nodo},p);if(ini!==undefined)n.pos=[ini,lastEnd];return n;};
+
+    /* tipos (se leen y se guardan; el intérprete no los comprueba) */
+    function pTipo(){
+      let t=pTProd();
+      if(esS('->')){nxt();const c=pTipo();return {f:'fun',a:t,b:c};}
+      return t;
+    }
+    function pTProd(){
+      const xs=[pTPost()];
+      while(esS('*')){nxt();xs.push(pTPost());}
+      return xs.length>1?{f:'tup',xs}:xs[0];
+    }
+    function pTPost(){
+      let t=pTAtom();
+      while(es('id')){const c=nxt().v;t={f:'ap',c,args:[t]};}
+      return t;
+    }
+    function pTAtom(){
+      if(es('tv'))return {f:'var',n:nxt().v};
+      if(es('id'))return {f:'ap',c:nxt().v,args:[]};
+      if(esS('(')){
+        nxt();const a=pTipo();
+        if(esS(',')){
+          const as=[a];while(esS(',')){nxt();as.push(pTipo());}
+          exp('sym',')');
+          const c=exp('id',undefined,'el nombre de un tipo').v;return {f:'ap',c,args:as};
+        }
+        exp('sym',')');return a;
+      }
+      err('Error de sintaxis: se esperaba un tipo y llegó '+donde(cur()));
+    }
+    function tipoTxt(t){
+      if(!t)return '';
+      if(t.f==='var')return t.n;
+      if(t.f==='fun')return '('+tipoTxt(t.a)+' -> '+tipoTxt(t.b)+')';
+      if(t.f==='tup')return t.xs.map(tipoTxt).join(' * ');
+      if(t.f==='ap'){if(!t.args.length)return t.c;if(t.args.length===1)return tipoTxt(t.args[0])+' '+t.c;return '('+t.args.map(tipoTxt).join(', ')+') '+t.c;}
+      return '?';
+    }
+
+    function pTypeDecl(){
+      exp('kw','type');
+      let params=[];
+      if(es('tv'))params=[nxt().v];
+      else if(esS('(')&&T[i+1].t==='tv'){nxt();params.push(nxt().v);while(esS(',')){nxt();params.push(exp('tv',undefined,'una variable de tipo').v);}exp('sym',')');}
+      const nombre=exp('id',undefined,'el nombre del tipo').v;
+      exp('sym','=');
+      if(esS('{')){
+        nxt();const campos=[];
+        while(!esS('}')){
+          const f=exp('id',undefined,'el nombre de un campo').v;exp('sym',':');const t=pTipo();
+          campos.push({n:f,t});
+          if(esS(',')||esS(';'))nxt();else break;
+        }
+        exp('sym','}');
+        tipos.tipos[nombre]={nombre,params,registro:campos};
+        campos.forEach(c=>tipos.campos[c.n]=nombre);
+        return;
+      }
+      if(esS('|'))nxt();
+      const cs=[];
+      for(;;){
+        const k=exp('Con',undefined,'el nombre de un constructor').v;
+        let carga=null;
+        if(esK('of')){nxt();carga=pTipo();}
+        if(tipos.ctors[k]&&tipos.ctors[k].tipo!==nombre){/* el último nombre gana, como en ML */}
+        cs.push({n:k,carga});
+        if(esS('|'))nxt();else break;
+      }
+      tipos.tipos[nombre]={nombre,params,ctors:cs};
+      cs.forEach(c=>tipos.ctors[c.n]={tipo:nombre,carga:c.carga,aridad:c.carga?1:0,params});
+    }
+    function pEffectDecl(){
+      exp('kw','effect');
+      const op=exp('Con',undefined,'el nombre del efecto').v;
+      exp('sym',':');const ft=pTipo();
+      if(ft.f!=='fun')err('Error de sintaxis: un efecto se declara con un tipo de función, por ejemplo «effect '+op+' : unit -> int»');
+      tipos.efectos[op]={arg:ft.a,res:ft.b};
+    }
+
+    /* patrones */
+    function pPat(){
+      const ini=cur().pos;
+      const h=pPatApp();
+      if(esS('::')){nxt();const t=pPat();return {p:'cons',h,t,pos:[ini,lastEnd]};}
+      return h;
+    }
+    function pPatApp(){
+      const ini=cur().pos;
+      if(es('Con')){
+        const k=nxt().v;let arg=null;
+        if(empiezaPatAtom())arg=pPatAtom();
+        return {p:'con',k,arg,pos:[ini,lastEnd]};
+      }
+      return pPatAtom();
+    }
+    function empiezaPatAtom(){const t=cur();return t.t==='num'||t.t==='str'||t.t==='id'||t.t==='Con'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&['(','[','_','-'].includes(t.v));}
+    function pPatAtom(){
+      const ini=cur().pos;const t=cur();
+      const R=o=>Object.assign(o,{pos:[ini,lastEnd]});
+      if(t.t==='sym'&&t.v==='_'){nxt();return R({p:'wild'});}
+      if(t.t==='id'){nxt();return R({p:'var',n:t.v});}
+      if(t.t==='num'){nxt();return R({p:'num',n:t.v});}
+      if(t.t==='sym'&&t.v==='-'&&T[i+1].t==='num'){nxt();const n=nxt().v;return R({p:'num',n:-n});}
+      if(t.t==='str'){nxt();return R({p:'str',s:t.v});}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){nxt();return R({p:'bool',b:t.v==='true'});}
+      if(t.t==='Con'){nxt();return R({p:'con',k:t.v,arg:null});}
+      if(t.t==='sym'&&t.v==='('){
+        nxt();
+        if(esS(')')){nxt();return R({p:'unit'});}
+        const a=pPat();
+        if(esS(',')){const xs=[a];while(esS(',')){nxt();xs.push(pPat());}exp('sym',')');return R({p:'tup',xs});}
+        exp('sym',')');a.pos=[ini,lastEnd];return a;
+      }
+      if(t.t==='sym'&&t.v==='['){
+        nxt();
+        if(esS(']')){nxt();return R({p:'nil'});}
+        const xs=[pPat()];while(esS(',')){nxt();xs.push(pPat());}exp('sym',']');
+        let r={p:'nil',pos:[lastEnd-1,lastEnd]};
+        for(let j=xs.length-1;j>=0;j--)r={p:'cons',h:xs[j],t:r,pos:[ini,lastEnd]};
+        return r;
+      }
+      err('Error de sintaxis: se esperaba un patrón y llegó '+donde(t));
+    }
+
+    /* expresiones */
+    const empiezaAtom=()=>{const t=cur();return t.t==='num'||t.t==='str'||t.t==='id'||t.t==='Con'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&['(','[','{','!'].includes(t.v));};
+    const empiezaExpr=()=>{const t=cur();return empiezaAtom()||(t.t==='kw'&&['let','fun','if','match','handle','not','ref','perform'].includes(t.v))||(t.t==='sym'&&t.v==='-');};
+    function pExpr(){return pSeq();}
+    function pSeq(){
+      const ini=cur().pos;
+      const a=pAsig();
+      if(esS(';')){nxt();if(!empiezaExpr())return a;const b=pSeq();return N('Seq',{a,b},ini);}
+      return a;
+    }
+    function pAsig(){
+      const ini=cur().pos;const l=pOr();
+      if(esS(':=')){nxt();const r=pOr();return N('Asig',{ref:l,valor:r},ini);}
+      return l;
+    }
+    function pOr(){const l=pAnd();if(esS('||')){nxt();return N('Op',{op:'||',izq:l,der:pOr()});}return l;}
+    function pAnd(){const l=pCmp();if(esS('&&')){nxt();return N('Op',{op:'&&',izq:l,der:pAnd()});}return l;}
+    function pCmp(){
+      const l=pCons();const t=cur();
+      if(t.t==='sym'&&['==','!=','<','<=','>','>='].includes(t.v)){nxt();const r=pCons();return N('Op',{op:t.v,izq:l,der:r});}
+      return l;
+    }
+    function pCons(){const l=pAdd();if(esS('::')){nxt();return N('Cons',{cabeza:l,cola:pCons()});}return l;}
+    function pAdd(){
+      let l=pMul();
+      for(;;){const t=cur();if(t.t==='sym'&&(t.v==='+'||t.v==='-'||t.v==='^')){nxt();l=N('Op',{op:t.v,izq:l,der:pMul()});}else return l;}
+    }
+    function pMul(){
+      let l=pUna();
+      for(;;){const t=cur();if(t.t==='sym'&&(t.v==='*'||t.v==='/'||t.v==='%')){nxt();l=N('Op',{op:t.v,izq:l,der:pUna()});}else return l;}
+    }
+    function pUna(){
+      if(esK('not')){nxt();return N('Not',{e:pUna()});}
+      if(esS('-')){nxt();return N('Neg',{e:pUna()});}
+      return pApp();
+    }
+    function pApp(){
+      const ini=cur().pos;
+      if(esK('perform')){
+        nxt();const op=exp('Con',undefined,'el nombre del efecto').v;
+        if(!empiezaAtom())err('Error de sintaxis: «perform '+op+'» necesita un argumento, por ejemplo perform '+op+' ()');
+        const arg=pPostAtom();return N('Perform',{op,arg},ini);
+      }
+      if(esK('ref')){nxt();if(!empiezaAtom())err('Error de sintaxis: «ref» necesita un valor inicial');const e=pPostAtom();return N('Ref',{e},ini);}
+      let f;
+      if(es('Con')){
+        const k=nxt().v;let arg=null;
+        if(empiezaAtom())arg=pPostAtom();
+        f=N('Con',{k,arg},ini);
+        return f;
+      }
+      f=pPostAtom();
+      while(empiezaAtom()){const a=pPostAtom();f=N('App',{fn:f,arg:a},ini);}
+      return f;
+    }
+    function pPostAtom(){
+      const ini=cur().pos;
+      let a=pAtom();
+      while(esS('.')&&T[i+1].t==='id'){nxt();const c=nxt().v;a=N('Campo',{e:a,campo:c},ini);}
+      return a;
+    }
+    function pParam(){
+      if(es('id'))return {n:nxt().v};
+      if(esS('_')){nxt();return {n:'_'};}
+      if(esS('(')){
+        nxt();
+        if(esS(')')){nxt();return {n:'_u'};}
+        const n=exp('id',undefined,'un parámetro').v;
+        if(esS(':')){nxt();pTipo();}
+        exp('sym',')');return {n};
+      }
+      err('Error de sintaxis: se esperaba un parámetro y llegó '+donde(cur()));
+    }
+    const empiezaParam=()=>es('id')||esS('_')||esS('(');
+    function funDe(params,cuerpo){let r=cuerpo;for(let j=params.length-1;j>=0;j--)r=N('Fun',{param:params[j].n,cuerpo:r});return r;}
+    function pAtom(){
+      const ini=cur().pos;const t=cur();
+      if(t.t==='num'){nxt();return N('Num',{n:t.v});}
+      if(t.t==='str'){nxt();return N('Str',{s:t.v});}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){nxt();return N('Bool',{b:t.v==='true'});}
+      if(t.t==='id'){nxt();return N('Var',{nombre:t.v},ini);}
+      if(t.t==='Con'){nxt();return N('Con',{k:t.v,arg:null},ini);}
+      if(t.t==='sym'&&t.v==='!'){nxt();const e=pPostAtom();return N('Deref',{e},ini);}
+      if(t.t==='sym'&&t.v==='('){
+        nxt();
+        if(esS(')')){nxt();return N('Unit',{});}
+        const e=pExpr();
+        if(esS(':')){nxt();pTipo();}
+        if(esS(',')){const es_=[e];while(esS(',')){nxt();es_.push(pExpr());}exp('sym',')');return N('Tupla',{es:es_},ini);}
+        exp('sym',')');return e;
+      }
+      if(t.t==='sym'&&t.v==='['){
+        nxt();
+        if(esS(']')){nxt();return N('Nil',{});}
+        const xs=[pExpr()];while(esS(',')){nxt();xs.push(pExpr());}exp('sym',']');
+        let r=N('Nil',{});for(let j=xs.length-1;j>=0;j--)r=N('Cons',{cabeza:xs[j],cola:r});
+        return r;
+      }
+      if(t.t==='sym'&&t.v==='{'){
+        nxt();const campos=[];
+        while(!esS('}')){
+          const f=exp('id',undefined,'el nombre de un campo').v;exp('sym','=');const e=pExpr();campos.push({n:f,e});
+          if(esS(','))nxt();else break;
+        }
+        exp('sym','}');return N('Reg',{campos},ini);
+      }
+      if(t.t==='kw'){
+        if(t.v==='let'){
+          nxt();const rec=esK('rec');if(rec)nxt();
+          const nombre=exp('id',undefined,'el nombre que se liga').v;
+          const ps=[];while(empiezaParam())ps.push(pParam());
+          if(esS(':')){nxt();pTipo();}
+          exp('sym','=');const v0=pExpr();exp('kw','in');const cuerpo=pExpr();
+          const valor=funDe(ps,v0);
+          return rec?N('LetRec',{nombre,valor,cuerpo},ini):N('Let',{nombre,valor,cuerpo},ini);
+        }
+        if(t.v==='fun'){
+          nxt();const ps=[];while(empiezaParam())ps.push(pParam());
+          if(!ps.length)err('Error de sintaxis: «fun» necesita al menos un parámetro');
+          exp('sym','->');return funDe(ps,pExpr());
+        }
+        if(t.v==='if'){
+          nxt();const cond=pExpr();exp('kw','then');const entonces=pExpr();
+          if(!esK('else'))err('Error de sintaxis: en Ceiba el «if» siempre lleva «else» (se esperaba «else» y llegó '+donde(cur())+')');
+          nxt();const sino=pExpr();return N('If',{cond,entonces,sino},ini);
+        }
+        if(t.v==='match'){
+          nxt();const escrutinio=pExpr();exp('kw','with');if(esS('|'))nxt();
+          const casos=[];
+          for(;;){const pat=pPat();exp('sym','->');const cuerpo=pExpr();casos.push({pat,cuerpo});if(esS('|'))nxt();else break;}
+          return N('Match',{escrutinio,casos},ini);
+        }
+        if(t.v==='handle'){
+          nxt();const cuerpo=pExpr();exp('kw','with');if(esS('|'))nxt();
+          let ret=null;const ops=[];
+          for(;;){
+            if(esK('return')){nxt();const p=pParam();exp('sym','->');ret={x:p.n,e:pExpr()};}
+            else{
+              const op=exp('Con',undefined,'«return» o el nombre de un efecto').v;
+              const pat=pPatAtom();const k=pParam().n;exp('sym','->');
+              ops.push({op,pat,k,e:pExpr()});
+            }
+            if(esS('|'))nxt();else break;
+          }
+          return N('Handle',{cuerpo,ret,ops},ini);
+        }
+        if(t.v==='not'||t.v==='ref'||t.v==='perform')return pApp();
+      }
+      err('Error de sintaxis: llegó '+donde(t)+' donde se esperaba una expresión');
+    }
+
+    /* programa: declaraciones sin «in» y una expresión final; una línea en la primera columna empieza una pieza nueva */
+    const items=[];let final=null;
+    while(T[i].t!=='eof'){
+      itemStart=i;
+      if(esK('type')){pTypeDecl();continue;}
+      if(esK('effect')){pEffectDecl();continue;}
+      if(esK('let')){
+        const ini=cur().pos;nxt();const rec=esK('rec');if(rec)nxt();
+        const nombre=exp('id',undefined,'el nombre que se liga').v;
+        const ps=[];while(empiezaParam())ps.push(pParam());
+        if(esS(':')){nxt();pTipo();}
+        exp('sym','=');const v0=pExpr();
+        const valor=funDe(ps,v0);
+        if(esK('in')){nxt();col0=false;const cuerpo=pExpr();final=rec?N('LetRec',{nombre,valor,cuerpo},ini):N('Let',{nombre,valor,cuerpo},ini);break;}
+        items.push({rec,nombre,valor});continue;
+      }
+      final=pExpr();
+      if(!es('eof'))err('Error de sintaxis: sobra '+donde(cur())+' después de la expresión final');
+      break;
+    }
+    col0=false;
+    if(T[i].t!=='eof')err('Error de sintaxis: sobra '+donde(T[i])+' después de la expresión final');
+    if(!final)final=N('Unit',{});
+    let ast=final;
+    for(let j=items.length-1;j>=0;j--){const it=items[j];ast=it.rec?N('LetRec',{nombre:it.nombre,valor:it.valor,cuerpo:ast}):N('Let',{nombre:it.nombre,valor:it.valor,cuerpo:ast});}
+    verificarCtors(ast,tipos);
+    return {ast,tipos,src,tipoTxt};
+  }
+
+  /* comprobaciones estáticas de constructores y efectos */
+  function recorrer(e,f){
+    if(!e||typeof e!=='object')return;
+    if(Array.isArray(e)){e.forEach(x=>recorrer(x,f));return;}
+    if(e.nodo)f(e);
+    for(const k in e){if(k==='pos')continue;const v=e[k];if(v&&typeof v==='object')recorrer(v,f);}
+  }
+  function verificarCtors(ast,tp){
+    const pat=p=>{
+      if(!p)return;
+      if(p.p==='con'){
+        const c=tp.ctors[p.k];
+        if(!c)err('Error: constructor desconocido: '+p.k);
+        if(c.aridad===0&&p.arg)err('Error: el constructor '+p.k+' no lleva argumentos');
+        if(c.aridad===1&&!p.arg)err('Error: el constructor '+p.k+' espera un argumento (use «'+p.k+' _» si no importa)');
+        pat(p.arg);
+      }
+      if(p.p==='cons'){pat(p.h);pat(p.t);}
+      if(p.p==='tup')p.xs.forEach(pat);
+    };
+    recorrer(ast,n=>{
+      if(n.nodo==='Con'){
+        const c=tp.ctors[n.k];
+        if(!c)err('Error: constructor desconocido: '+n.k);
+        if(c.aridad===0&&n.arg)err('Error: el constructor '+n.k+' no lleva argumentos');
+        if(c.aridad===1&&!n.arg)err('Error: el constructor '+n.k+' espera un argumento');
+      }
+      if(n.nodo==='Match')n.casos.forEach(c=>pat(c.pat));
+      if(n.nodo==='Perform'&&!tp.efectos[n.op])err('Error: efecto no declarado: '+n.op+' (declárelo con «effect '+n.op+' : … -> …»)');
+      if(n.nodo==='Handle')n.ops.forEach(o=>{if(!tp.efectos[o.op])err('Error: efecto no declarado: '+o.op);});
+    });
+  }
+
+  /* ---------- valores y presentación ---------- */
+  const UNIT={t:'unit'},NIL={t:'nil'};
+  function mostrar(v,fl){
+    switch(v&&v.t||typeof v){
+      case 'number':return String(v);
+      case 'boolean':return String(v);
+      case 'string':return JSON.stringify(v);
+      case 'unit':return '()';
+      case 'nil':return '[]';
+      case 'cons':{const xs=[];let c=v;while(c.t==='cons'){xs.push(mostrar(c.h));c=c.tl;}return '['+xs.join(', ')+']';}
+      case 'tup':return '('+v.es.map(x=>mostrar(x)).join(', ')+')';
+      case 'con':{if(v.arg===null||v.arg===undefined)return v.k;const a=mostrar(v.arg);return v.k+' '+((v.arg.t==='con'&&v.arg.arg!==null&&v.arg.arg!==undefined)||v.arg.t==='tup'?(v.arg.t==='tup'?a:'('+a+')'):a);}
+      case 'reg':return '{ '+Object.keys(v.campos).map(k=>k+' = '+mostrar(v.campos[k])).join(', ')+' }';
+      case 'loc':return 'ℓ'+v.l;
+      case 'clo':return '<fun>';
+      case 'prim':return '<primitiva '+v.nombre+'>';
+      case 'cont':return '<continuación>';
+      default:return String(v);
+    }
+  }
+  function igual(a,b){
+    if(a&&b&&typeof a==='object'&&typeof b==='object'){
+      if(a.t!==b.t)return false;
+      switch(a.t){
+        case 'unit':case 'nil':return true;
+        case 'cons':return igual(a.h,b.h)&&igual(a.tl,b.tl);
+        case 'tup':return a.es.length===b.es.length&&a.es.every((x,k)=>igual(x,b.es[k]));
+        case 'con':return a.k===b.k&&((!a.arg&&!b.arg)||(a.arg&&b.arg&&igual(a.arg,b.arg)));
+        case 'reg':return Object.keys(a.campos).every(k=>igual(a.campos[k],b.campos[k]));
+        case 'loc':return a.l===b.l;
+        default:return false;
+      }
+    }
+    return a===b;
+  }
+  const tipoDe=v=>typeof v==='number'?'int':typeof v==='boolean'?'bool':typeof v==='string'?'string':v&&v.t==='clo'?'una función':v&&v.t==='unit'?'unit':v&&v.t==='cons'||v&&v.t==='nil'?'una lista':v&&v.t==='tup'?'una tupla':v&&v.t==='loc'?'una referencia':'otro valor';
+
+  function lookup(env,n){for(let e=env;e;e=e.p)if(e.n===n)return e;return null;}
+  function vars(env){const vistos=new Set(),out=[];for(let e=env;e;e=e.p){if(!vistos.has(e.n)){vistos.add(e.n);out.push(e);}}return out.reverse();}
+
+  /* variables libres de una expresión (para dibujar lo que captura una clausura) */
+  function libres(e,lig,out){
+    if(!e||typeof e!=='object')return;
+    switch(e.nodo){
+      case 'Var':if(!lig.has(e.nombre))out.add(e.nombre);return;
+      case 'Fun':{const l=new Set(lig);l.add(e.param);libres(e.cuerpo,l,out);return;}
+      case 'Let':{libres(e.valor,lig,out);const l=new Set(lig);l.add(e.nombre);libres(e.cuerpo,l,out);return;}
+      case 'LetRec':{const l=new Set(lig);l.add(e.nombre);libres(e.valor,l,out);libres(e.cuerpo,l,out);return;}
+      case 'Match':{libres(e.escrutinio,lig,out);e.casos.forEach(c=>{const l=new Set(lig);ligaPat(c.pat,l);libres(c.cuerpo,l,out);});return;}
+      case 'Handle':{libres(e.cuerpo,lig,out);if(e.ret){const l=new Set(lig);l.add(e.ret.x);libres(e.ret.e,l,out);}e.ops.forEach(o=>{const l=new Set(lig);ligaPat(o.pat,l);l.add(o.k);libres(o.e,l,out);});return;}
+      default:for(const k in e){if(k==='pos'||k==='nodo')continue;const v=e[k];if(Array.isArray(v))v.forEach(x=>libres(x&&x.e?x.e:x,lig,out));else if(v&&typeof v==='object')libres(v,lig,out);}
+    }
+  }
+  function ligaPat(p,s){
+    if(!p)return;
+    if(p.p==='var')s.add(p.n);
+    else if(p.p==='con')ligaPat(p.arg,s);
+    else if(p.p==='cons'){ligaPat(p.h,s);ligaPat(p.t,s);}
+    else if(p.p==='tup')p.xs.forEach(x=>ligaPat(x,s));
+  }
+  function coincide(p,v,env){
+    switch(p.p){
+      case 'wild':return env;
+      case 'var':return {n:p.n,v,p:env};
+      case 'num':return v===p.n?env:undefined;
+      case 'str':return v===p.s?env:undefined;
+      case 'bool':return v===p.b?env:undefined;
+      case 'unit':return v&&v.t==='unit'?env:undefined;
+      case 'nil':return v&&v.t==='nil'?env:undefined;
+      case 'cons':{if(!v||v.t!=='cons')return undefined;const e1=coincide(p.h,v.h,env);return e1!==undefined?coincide(p.t,v.tl,e1):undefined;}
+      case 'tup':{if(!v||v.t!=='tup'||v.es.length!==p.xs.length)return undefined;let e=env;for(let j=0;j<p.xs.length;j++){e=coincide(p.xs[j],v.es[j],e);if(e===undefined)return undefined;}return e;}
+      case 'con':{if(!v||v.t!=='con'||v.k!==p.k)return undefined;return p.arg?coincide(p.arg,v.arg,env):env;}
+    }
+    return undefined;
+  }
+
+  /* ---------- la máquina: control, entorno, continuación y almacén ---------- */
+  function ejecutar(prog,opts){
+    opts=opts||{};
+    const limite=opts.limite||400000;
+    const sigma=new Map();let sigLoc=0;
+    const eventos=[],salida=[];let pasos=0,idHandle=0,ultimaPos=null;
+    const prims={
+      cabeza:{t:'prim',nombre:'cabeza',f:v=>{if(!v||v.t!=='cons')err('Error: cabeza de una lista vacía');return v.h;}},
+      cola:{t:'prim',nombre:'cola',f:v=>{if(!v||v.t!=='cons')err('Error: cola de una lista vacía');return v.tl;}},
+      es_vacia:{t:'prim',nombre:'es_vacia',f:v=>v&&v.t==='nil'},
+      imprimir:{t:'prim',nombre:'imprimir',f:v=>{salida.push(typeof v==='string'?v:mostrar(v));eventos.push({tipo:'imprimir',texto:mostrar(v),i:eventos.length,almacen:copiarAlmacen(),pos:ultimaPos});return UNIT;}}
+    };
+    function copiarAlmacen(){const a=[];sigma.forEach((v,l)=>a.push({l,v}));return a;}
+    const snapEnv=env=>vars(env).map(e=>({n:e.n,v:e.v}));
+    function evento(tipo,extra){
+      if(!opts.registrar)return;
+      eventos.push(Object.assign({tipo,i:eventos.length,almacen:copiarAlmacen()},extra));
+    }
+    function binop(op,a,b){
+      const num=()=>{if(typeof a!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(a));if(typeof b!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(b));};
+      switch(op){
+        case '+':num();return a+b;case '-':num();return a-b;case '*':num();return a*b;
+        case '/':num();if(b===0)err('Error: división por cero');return Math.trunc(a/b);
+        case '%':num();if(b===0)err('Error: división por cero');return a%b;
+        case '<':num();return a<b;case '<=':num();return a<=b;case '>':num();return a>b;case '>=':num();return a>=b;
+        case '==':return igual(a,b);case '!=':return !igual(a,b);
+        case '^':if(typeof a!=='string')err('Error de tipo: se esperaba string y llegó '+tipoDe(a));if(typeof b!=='string')err('Error de tipo: se esperaba string y llegó '+tipoDe(b));return a+b;
+      }
+      err('Error: operador desconocido '+op);
+    }
+    const exigeBool=v=>{if(typeof v!=='boolean')err('Error de tipo: se esperaba bool y llegó '+tipoDe(v));};
+
+    let c=prog.ast,env=null,kont=null,v,modo='ev';
+    try{
+    for(;;){
+      if(++pasos>limite)err('Error: el programa no termina (se superó el límite de '+limite+' pasos)');
+      if(modo==='ev'){
+        if(c.pos)ultimaPos=c.pos;
+        switch(c.nodo){
+          case 'Num':v=c.n;modo='ap';break;
+          case 'Bool':v=c.b;modo='ap';break;
+          case 'Str':v=c.s;modo='ap';break;
+          case 'Unit':v=UNIT;modo='ap';break;
+          case 'Nil':v=NIL;modo='ap';break;
+          case 'Var':{const b=lookup(env,c.nombre);if(b)v=b.v;else if(prims[c.nombre])v=prims[c.nombre];else err('Error: variable no ligada: '+c.nombre);modo='ap';break;}
+          case 'Op':
+            if(c.op==='&&'||c.op==='||'){kont={f:'logico',c,env,next:kont};c=c.izq;}
+            else{kont={f:'opL',c,env,next:kont};c=c.izq;}
+            break;
+          case 'Not':kont={f:'not',next:kont};c=c.e;break;
+          case 'Neg':kont={f:'neg',next:kont};c=c.e;break;
+          case 'If':kont={f:'if',c,env,next:kont};c=c.cond;break;
+          case 'Let':kont={f:'let',c,env,next:kont};c=c.valor;break;
+          case 'LetRec':{
+            if(c.valor.nodo!=='Fun')err('Error: «let rec» necesita una función a la derecha del «=»');
+            const nodo={n:c.nombre,v:null,p:env};
+            nodo.v={t:'clo',param:c.valor.param,cuerpo:c.valor.cuerpo,env:nodo};
+            env=nodo;c=c.cuerpo;break;
+          }
+          case 'Fun':v={t:'clo',param:c.param,cuerpo:c.cuerpo,env};modo='ap';break;
+          case 'App':kont={f:'appF',c,env,next:kont};c=c.fn;break;
+          case 'Cons':kont={f:'consH',c,env,next:kont};c=c.cabeza;break;
+          case 'Tupla':kont={f:'tup',c,env,vals:[],next:kont};c=c.es[0];break;
+          case 'Con':if(c.arg){kont={f:'con',c,next:kont};c=c.arg;}else{v={t:'con',k:c.k,arg:null};modo='ap';}break;
+          case 'Match':kont={f:'match',c,env,next:kont};c=c.escrutinio;break;
+          case 'Reg':if(!c.campos.length){v={t:'reg',campos:{}};modo='ap';}else{kont={f:'reg',c,env,vals:[],next:kont};c=c.campos[0].e;}break;
+          case 'Campo':kont={f:'campo',c,next:kont};c=c.e;break;
+          case 'Ref':kont={f:'ref',c,env,next:kont};c=c.e;break;
+          case 'Deref':kont={f:'deref',c,env,next:kont};c=c.e;break;
+          case 'Asig':kont={f:'asigL',c,env,next:kont};c=c.ref;break;
+          case 'Seq':kont={f:'seq',c,env,next:kont};c=c.a;break;
+          case 'Perform':kont={f:'perform',c,env,next:kont};c=c.arg;break;
+          case 'Handle':kont={f:'handle',h:c,env,id:++idHandle,linea:lineaDe(prog.src,c.pos[0]),next:kont};c=c.cuerpo;break;
+          default:err('Error: expresión desconocida '+c.nodo);
+        }
+        continue;
+      }
+      /* modo «ap»: el valor v se entrega a la continuación */
+      if(!kont)return {valor:v,sigma,eventos,salida,pasos};
+      const fr=kont;kont=fr.next;
+      switch(fr.f){
+        case 'logico':
+          exigeBool(v);
+          if(fr.c.op==='&&'?v===false:v===true){/* cortocircuito: v ya es el resultado */}
+          else{c=fr.c.der;env=fr.env;modo='ev';}
+          break;
+        case 'opL':kont={f:'opR',op:fr.c.op,izq:v,next:kont};c=fr.c.der;env=fr.env;modo='ev';break;
+        case 'opR':v=binop(fr.op,fr.izq,v);break;
+        case 'not':exigeBool(v);v=!v;break;
+        case 'neg':if(typeof v!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(v));v=-v;break;
+        case 'if':exigeBool(v);c=v?fr.c.entonces:fr.c.sino;env=fr.env;modo='ev';break;
+        case 'let':env={n:fr.c.nombre,v,p:fr.env};c=fr.c.cuerpo;modo='ev';break;
+        case 'appF':kont={f:'appA',fn:v,pos:fr.c.pos,next:kont};c=fr.c.arg;env=fr.env;modo='ev';break;
+        case 'appA':{
+          const fn=fr.fn,a=v;
+          if(fn&&fn.t==='clo'){env={n:fn.param,v:a,p:fn.env};c=fn.cuerpo;modo='ev';}
+          else if(fn&&fn.t==='prim'){v=fn.f(a);}
+          else if(fn&&fn.t==='cont'){
+            evento('reanudar',{valor:a,pos:fr.pos,handle:fn.hfr.id,linea:fn.hfr.linea});
+            let nk={...fn.hfr,next:kont};
+            for(let j=fn.seg.length-1;j>=0;j--)nk={...fn.seg[j],next:nk};
+            kont=nk;v=a;
+          }
+          else err('Error de tipo: se esperaba una función y llegó '+tipoDe(fn));
+          break;
+        }
+        case 'consH':kont={f:'consT',h:v,next:kont};c=fr.c.cola;env=fr.env;modo='ev';break;
+        case 'consT':if(!v||(v.t!=='cons'&&v.t!=='nil'))err('Error de tipo: se esperaba una lista y llegó '+tipoDe(v));v={t:'cons',h:fr.h,tl:v};break;
+        case 'tup':{
+          const vals=fr.vals.concat([v]);
+          if(vals.length<fr.c.es.length){kont={...fr,vals,next:kont};c=fr.c.es[vals.length];env=fr.env;modo='ev';}
+          else v={t:'tup',es:vals};
+          break;
+        }
+        case 'con':v={t:'con',k:fr.c.k,arg:v};break;
+        case 'match':{
+          let hallado=null;
+          for(const caso of fr.c.casos){const e2=coincide(caso.pat,v,fr.env);if(e2!==undefined){hallado={e2,caso};break;}}
+          if(!hallado)err('Error: ningún caso del match acepta el valor '+mostrar(v));
+          env=hallado.e2;c=hallado.caso.cuerpo;modo='ev';
+          break;
+        }
+        case 'reg':{
+          const vals=fr.vals.concat([v]);
+          if(vals.length<fr.c.campos.length){kont={...fr,vals,next:kont};c=fr.c.campos[vals.length].e;env=fr.env;modo='ev';}
+          else{const o={};fr.c.campos.forEach((f,j)=>o[f.n]=vals[j]);v={t:'reg',campos:o};}
+          break;
+        }
+        case 'campo':if(!v||v.t!=='reg')err('Error de tipo: se esperaba un registro y llegó '+tipoDe(v));if(!(fr.c.campo in v.campos))err('Error: el registro no tiene el campo '+fr.c.campo);v=v.campos[fr.c.campo];break;
+        case 'ref':{
+          const l=sigLoc++;sigma.set(l,v);const r={t:'loc',l};
+          evento('ref',{loc:l,valor:v,env:snapEnv(fr.env),pos:fr.c.pos});
+          v=r;break;
+        }
+        case 'deref':
+          if(!v||v.t!=='loc')err('Error de tipo: se esperaba una referencia y llegó '+tipoDe(v));
+          {const l=v.l;v=sigma.get(l);evento('deref',{loc:l,valor:v,env:snapEnv(fr.env),pos:fr.c.pos});}
+          break;
+        case 'asigL':
+          if(!v||v.t!=='loc')err('Error de tipo: se esperaba una referencia y llegó '+tipoDe(v));
+          kont={f:'asigR',loc:v.l,c:fr.c,env:fr.env,next:kont};c=fr.c.valor;env=fr.env;modo='ev';break;
+        case 'asigR':{
+          const antes=sigma.get(fr.loc);sigma.set(fr.loc,v);
+          evento('asig',{loc:fr.loc,valor:v,antes,env:snapEnv(fr.env),pos:fr.c.pos});
+          v=UNIT;break;
+        }
+        case 'seq':c=fr.c.b;env=fr.env;modo='ev';break;
+        case 'perform':{
+          const op=fr.c.op;
+          const seg=[];let k=kont,hfr=null;
+          while(k){if(k.f==='handle'&&k.h.ops.some(o=>o.op===op)){hfr=k;break;}seg.push(k);k=k.next;}
+          if(!hfr)err('Error: efecto sin manejador: '+op);
+          const clausula=hfr.h.ops.find(o=>o.op===op);
+          evento('perform',{op,valor:v,handle:hfr.id,linea:hfr.linea,pos:fr.c.pos,profundidad:seg.filter(f=>f.f==='handle').length});
+          const kv={t:'cont',seg,hfr};
+          let e2=coincide(clausula.pat,v,hfr.env);
+          if(e2===undefined)err('Error: el argumento del efecto '+op+' no coincide con el patrón');
+          env={n:clausula.k,v:kv,p:e2};
+          kont=hfr.next;c=clausula.e;modo='ev';
+          break;
+        }
+        case 'handle':{
+          const r=fr.h.ret;
+          evento('retorno',{valor:v,handle:fr.id,linea:fr.linea});
+          if(r){env={n:r.x,v,p:fr.env};c=r.e;modo='ev';}
+          break;
+        }
+        default:err('Error interno: marco desconocido '+fr.f);
+      }
+    }
+    }catch(e){if(e instanceof CeibaError)e.parcial={sigma,eventos,salida,pasos};throw e;}
+  }
+  function lineaDe(src,pos){let n=1;for(let j=0;j<pos&&j<src.length;j++)if(src[j]==='\n')n++;return n;}
+
+  /* ---------- exhaustividad y redundancia (Maranget, 2007) ---------- */
+  const SBOOL=[{n:'true',ar:0},{n:'false',ar:0}],SUNIT=[{n:'()',ar:0}],SLISTA=[{n:'[]',ar:0},{n:'::',ar:2}];
+  const W={w:true};
+  const C=(n,args,sig)=>({n,args,sig});
+  function aPat(p,tp){
+    switch(p.p){
+      case 'var':case 'wild':return W;
+      case 'num':return C(String(p.n),[],null);
+      case 'str':return C(JSON.stringify(p.s),[],null);
+      case 'bool':return C(String(p.b),[],SBOOL);
+      case 'unit':return C('()',[],SUNIT);
+      case 'nil':return C('[]',[],SLISTA);
+      case 'cons':return C('::',[aPat(p.h,tp),aPat(p.t,tp)],SLISTA);
+      case 'tup':return C('(,)',p.xs.map(x=>aPat(x,tp)),[{n:'(,)',ar:p.xs.length}]);
+      case 'con':{
+        const info=tp.ctors[p.k],t=tp.tipos[info.tipo];
+        const sig=t.ctors.map(c=>({n:c.n,ar:c.carga?1:0}));
+        return C(p.k,p.arg?[aPat(p.arg,tp)]:[],sig);
+      }
+    }
+    return W;
+  }
+  const comodines=n=>Array.from({length:n},()=>W);
+  function especializar(filas,c,ar){
+    const out=[];
+    for(const f of filas){
+      const h=f[0];
+      if(h.w)out.push(comodines(ar).concat(f.slice(1)));
+      else if(h.n===c)out.push(h.args.concat(f.slice(1)));
+    }
+    return out;
+  }
+  const porDefecto=filas=>filas.filter(f=>f[0].w).map(f=>f.slice(1));
+  function cabezas(filas){const m=new Map();for(const f of filas)if(!f[0].w&&!m.has(f[0].n))m.set(f[0].n,f[0]);return m;}
+  function util(filas,q){
+    if(!q.length)return filas.length===0;
+    const h=q[0];
+    if(!h.w){const ar=h.args.length;return util(especializar(filas,h.n,ar),h.args.concat(q.slice(1)));}
+    const hs=cabezas(filas);
+    let sig=null;for(const x of hs.values())if(x.sig){sig=x.sig;break;}
+    if(sig&&sig.every(s=>hs.has(s.n)))return sig.some(s=>util(especializar(filas,s.n,s.ar),comodines(s.ar).concat(q.slice(1))));
+    return util(porDefecto(filas),q.slice(1));
+  }
+  /* un vector de patrones que ningún caso cubre, o null si todo está cubierto */
+  function testigo(filas,n){
+    if(n===0)return filas.length===0?[]:null;
+    const hs=cabezas(filas);
+    let sig=null;for(const x of hs.values())if(x.sig){sig=x.sig;break;}
+    if(sig&&sig.every(s=>hs.has(s.n))){
+      for(const s of sig){
+        const r=testigo(especializar(filas,s.n,s.ar),s.ar+n-1);
+        if(r)return [C(s.n,r.slice(0,s.ar),sig)].concat(r.slice(s.ar));
+      }
+      return null;
+    }
+    const r=testigo(porDefecto(filas),n-1);
+    if(!r)return null;
+    let p=W;
+    if(sig){const falta=sig.find(s=>!hs.has(s.n));p=C(falta.n,comodines(falta.ar),sig);}
+    return [p].concat(r);
+  }
+  function patTxt(p,prec){
+    if(p.w)return '_';
+    const a=p.args;
+    if(p.n==='::'){const s=patTxt(a[0],1)+' :: '+patTxt(a[1],0);return prec>0?'('+s+')':s;}
+    if(p.n==='(,)')return '('+a.map(x=>patTxt(x,0)).join(', ')+')';
+    if(!a.length)return p.n;
+    const s=p.n+' '+(a[0].w||!a[0].args.length||a[0].n==='(,)'?patTxt(a[0],2):'('+patTxt(a[0],0)+')');
+    return prec>1?'('+s+')':s;
+  }
+  /* analiza todos los «match» de un programa: caso por caso, qué falta y qué sobra */
+  function analizar(prog){
+    const res=[];
+    recorrer(prog.ast,n=>{
+      if(n.nodo!=='Match')return;
+      const pats=n.casos.map(c=>aPat(c.pat,prog.tipos));
+      const redundantes=[];
+      pats.forEach((p,j)=>{if(!util(pats.slice(0,j).map(x=>[x]),[p]))redundantes.push(j);});
+      const t=testigo(pats.map(x=>[x]),1);
+      /* firma de la cabeza, para dibujar qué constructores cubre cada caso */
+      let sig=null;for(const p of pats)if(!p.w&&p.sig){sig=p.sig;break;}
+      const cubre=sig?sig.map(s=>{
+        const filas=pats.map((p,j)=>({p,j})).filter(x=>x.p.w||x.p.n===s.n);
+        const completo=!testigo(especializar(pats.map(x=>[x]),s.n,s.ar),s.ar);
+        return {n:s.n,ar:s.ar,estado:completo?'completo':(filas.some(x=>!x.p.w)?'parcial':'falta'),casos:filas.map(x=>x.j)};
+      }):null;
+      res.push({linea:lineaDe(prog.src,n.pos[0]),pos:n.pos,casos:n.casos.map((c,j)=>({texto:prog.src.slice(c.pat.pos[0],c.pat.pos[1]),redundante:redundantes.includes(j)})),exhaustivo:!t,faltante:t?patTxt(t[0],0):null,sig:cubre});
+    });
+    return res;
+  }
+
+  return {CeibaError,parse,ejecutar,mostrar,analizar,lexer,libres,vars,lookup,tipoTxt:null,KW};
+})();
+
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const EJ={
+cont:`let crear_contador () =
+  let c = ref 0 in
+  fun () -> c := !c + 1; !c
+
+let a = crear_contador ()
+let b = crear_contador ()
+
+a (); a (); b (); a ()`,
+alias:`let a = ref 1
+let b = a
+let c = ref !a
+
+b := 5;
+(!a, !b, !c)`,
+frr:`let f x y =
+  x := !x + 1;
+  y := !y + 1;
+  !x + !y
+
+let r = ref 0
+
+f r r`,
+frs:`let f x y =
+  x := !x + 1;
+  y := !y + 1;
+  !x + !y
+
+let r = ref 0
+let s = ref 0
+
+f r s`,
+comp:`let agregar l n = l := n :: !l
+
+let lista = ref []
+
+agregar lista 1;
+agregar lista 2;
+!lista`,
+par:`let crear () =
+  let c = ref 0 in
+  ((fun () -> c := !c + 1), (fun () -> !c))
+
+match crear () with
+| (incrementar, leer) -> incrementar (); incrementar (); leer ()`};
+  let datos=null,k=0;
+  const visible=n=>n&&n[0]!=='_';
+  function capturas(clo){
+    const out=new Set();Ceiba.libres(clo.cuerpo,new Set([clo.param]),out);
+    const r=[];
+    out.forEach(n=>{const b=Ceiba.lookup(clo.env,n);if(b&&b.v&&b.v.t==='loc')r.push({n,l:b.v.l});});
+    return r;
+  }
+  function describir(ev,src){
+    const sn=ev.pos?src.slice(ev.pos[0],ev.pos[1]):'';
+    const cell='ℓ'+ev.loc;
+    if(ev.tipo==='ref')return {corto:sn+' → '+cell,largo:`<code>${ESC(sn)}</code> reserva la celda <b>${cell}</b> y guarda en ella <b>${ESC(Ceiba.mostrar(ev.valor))}</b>; el valor de la expresión es la dirección ${cell}, no el contenido.`};
+    if(ev.tipo==='deref')return {corto:sn+' = '+Ceiba.mostrar(ev.valor),largo:`<code>${ESC(sn)}</code> lee la celda <b>${cell}</b> y devuelve <b>${ESC(Ceiba.mostrar(ev.valor))}</b>. El almacén no cambia.`};
+    if(ev.tipo==='asig')return {corto:sn,largo:`<code>${ESC(sn)}</code> escribe <b>${ESC(Ceiba.mostrar(ev.valor))}</b> en la celda <b>${cell}</b> (antes tenía ${ESC(Ceiba.mostrar(ev.antes))}) y devuelve <code>()</code>. Todo nombre que apunta a ${cell} ve el cambio.`};
+    return {corto:'imprimir '+ev.texto,largo:`<code>imprimir</code> escribe <b>${ESC(ev.texto)}</b> en la salida.`};
+  }
+  function dibujar(ev,src){
+    const W=720,P='l121';
+    const almacen=ev?ev.almacen:[];
+    const filas=[];
+    if(ev){
+      ev.env.filter(e=>visible(e.n)).forEach(e=>{
+        const v=e.v;
+        if(v&&v.t==='loc')filas.push({n:e.n,tipo:'loc',l:v.l});
+        else if(v&&v.t==='clo'){const c=capturas(v);filas.push({n:e.n,tipo:'clo',caps:c});}
+        else filas.push({n:e.n,tipo:'val',txt:Ceiba.mostrar(v)});
+      });
+    }
+    let y=52;const pos=[];
+    filas.forEach(f=>{f.y=y;y+=34;if(f.caps)f.caps.forEach(c=>{c.y=y;y+=24;});});
+    const celdas=almacen.map((c,i)=>({l:c.l,v:c.v,y:50+i*52}));
+    const H=Math.max(y,50+celdas.length*52)+22;
+    const toc=ev?ev.loc:null;
+    const alcanza=l=>filas.filter(f=>(f.tipo==='loc'&&f.l===l)||(f.caps||[]).some(c=>c.l===l)).map(f=>f.n);
+    let s=`<svg viewBox="0 0 ${W} ${H}" style="min-width:560px;max-width:${W*1.2}px" role="img" aria-label="${ESC(celdas.length?celdas.map(c=>'Celda ℓ'+c.l+' con '+Ceiba.mostrar(c.v)+(alcanza(c.l).length?', alcanzada por '+alcanza(c.l).join(' y '):'')).join('. '):'El almacén está vacío.')}">`;
+    s+=`<defs><marker id="${P}-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="${P}-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>`;
+    s+=`<text x="16" y="26" style="font:700 11px var(--f-display);letter-spacing:.08em;fill:var(--muted)">ENTORNO ρ (nombres)</text>`;
+    s+=`<text x="470" y="26" style="font:700 11px var(--f-display);letter-spacing:.08em;fill:var(--muted)">ALMACÉN σ (celdas)</text>`;
+    s+=`<rect x="8" y="34" width="344" height="${H-44}" rx="10" style="fill:none;stroke:var(--line);stroke-dasharray:4 4"/>`;
+    s+=`<rect x="458" y="34" width="250" height="${H-44}" rx="10" style="fill:none;stroke:var(--line);stroke-dasharray:4 4"/>`;
+    const yc={};celdas.forEach(c=>yc[c.l]=c.y+19);
+    function flecha(x1,y1,l,hot){
+      const y2=yc[l];if(y2===undefined)return '';
+      return `<path d="M${x1} ${y1} C ${x1+60} ${y1}, ${450-60} ${y2}, 470 ${y2}" style="fill:none;stroke:${hot?'var(--accent)':'var(--muted)'};stroke-width:${hot?2.4:1.5}" marker-end="url(#${P}-${hot?'a':'m'})"/>`;
+    }
+    filas.forEach(f=>{
+      const hot=f.tipo==='loc'&&f.l===toc;
+      s+=`<text x="20" y="${f.y+5}" style="font:${hot?700:600} 13px var(--f-mono);fill:var(--ink)">${ESC(f.n)}</text>`;
+      if(f.tipo==='loc'){
+        s+=`<text x="150" y="${f.y+5}" style="font:500 12px var(--f-mono);fill:var(--muted)">ℓ${f.l}</text>`+flecha(340,f.y,f.l,hot);
+      }else if(f.tipo==='clo'){
+        s+=`<rect x="130" y="${f.y-12}" width="96" height="24" rx="6" style="fill:var(--c-tra-s);stroke:var(--c-tra)"/><text x="178" y="${f.y+4}" text-anchor="middle" style="font:600 11px var(--f-display);fill:var(--ink)">clausura</text>`;
+        if(!f.caps.length)s+=`<text x="238" y="${f.y+4}" style="font:500 11px var(--f-display);fill:var(--muted)">sin celdas</text>`;
+        f.caps.forEach(c=>{
+          const h2=c.l===toc;
+          s+=`<text x="150" y="${c.y+5}" style="font:500 12px var(--f-mono);fill:var(--muted)">captura ${ESC(c.n)} = ℓ${c.l}</text>`+flecha(340,c.y,c.l,h2);
+        });
+      }else{
+        s+=`<text x="150" y="${f.y+5}" style="font:500 12px var(--f-mono);fill:var(--ink)">${ESC(f.txt)}</text>`;
+      }
+    });
+    celdas.forEach(c=>{
+      const hot=c.l===toc;
+      s+=`<rect x="470" y="${c.y}" width="226" height="38" rx="8" style="fill:${hot?'var(--accent-soft)':'var(--c-fis-s)'};stroke:${hot?'var(--accent)':'var(--c-fis)'};stroke-width:${hot?2.6:1.4}"/>`;
+      s+=`<text x="484" y="${c.y+24}" style="font:700 13px var(--f-mono);fill:var(--ink)">ℓ${c.l}</text>`;
+      s+=`<text x="530" y="${c.y+24}" style="font:600 13px var(--f-mono);fill:var(--ink)">${ESC(Ceiba.mostrar(c.v).slice(0,22))}</text>`;
+    });
+    if(!celdas.length)s+=`<text x="580" y="${Math.round(H/2)}" text-anchor="middle" style="font:500 12px var(--f-display);fill:var(--muted)">vacío</text>`;
+    return s+'</svg>';
+  }
+  function pintar(){
+    const n=datos.eventos.length;
+    q('#l121-k').max=n;q('#l121-k').value=k;q('#l121-ko').textContent=k+' de '+n;
+    q('#l121-ant').disabled=k<=0;q('#l121-sig').disabled=k>=n;q('#l121-fin').disabled=k>=n;
+    const src=datos.src;
+    const ev=k>0?datos.eventos[k-1]:null;
+    q('#l121-g').innerHTML=dibujar(ev,src);
+    q('#l121-evs').innerHTML=datos.eventos.map((e,i)=>`<li><button type="button" data-i="${i+1}" class="${i<k?'hecho':''}" ${i+1===k?'aria-current="step"':''}>${i+1}. ${ESC(describir(e,src).corto)}</button></li>`).join('');
+    q('#l121-evs').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{k=+b.dataset.i;pintar();}));
+    let m;
+    if(!n)m=datos.error?'':'Este programa no usa referencias: no hay celdas que mirar. Agrega un <code>ref</code>.';
+    else if(!ev)m=`Antes de empezar el almacén está vacío. Hay ${n} operaciones con celdas; avanza con «Siguiente paso».`;
+    else{
+      const l=ev.loc,quien=ev.tipo==='imprimir'?[]:ev.env.filter(e=>visible(e.n)&&e.v&&(e.v.t==='loc'&&e.v.l===l||e.v.t==='clo'&&capturas(e.v).some(c=>c.l===l))).map(e=>e.n);
+      m=describir(ev,src).largo;
+      if(ev.tipo!=='imprimir')m+=quien.length?` Las alcanzan: <b>${quien.map(ESC).join(', ')}</b>${quien.length>1?' (un alias: dos formas de llegar a la misma celda)':''}.`:' Todavía ningún nombre guarda su dirección.';
+    }
+    if(datos.error&&k>=n)m+=` <b class="warn">${ESC(datos.error)}</b>`;
+    else if(k>=n&&datos.valor!==undefined)m+=` El programa termina y vale <b>${ESC(datos.valor)}</b>.`;
+    q('#l121-out span').innerHTML=m;
+    q('#l121-sal').textContent=datos.salida.length?'salida: '+datos.salida.join(' '):'';
+  }
+  function correr(){
+    const src=q('#l121-src').value;
+    let prog;
+    try{prog=Ceiba.parse(src);}catch(e){
+      datos={eventos:[],salida:[],src,error:e.message};k=0;pintar();q('#l121-out span').innerHTML='<b class="warn">'+ESC(e.message)+'</b>';return;
+    }
+    try{const r=Ceiba.ejecutar(prog,{registrar:true});datos={eventos:r.eventos,salida:r.salida,src,valor:Ceiba.mostrar(r.valor)};}
+    catch(e){const p=e.parcial||{eventos:[],salida:[]};datos={eventos:p.eventos,salida:p.salida,src,error:e.message};}
+    k=Math.min(Math.max(k,1),datos.eventos.length);
+    pintar();
+  }
+  function cargar(){q('#l121-src').value=EJ[q('#l121-sel').value];k=1;correr();}
+  q('#l121-sel').addEventListener('change',cargar);
+  let t=null;q('#l121-src').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(correr,300);});
+  q('#l121-k').addEventListener('input',e=>{k=+e.target.value;pintar();});
+  q('#l121-ant').addEventListener('click',()=>{if(k>0){k--;pintar();}});
+  q('#l121-sig').addEventListener('click',()=>{if(k<datos.eventos.length){k++;pintar();}});
+  q('#l121-fin').addEventListener('click',()=>{k=datos.eventos.length;pintar();});
+  cargar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="12-lab-2"]');
+  const q=s=>raiz.querySelector(s);
+  /* Ceiba 0.8: analizador, máquina con almacén y manejadores de efectos, y exhaustividad de patrones.
+   Se inserta tal cual dentro de cada laboratorio (cada uno trae su propia copia). */
+const Ceiba=(function(){
+  class CeibaError extends Error{}
+  const err=m=>{throw new CeibaError(m);};
+  const KW=new Set(['let','rec','in','fun','if','then','else','match','with','type','of','effect','perform','handle','return','true','false','not','ref']);
+
+  /* ---------- analizador léxico ---------- */
+  function lexer(src){
+    const T=[];let i=0,line=1,ls=0;
+    const push=(t,v,pos,end)=>T.push({t,v,pos,end,col:pos-ls,line});
+    while(i<src.length){
+      const c=src[i];
+      if(c==='\n'){i++;line++;ls=i;continue;}
+      if(c===' '||c==='\t'||c==='\r'){i++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      const s=i;
+      if(/[0-9]/.test(c)){while(i<src.length&&/[0-9]/.test(src[i]))i++;push('num',parseInt(src.slice(s,i),10),s,i);continue;}
+      if(c==='"'){
+        i++;let v='';
+        while(i<src.length&&src[i]!=='"'){
+          if(src[i]==='\\'){i++;const e=src[i];v+=e==='n'?'\n':e==='t'?'\t':e;i++;}
+          else{if(src[i]==='\n')err('Error de sintaxis: cadena sin cerrar (línea '+line+')');v+=src[i++];}
+        }
+        if(i>=src.length)err('Error de sintaxis: cadena sin cerrar (línea '+line+')');
+        i++;push('str',v,s,i);continue;
+      }
+      if(c==="'"&&/[a-z_]/.test(src[i+1]||'')){i++;while(i<src.length&&/[A-Za-z0-9_']/.test(src[i]))i++;push('tv',src.slice(s,i),s,i);continue;}
+      if(/[A-Za-z_]/.test(c)){
+        while(i<src.length&&/[A-Za-z0-9_']/.test(src[i]))i++;
+        const w=src.slice(s,i);
+        if(w==='_')push('sym','_',s,i);
+        else if(KW.has(w))push('kw',w,s,i);
+        else if(/[A-Z]/.test(w[0]))push('Con',w,s,i);
+        else push('id',w,s,i);
+        continue;
+      }
+      const dos=src.slice(i,i+2);
+      if(['::',':=','==','!=','<=','>=','&&','||','->'].includes(dos)){i+=2;push('sym',dos,s,i);continue;}
+      if('()[]{},;:=<>+-*/%^|!._'.includes(c)){i++;push('sym',c,s,i);continue;}
+      err('Error de sintaxis: carácter inesperado «'+c+'» (línea '+line+')');
+    }
+    T.push({t:'eof',v:'',pos:src.length,end:src.length,col:0,line});
+    return T;
+  }
+
+  /* ---------- analizador sintáctico ---------- */
+  function parse(src){
+    const T=lexer(src);
+    let i=0,itemStart=0,col0=true,lastEnd=0;
+    const tipos={tipos:{},ctors:{},efectos:{},campos:{}};
+    const inicia=t=>t.t==='id'||t.t==='Con'||t.t==='num'||t.t==='str'||(t.t==='kw'&&['let','type','effect','fun','if','match','handle','perform','ref','not','true','false'].includes(t.v))||(t.t==='sym'&&['(','[','{','!','-'].includes(t.v));
+    const ABIERTO=new Set([';',',','(','[','{','=','->','|',':=','::','+','-','*','/','%','^','==','!=','<','<=','>','>=','&&','||',':','!','.']);
+    const KABIERTO=new Set(['in','then','else','with','of','let','rec','fun','match','if','handle','perform','not','return','type','effect','ref']);
+    const sigue=()=>{const p=T[i-1];return p&&((p.t==='sym'&&ABIERTO.has(p.v))||(p.t==='kw'&&KABIERTO.has(p.v)));};
+    const cur=()=>{const t=T[i];return(col0&&i>itemStart&&t.col===0&&inicia(t)&&!sigue())?{t:'eof',v:'',pos:t.pos,end:t.pos,line:t.line,corte:true}:t;};
+    const nxt=()=>{const t=cur();if(t.t!=='eof'){lastEnd=t.end;i++;}return t;};
+    const es=(t,v)=>{const k=cur();return k.t===t&&(v===undefined||k.v===v);};
+    const esS=v=>es('sym',v), esK=v=>es('kw',v);
+    const donde=t=>t.t==='eof'?'el fin del programa':'«'+(t.t==='str'?'"'+t.v+'"':t.v)+'» (línea '+t.line+')';
+    const exp=(t,v,que)=>{if(!es(t,v))err('Error de sintaxis: se esperaba '+(que||'«'+v+'»')+' y llegó '+donde(cur()));return nxt();};
+    const N=(nodo,p,ini)=>{const n=Object.assign({nodo},p);if(ini!==undefined)n.pos=[ini,lastEnd];return n;};
+
+    /* tipos (se leen y se guardan; el intérprete no los comprueba) */
+    function pTipo(){
+      let t=pTProd();
+      if(esS('->')){nxt();const c=pTipo();return {f:'fun',a:t,b:c};}
+      return t;
+    }
+    function pTProd(){
+      const xs=[pTPost()];
+      while(esS('*')){nxt();xs.push(pTPost());}
+      return xs.length>1?{f:'tup',xs}:xs[0];
+    }
+    function pTPost(){
+      let t=pTAtom();
+      while(es('id')){const c=nxt().v;t={f:'ap',c,args:[t]};}
+      return t;
+    }
+    function pTAtom(){
+      if(es('tv'))return {f:'var',n:nxt().v};
+      if(es('id'))return {f:'ap',c:nxt().v,args:[]};
+      if(esS('(')){
+        nxt();const a=pTipo();
+        if(esS(',')){
+          const as=[a];while(esS(',')){nxt();as.push(pTipo());}
+          exp('sym',')');
+          const c=exp('id',undefined,'el nombre de un tipo').v;return {f:'ap',c,args:as};
+        }
+        exp('sym',')');return a;
+      }
+      err('Error de sintaxis: se esperaba un tipo y llegó '+donde(cur()));
+    }
+    function tipoTxt(t){
+      if(!t)return '';
+      if(t.f==='var')return t.n;
+      if(t.f==='fun')return '('+tipoTxt(t.a)+' -> '+tipoTxt(t.b)+')';
+      if(t.f==='tup')return t.xs.map(tipoTxt).join(' * ');
+      if(t.f==='ap'){if(!t.args.length)return t.c;if(t.args.length===1)return tipoTxt(t.args[0])+' '+t.c;return '('+t.args.map(tipoTxt).join(', ')+') '+t.c;}
+      return '?';
+    }
+
+    function pTypeDecl(){
+      exp('kw','type');
+      let params=[];
+      if(es('tv'))params=[nxt().v];
+      else if(esS('(')&&T[i+1].t==='tv'){nxt();params.push(nxt().v);while(esS(',')){nxt();params.push(exp('tv',undefined,'una variable de tipo').v);}exp('sym',')');}
+      const nombre=exp('id',undefined,'el nombre del tipo').v;
+      exp('sym','=');
+      if(esS('{')){
+        nxt();const campos=[];
+        while(!esS('}')){
+          const f=exp('id',undefined,'el nombre de un campo').v;exp('sym',':');const t=pTipo();
+          campos.push({n:f,t});
+          if(esS(',')||esS(';'))nxt();else break;
+        }
+        exp('sym','}');
+        tipos.tipos[nombre]={nombre,params,registro:campos};
+        campos.forEach(c=>tipos.campos[c.n]=nombre);
+        return;
+      }
+      if(esS('|'))nxt();
+      const cs=[];
+      for(;;){
+        const k=exp('Con',undefined,'el nombre de un constructor').v;
+        let carga=null;
+        if(esK('of')){nxt();carga=pTipo();}
+        if(tipos.ctors[k]&&tipos.ctors[k].tipo!==nombre){/* el último nombre gana, como en ML */}
+        cs.push({n:k,carga});
+        if(esS('|'))nxt();else break;
+      }
+      tipos.tipos[nombre]={nombre,params,ctors:cs};
+      cs.forEach(c=>tipos.ctors[c.n]={tipo:nombre,carga:c.carga,aridad:c.carga?1:0,params});
+    }
+    function pEffectDecl(){
+      exp('kw','effect');
+      const op=exp('Con',undefined,'el nombre del efecto').v;
+      exp('sym',':');const ft=pTipo();
+      if(ft.f!=='fun')err('Error de sintaxis: un efecto se declara con un tipo de función, por ejemplo «effect '+op+' : unit -> int»');
+      tipos.efectos[op]={arg:ft.a,res:ft.b};
+    }
+
+    /* patrones */
+    function pPat(){
+      const ini=cur().pos;
+      const h=pPatApp();
+      if(esS('::')){nxt();const t=pPat();return {p:'cons',h,t,pos:[ini,lastEnd]};}
+      return h;
+    }
+    function pPatApp(){
+      const ini=cur().pos;
+      if(es('Con')){
+        const k=nxt().v;let arg=null;
+        if(empiezaPatAtom())arg=pPatAtom();
+        return {p:'con',k,arg,pos:[ini,lastEnd]};
+      }
+      return pPatAtom();
+    }
+    function empiezaPatAtom(){const t=cur();return t.t==='num'||t.t==='str'||t.t==='id'||t.t==='Con'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&['(','[','_','-'].includes(t.v));}
+    function pPatAtom(){
+      const ini=cur().pos;const t=cur();
+      const R=o=>Object.assign(o,{pos:[ini,lastEnd]});
+      if(t.t==='sym'&&t.v==='_'){nxt();return R({p:'wild'});}
+      if(t.t==='id'){nxt();return R({p:'var',n:t.v});}
+      if(t.t==='num'){nxt();return R({p:'num',n:t.v});}
+      if(t.t==='sym'&&t.v==='-'&&T[i+1].t==='num'){nxt();const n=nxt().v;return R({p:'num',n:-n});}
+      if(t.t==='str'){nxt();return R({p:'str',s:t.v});}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){nxt();return R({p:'bool',b:t.v==='true'});}
+      if(t.t==='Con'){nxt();return R({p:'con',k:t.v,arg:null});}
+      if(t.t==='sym'&&t.v==='('){
+        nxt();
+        if(esS(')')){nxt();return R({p:'unit'});}
+        const a=pPat();
+        if(esS(',')){const xs=[a];while(esS(',')){nxt();xs.push(pPat());}exp('sym',')');return R({p:'tup',xs});}
+        exp('sym',')');a.pos=[ini,lastEnd];return a;
+      }
+      if(t.t==='sym'&&t.v==='['){
+        nxt();
+        if(esS(']')){nxt();return R({p:'nil'});}
+        const xs=[pPat()];while(esS(',')){nxt();xs.push(pPat());}exp('sym',']');
+        let r={p:'nil',pos:[lastEnd-1,lastEnd]};
+        for(let j=xs.length-1;j>=0;j--)r={p:'cons',h:xs[j],t:r,pos:[ini,lastEnd]};
+        return r;
+      }
+      err('Error de sintaxis: se esperaba un patrón y llegó '+donde(t));
+    }
+
+    /* expresiones */
+    const empiezaAtom=()=>{const t=cur();return t.t==='num'||t.t==='str'||t.t==='id'||t.t==='Con'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&['(','[','{','!'].includes(t.v));};
+    const empiezaExpr=()=>{const t=cur();return empiezaAtom()||(t.t==='kw'&&['let','fun','if','match','handle','not','ref','perform'].includes(t.v))||(t.t==='sym'&&t.v==='-');};
+    function pExpr(){return pSeq();}
+    function pSeq(){
+      const ini=cur().pos;
+      const a=pAsig();
+      if(esS(';')){nxt();if(!empiezaExpr())return a;const b=pSeq();return N('Seq',{a,b},ini);}
+      return a;
+    }
+    function pAsig(){
+      const ini=cur().pos;const l=pOr();
+      if(esS(':=')){nxt();const r=pOr();return N('Asig',{ref:l,valor:r},ini);}
+      return l;
+    }
+    function pOr(){const l=pAnd();if(esS('||')){nxt();return N('Op',{op:'||',izq:l,der:pOr()});}return l;}
+    function pAnd(){const l=pCmp();if(esS('&&')){nxt();return N('Op',{op:'&&',izq:l,der:pAnd()});}return l;}
+    function pCmp(){
+      const l=pCons();const t=cur();
+      if(t.t==='sym'&&['==','!=','<','<=','>','>='].includes(t.v)){nxt();const r=pCons();return N('Op',{op:t.v,izq:l,der:r});}
+      return l;
+    }
+    function pCons(){const l=pAdd();if(esS('::')){nxt();return N('Cons',{cabeza:l,cola:pCons()});}return l;}
+    function pAdd(){
+      let l=pMul();
+      for(;;){const t=cur();if(t.t==='sym'&&(t.v==='+'||t.v==='-'||t.v==='^')){nxt();l=N('Op',{op:t.v,izq:l,der:pMul()});}else return l;}
+    }
+    function pMul(){
+      let l=pUna();
+      for(;;){const t=cur();if(t.t==='sym'&&(t.v==='*'||t.v==='/'||t.v==='%')){nxt();l=N('Op',{op:t.v,izq:l,der:pUna()});}else return l;}
+    }
+    function pUna(){
+      if(esK('not')){nxt();return N('Not',{e:pUna()});}
+      if(esS('-')){nxt();return N('Neg',{e:pUna()});}
+      return pApp();
+    }
+    function pApp(){
+      const ini=cur().pos;
+      if(esK('perform')){
+        nxt();const op=exp('Con',undefined,'el nombre del efecto').v;
+        if(!empiezaAtom())err('Error de sintaxis: «perform '+op+'» necesita un argumento, por ejemplo perform '+op+' ()');
+        const arg=pPostAtom();return N('Perform',{op,arg},ini);
+      }
+      if(esK('ref')){nxt();if(!empiezaAtom())err('Error de sintaxis: «ref» necesita un valor inicial');const e=pPostAtom();return N('Ref',{e},ini);}
+      let f;
+      if(es('Con')){
+        const k=nxt().v;let arg=null;
+        if(empiezaAtom())arg=pPostAtom();
+        f=N('Con',{k,arg},ini);
+        return f;
+      }
+      f=pPostAtom();
+      while(empiezaAtom()){const a=pPostAtom();f=N('App',{fn:f,arg:a},ini);}
+      return f;
+    }
+    function pPostAtom(){
+      const ini=cur().pos;
+      let a=pAtom();
+      while(esS('.')&&T[i+1].t==='id'){nxt();const c=nxt().v;a=N('Campo',{e:a,campo:c},ini);}
+      return a;
+    }
+    function pParam(){
+      if(es('id'))return {n:nxt().v};
+      if(esS('_')){nxt();return {n:'_'};}
+      if(esS('(')){
+        nxt();
+        if(esS(')')){nxt();return {n:'_u'};}
+        const n=exp('id',undefined,'un parámetro').v;
+        if(esS(':')){nxt();pTipo();}
+        exp('sym',')');return {n};
+      }
+      err('Error de sintaxis: se esperaba un parámetro y llegó '+donde(cur()));
+    }
+    const empiezaParam=()=>es('id')||esS('_')||esS('(');
+    function funDe(params,cuerpo){let r=cuerpo;for(let j=params.length-1;j>=0;j--)r=N('Fun',{param:params[j].n,cuerpo:r});return r;}
+    function pAtom(){
+      const ini=cur().pos;const t=cur();
+      if(t.t==='num'){nxt();return N('Num',{n:t.v});}
+      if(t.t==='str'){nxt();return N('Str',{s:t.v});}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){nxt();return N('Bool',{b:t.v==='true'});}
+      if(t.t==='id'){nxt();return N('Var',{nombre:t.v},ini);}
+      if(t.t==='Con'){nxt();return N('Con',{k:t.v,arg:null},ini);}
+      if(t.t==='sym'&&t.v==='!'){nxt();const e=pPostAtom();return N('Deref',{e},ini);}
+      if(t.t==='sym'&&t.v==='('){
+        nxt();
+        if(esS(')')){nxt();return N('Unit',{});}
+        const e=pExpr();
+        if(esS(':')){nxt();pTipo();}
+        if(esS(',')){const es_=[e];while(esS(',')){nxt();es_.push(pExpr());}exp('sym',')');return N('Tupla',{es:es_},ini);}
+        exp('sym',')');return e;
+      }
+      if(t.t==='sym'&&t.v==='['){
+        nxt();
+        if(esS(']')){nxt();return N('Nil',{});}
+        const xs=[pExpr()];while(esS(',')){nxt();xs.push(pExpr());}exp('sym',']');
+        let r=N('Nil',{});for(let j=xs.length-1;j>=0;j--)r=N('Cons',{cabeza:xs[j],cola:r});
+        return r;
+      }
+      if(t.t==='sym'&&t.v==='{'){
+        nxt();const campos=[];
+        while(!esS('}')){
+          const f=exp('id',undefined,'el nombre de un campo').v;exp('sym','=');const e=pExpr();campos.push({n:f,e});
+          if(esS(','))nxt();else break;
+        }
+        exp('sym','}');return N('Reg',{campos},ini);
+      }
+      if(t.t==='kw'){
+        if(t.v==='let'){
+          nxt();const rec=esK('rec');if(rec)nxt();
+          const nombre=exp('id',undefined,'el nombre que se liga').v;
+          const ps=[];while(empiezaParam())ps.push(pParam());
+          if(esS(':')){nxt();pTipo();}
+          exp('sym','=');const v0=pExpr();exp('kw','in');const cuerpo=pExpr();
+          const valor=funDe(ps,v0);
+          return rec?N('LetRec',{nombre,valor,cuerpo},ini):N('Let',{nombre,valor,cuerpo},ini);
+        }
+        if(t.v==='fun'){
+          nxt();const ps=[];while(empiezaParam())ps.push(pParam());
+          if(!ps.length)err('Error de sintaxis: «fun» necesita al menos un parámetro');
+          exp('sym','->');return funDe(ps,pExpr());
+        }
+        if(t.v==='if'){
+          nxt();const cond=pExpr();exp('kw','then');const entonces=pExpr();
+          if(!esK('else'))err('Error de sintaxis: en Ceiba el «if» siempre lleva «else» (se esperaba «else» y llegó '+donde(cur())+')');
+          nxt();const sino=pExpr();return N('If',{cond,entonces,sino},ini);
+        }
+        if(t.v==='match'){
+          nxt();const escrutinio=pExpr();exp('kw','with');if(esS('|'))nxt();
+          const casos=[];
+          for(;;){const pat=pPat();exp('sym','->');const cuerpo=pExpr();casos.push({pat,cuerpo});if(esS('|'))nxt();else break;}
+          return N('Match',{escrutinio,casos},ini);
+        }
+        if(t.v==='handle'){
+          nxt();const cuerpo=pExpr();exp('kw','with');if(esS('|'))nxt();
+          let ret=null;const ops=[];
+          for(;;){
+            if(esK('return')){nxt();const p=pParam();exp('sym','->');ret={x:p.n,e:pExpr()};}
+            else{
+              const op=exp('Con',undefined,'«return» o el nombre de un efecto').v;
+              const pat=pPatAtom();const k=pParam().n;exp('sym','->');
+              ops.push({op,pat,k,e:pExpr()});
+            }
+            if(esS('|'))nxt();else break;
+          }
+          return N('Handle',{cuerpo,ret,ops},ini);
+        }
+        if(t.v==='not'||t.v==='ref'||t.v==='perform')return pApp();
+      }
+      err('Error de sintaxis: llegó '+donde(t)+' donde se esperaba una expresión');
+    }
+
+    /* programa: declaraciones sin «in» y una expresión final; una línea en la primera columna empieza una pieza nueva */
+    const items=[];let final=null;
+    while(T[i].t!=='eof'){
+      itemStart=i;
+      if(esK('type')){pTypeDecl();continue;}
+      if(esK('effect')){pEffectDecl();continue;}
+      if(esK('let')){
+        const ini=cur().pos;nxt();const rec=esK('rec');if(rec)nxt();
+        const nombre=exp('id',undefined,'el nombre que se liga').v;
+        const ps=[];while(empiezaParam())ps.push(pParam());
+        if(esS(':')){nxt();pTipo();}
+        exp('sym','=');const v0=pExpr();
+        const valor=funDe(ps,v0);
+        if(esK('in')){nxt();col0=false;const cuerpo=pExpr();final=rec?N('LetRec',{nombre,valor,cuerpo},ini):N('Let',{nombre,valor,cuerpo},ini);break;}
+        items.push({rec,nombre,valor});continue;
+      }
+      final=pExpr();
+      if(!es('eof'))err('Error de sintaxis: sobra '+donde(cur())+' después de la expresión final');
+      break;
+    }
+    col0=false;
+    if(T[i].t!=='eof')err('Error de sintaxis: sobra '+donde(T[i])+' después de la expresión final');
+    if(!final)final=N('Unit',{});
+    let ast=final;
+    for(let j=items.length-1;j>=0;j--){const it=items[j];ast=it.rec?N('LetRec',{nombre:it.nombre,valor:it.valor,cuerpo:ast}):N('Let',{nombre:it.nombre,valor:it.valor,cuerpo:ast});}
+    verificarCtors(ast,tipos);
+    return {ast,tipos,src,tipoTxt};
+  }
+
+  /* comprobaciones estáticas de constructores y efectos */
+  function recorrer(e,f){
+    if(!e||typeof e!=='object')return;
+    if(Array.isArray(e)){e.forEach(x=>recorrer(x,f));return;}
+    if(e.nodo)f(e);
+    for(const k in e){if(k==='pos')continue;const v=e[k];if(v&&typeof v==='object')recorrer(v,f);}
+  }
+  function verificarCtors(ast,tp){
+    const pat=p=>{
+      if(!p)return;
+      if(p.p==='con'){
+        const c=tp.ctors[p.k];
+        if(!c)err('Error: constructor desconocido: '+p.k);
+        if(c.aridad===0&&p.arg)err('Error: el constructor '+p.k+' no lleva argumentos');
+        if(c.aridad===1&&!p.arg)err('Error: el constructor '+p.k+' espera un argumento (use «'+p.k+' _» si no importa)');
+        pat(p.arg);
+      }
+      if(p.p==='cons'){pat(p.h);pat(p.t);}
+      if(p.p==='tup')p.xs.forEach(pat);
+    };
+    recorrer(ast,n=>{
+      if(n.nodo==='Con'){
+        const c=tp.ctors[n.k];
+        if(!c)err('Error: constructor desconocido: '+n.k);
+        if(c.aridad===0&&n.arg)err('Error: el constructor '+n.k+' no lleva argumentos');
+        if(c.aridad===1&&!n.arg)err('Error: el constructor '+n.k+' espera un argumento');
+      }
+      if(n.nodo==='Match')n.casos.forEach(c=>pat(c.pat));
+      if(n.nodo==='Perform'&&!tp.efectos[n.op])err('Error: efecto no declarado: '+n.op+' (declárelo con «effect '+n.op+' : … -> …»)');
+      if(n.nodo==='Handle')n.ops.forEach(o=>{if(!tp.efectos[o.op])err('Error: efecto no declarado: '+o.op);});
+    });
+  }
+
+  /* ---------- valores y presentación ---------- */
+  const UNIT={t:'unit'},NIL={t:'nil'};
+  function mostrar(v,fl){
+    switch(v&&v.t||typeof v){
+      case 'number':return String(v);
+      case 'boolean':return String(v);
+      case 'string':return JSON.stringify(v);
+      case 'unit':return '()';
+      case 'nil':return '[]';
+      case 'cons':{const xs=[];let c=v;while(c.t==='cons'){xs.push(mostrar(c.h));c=c.tl;}return '['+xs.join(', ')+']';}
+      case 'tup':return '('+v.es.map(x=>mostrar(x)).join(', ')+')';
+      case 'con':{if(v.arg===null||v.arg===undefined)return v.k;const a=mostrar(v.arg);return v.k+' '+((v.arg.t==='con'&&v.arg.arg!==null&&v.arg.arg!==undefined)||v.arg.t==='tup'?(v.arg.t==='tup'?a:'('+a+')'):a);}
+      case 'reg':return '{ '+Object.keys(v.campos).map(k=>k+' = '+mostrar(v.campos[k])).join(', ')+' }';
+      case 'loc':return 'ℓ'+v.l;
+      case 'clo':return '<fun>';
+      case 'prim':return '<primitiva '+v.nombre+'>';
+      case 'cont':return '<continuación>';
+      default:return String(v);
+    }
+  }
+  function igual(a,b){
+    if(a&&b&&typeof a==='object'&&typeof b==='object'){
+      if(a.t!==b.t)return false;
+      switch(a.t){
+        case 'unit':case 'nil':return true;
+        case 'cons':return igual(a.h,b.h)&&igual(a.tl,b.tl);
+        case 'tup':return a.es.length===b.es.length&&a.es.every((x,k)=>igual(x,b.es[k]));
+        case 'con':return a.k===b.k&&((!a.arg&&!b.arg)||(a.arg&&b.arg&&igual(a.arg,b.arg)));
+        case 'reg':return Object.keys(a.campos).every(k=>igual(a.campos[k],b.campos[k]));
+        case 'loc':return a.l===b.l;
+        default:return false;
+      }
+    }
+    return a===b;
+  }
+  const tipoDe=v=>typeof v==='number'?'int':typeof v==='boolean'?'bool':typeof v==='string'?'string':v&&v.t==='clo'?'una función':v&&v.t==='unit'?'unit':v&&v.t==='cons'||v&&v.t==='nil'?'una lista':v&&v.t==='tup'?'una tupla':v&&v.t==='loc'?'una referencia':'otro valor';
+
+  function lookup(env,n){for(let e=env;e;e=e.p)if(e.n===n)return e;return null;}
+  function vars(env){const vistos=new Set(),out=[];for(let e=env;e;e=e.p){if(!vistos.has(e.n)){vistos.add(e.n);out.push(e);}}return out.reverse();}
+
+  /* variables libres de una expresión (para dibujar lo que captura una clausura) */
+  function libres(e,lig,out){
+    if(!e||typeof e!=='object')return;
+    switch(e.nodo){
+      case 'Var':if(!lig.has(e.nombre))out.add(e.nombre);return;
+      case 'Fun':{const l=new Set(lig);l.add(e.param);libres(e.cuerpo,l,out);return;}
+      case 'Let':{libres(e.valor,lig,out);const l=new Set(lig);l.add(e.nombre);libres(e.cuerpo,l,out);return;}
+      case 'LetRec':{const l=new Set(lig);l.add(e.nombre);libres(e.valor,l,out);libres(e.cuerpo,l,out);return;}
+      case 'Match':{libres(e.escrutinio,lig,out);e.casos.forEach(c=>{const l=new Set(lig);ligaPat(c.pat,l);libres(c.cuerpo,l,out);});return;}
+      case 'Handle':{libres(e.cuerpo,lig,out);if(e.ret){const l=new Set(lig);l.add(e.ret.x);libres(e.ret.e,l,out);}e.ops.forEach(o=>{const l=new Set(lig);ligaPat(o.pat,l);l.add(o.k);libres(o.e,l,out);});return;}
+      default:for(const k in e){if(k==='pos'||k==='nodo')continue;const v=e[k];if(Array.isArray(v))v.forEach(x=>libres(x&&x.e?x.e:x,lig,out));else if(v&&typeof v==='object')libres(v,lig,out);}
+    }
+  }
+  function ligaPat(p,s){
+    if(!p)return;
+    if(p.p==='var')s.add(p.n);
+    else if(p.p==='con')ligaPat(p.arg,s);
+    else if(p.p==='cons'){ligaPat(p.h,s);ligaPat(p.t,s);}
+    else if(p.p==='tup')p.xs.forEach(x=>ligaPat(x,s));
+  }
+  function coincide(p,v,env){
+    switch(p.p){
+      case 'wild':return env;
+      case 'var':return {n:p.n,v,p:env};
+      case 'num':return v===p.n?env:undefined;
+      case 'str':return v===p.s?env:undefined;
+      case 'bool':return v===p.b?env:undefined;
+      case 'unit':return v&&v.t==='unit'?env:undefined;
+      case 'nil':return v&&v.t==='nil'?env:undefined;
+      case 'cons':{if(!v||v.t!=='cons')return undefined;const e1=coincide(p.h,v.h,env);return e1!==undefined?coincide(p.t,v.tl,e1):undefined;}
+      case 'tup':{if(!v||v.t!=='tup'||v.es.length!==p.xs.length)return undefined;let e=env;for(let j=0;j<p.xs.length;j++){e=coincide(p.xs[j],v.es[j],e);if(e===undefined)return undefined;}return e;}
+      case 'con':{if(!v||v.t!=='con'||v.k!==p.k)return undefined;return p.arg?coincide(p.arg,v.arg,env):env;}
+    }
+    return undefined;
+  }
+
+  /* ---------- la máquina: control, entorno, continuación y almacén ---------- */
+  function ejecutar(prog,opts){
+    opts=opts||{};
+    const limite=opts.limite||400000;
+    const sigma=new Map();let sigLoc=0;
+    const eventos=[],salida=[];let pasos=0,idHandle=0,ultimaPos=null;
+    const prims={
+      cabeza:{t:'prim',nombre:'cabeza',f:v=>{if(!v||v.t!=='cons')err('Error: cabeza de una lista vacía');return v.h;}},
+      cola:{t:'prim',nombre:'cola',f:v=>{if(!v||v.t!=='cons')err('Error: cola de una lista vacía');return v.tl;}},
+      es_vacia:{t:'prim',nombre:'es_vacia',f:v=>v&&v.t==='nil'},
+      imprimir:{t:'prim',nombre:'imprimir',f:v=>{salida.push(typeof v==='string'?v:mostrar(v));eventos.push({tipo:'imprimir',texto:mostrar(v),i:eventos.length,almacen:copiarAlmacen(),pos:ultimaPos});return UNIT;}}
+    };
+    function copiarAlmacen(){const a=[];sigma.forEach((v,l)=>a.push({l,v}));return a;}
+    const snapEnv=env=>vars(env).map(e=>({n:e.n,v:e.v}));
+    function evento(tipo,extra){
+      if(!opts.registrar)return;
+      eventos.push(Object.assign({tipo,i:eventos.length,almacen:copiarAlmacen()},extra));
+    }
+    function binop(op,a,b){
+      const num=()=>{if(typeof a!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(a));if(typeof b!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(b));};
+      switch(op){
+        case '+':num();return a+b;case '-':num();return a-b;case '*':num();return a*b;
+        case '/':num();if(b===0)err('Error: división por cero');return Math.trunc(a/b);
+        case '%':num();if(b===0)err('Error: división por cero');return a%b;
+        case '<':num();return a<b;case '<=':num();return a<=b;case '>':num();return a>b;case '>=':num();return a>=b;
+        case '==':return igual(a,b);case '!=':return !igual(a,b);
+        case '^':if(typeof a!=='string')err('Error de tipo: se esperaba string y llegó '+tipoDe(a));if(typeof b!=='string')err('Error de tipo: se esperaba string y llegó '+tipoDe(b));return a+b;
+      }
+      err('Error: operador desconocido '+op);
+    }
+    const exigeBool=v=>{if(typeof v!=='boolean')err('Error de tipo: se esperaba bool y llegó '+tipoDe(v));};
+
+    let c=prog.ast,env=null,kont=null,v,modo='ev';
+    try{
+    for(;;){
+      if(++pasos>limite)err('Error: el programa no termina (se superó el límite de '+limite+' pasos)');
+      if(modo==='ev'){
+        if(c.pos)ultimaPos=c.pos;
+        switch(c.nodo){
+          case 'Num':v=c.n;modo='ap';break;
+          case 'Bool':v=c.b;modo='ap';break;
+          case 'Str':v=c.s;modo='ap';break;
+          case 'Unit':v=UNIT;modo='ap';break;
+          case 'Nil':v=NIL;modo='ap';break;
+          case 'Var':{const b=lookup(env,c.nombre);if(b)v=b.v;else if(prims[c.nombre])v=prims[c.nombre];else err('Error: variable no ligada: '+c.nombre);modo='ap';break;}
+          case 'Op':
+            if(c.op==='&&'||c.op==='||'){kont={f:'logico',c,env,next:kont};c=c.izq;}
+            else{kont={f:'opL',c,env,next:kont};c=c.izq;}
+            break;
+          case 'Not':kont={f:'not',next:kont};c=c.e;break;
+          case 'Neg':kont={f:'neg',next:kont};c=c.e;break;
+          case 'If':kont={f:'if',c,env,next:kont};c=c.cond;break;
+          case 'Let':kont={f:'let',c,env,next:kont};c=c.valor;break;
+          case 'LetRec':{
+            if(c.valor.nodo!=='Fun')err('Error: «let rec» necesita una función a la derecha del «=»');
+            const nodo={n:c.nombre,v:null,p:env};
+            nodo.v={t:'clo',param:c.valor.param,cuerpo:c.valor.cuerpo,env:nodo};
+            env=nodo;c=c.cuerpo;break;
+          }
+          case 'Fun':v={t:'clo',param:c.param,cuerpo:c.cuerpo,env};modo='ap';break;
+          case 'App':kont={f:'appF',c,env,next:kont};c=c.fn;break;
+          case 'Cons':kont={f:'consH',c,env,next:kont};c=c.cabeza;break;
+          case 'Tupla':kont={f:'tup',c,env,vals:[],next:kont};c=c.es[0];break;
+          case 'Con':if(c.arg){kont={f:'con',c,next:kont};c=c.arg;}else{v={t:'con',k:c.k,arg:null};modo='ap';}break;
+          case 'Match':kont={f:'match',c,env,next:kont};c=c.escrutinio;break;
+          case 'Reg':if(!c.campos.length){v={t:'reg',campos:{}};modo='ap';}else{kont={f:'reg',c,env,vals:[],next:kont};c=c.campos[0].e;}break;
+          case 'Campo':kont={f:'campo',c,next:kont};c=c.e;break;
+          case 'Ref':kont={f:'ref',c,env,next:kont};c=c.e;break;
+          case 'Deref':kont={f:'deref',c,env,next:kont};c=c.e;break;
+          case 'Asig':kont={f:'asigL',c,env,next:kont};c=c.ref;break;
+          case 'Seq':kont={f:'seq',c,env,next:kont};c=c.a;break;
+          case 'Perform':kont={f:'perform',c,env,next:kont};c=c.arg;break;
+          case 'Handle':kont={f:'handle',h:c,env,id:++idHandle,linea:lineaDe(prog.src,c.pos[0]),next:kont};c=c.cuerpo;break;
+          default:err('Error: expresión desconocida '+c.nodo);
+        }
+        continue;
+      }
+      /* modo «ap»: el valor v se entrega a la continuación */
+      if(!kont)return {valor:v,sigma,eventos,salida,pasos};
+      const fr=kont;kont=fr.next;
+      switch(fr.f){
+        case 'logico':
+          exigeBool(v);
+          if(fr.c.op==='&&'?v===false:v===true){/* cortocircuito: v ya es el resultado */}
+          else{c=fr.c.der;env=fr.env;modo='ev';}
+          break;
+        case 'opL':kont={f:'opR',op:fr.c.op,izq:v,next:kont};c=fr.c.der;env=fr.env;modo='ev';break;
+        case 'opR':v=binop(fr.op,fr.izq,v);break;
+        case 'not':exigeBool(v);v=!v;break;
+        case 'neg':if(typeof v!=='number')err('Error de tipo: se esperaba int y llegó '+tipoDe(v));v=-v;break;
+        case 'if':exigeBool(v);c=v?fr.c.entonces:fr.c.sino;env=fr.env;modo='ev';break;
+        case 'let':env={n:fr.c.nombre,v,p:fr.env};c=fr.c.cuerpo;modo='ev';break;
+        case 'appF':kont={f:'appA',fn:v,pos:fr.c.pos,next:kont};c=fr.c.arg;env=fr.env;modo='ev';break;
+        case 'appA':{
+          const fn=fr.fn,a=v;
+          if(fn&&fn.t==='clo'){env={n:fn.param,v:a,p:fn.env};c=fn.cuerpo;modo='ev';}
+          else if(fn&&fn.t==='prim'){v=fn.f(a);}
+          else if(fn&&fn.t==='cont'){
+            evento('reanudar',{valor:a,pos:fr.pos,handle:fn.hfr.id,linea:fn.hfr.linea});
+            let nk={...fn.hfr,next:kont};
+            for(let j=fn.seg.length-1;j>=0;j--)nk={...fn.seg[j],next:nk};
+            kont=nk;v=a;
+          }
+          else err('Error de tipo: se esperaba una función y llegó '+tipoDe(fn));
+          break;
+        }
+        case 'consH':kont={f:'consT',h:v,next:kont};c=fr.c.cola;env=fr.env;modo='ev';break;
+        case 'consT':if(!v||(v.t!=='cons'&&v.t!=='nil'))err('Error de tipo: se esperaba una lista y llegó '+tipoDe(v));v={t:'cons',h:fr.h,tl:v};break;
+        case 'tup':{
+          const vals=fr.vals.concat([v]);
+          if(vals.length<fr.c.es.length){kont={...fr,vals,next:kont};c=fr.c.es[vals.length];env=fr.env;modo='ev';}
+          else v={t:'tup',es:vals};
+          break;
+        }
+        case 'con':v={t:'con',k:fr.c.k,arg:v};break;
+        case 'match':{
+          let hallado=null;
+          for(const caso of fr.c.casos){const e2=coincide(caso.pat,v,fr.env);if(e2!==undefined){hallado={e2,caso};break;}}
+          if(!hallado)err('Error: ningún caso del match acepta el valor '+mostrar(v));
+          env=hallado.e2;c=hallado.caso.cuerpo;modo='ev';
+          break;
+        }
+        case 'reg':{
+          const vals=fr.vals.concat([v]);
+          if(vals.length<fr.c.campos.length){kont={...fr,vals,next:kont};c=fr.c.campos[vals.length].e;env=fr.env;modo='ev';}
+          else{const o={};fr.c.campos.forEach((f,j)=>o[f.n]=vals[j]);v={t:'reg',campos:o};}
+          break;
+        }
+        case 'campo':if(!v||v.t!=='reg')err('Error de tipo: se esperaba un registro y llegó '+tipoDe(v));if(!(fr.c.campo in v.campos))err('Error: el registro no tiene el campo '+fr.c.campo);v=v.campos[fr.c.campo];break;
+        case 'ref':{
+          const l=sigLoc++;sigma.set(l,v);const r={t:'loc',l};
+          evento('ref',{loc:l,valor:v,env:snapEnv(fr.env),pos:fr.c.pos});
+          v=r;break;
+        }
+        case 'deref':
+          if(!v||v.t!=='loc')err('Error de tipo: se esperaba una referencia y llegó '+tipoDe(v));
+          {const l=v.l;v=sigma.get(l);evento('deref',{loc:l,valor:v,env:snapEnv(fr.env),pos:fr.c.pos});}
+          break;
+        case 'asigL':
+          if(!v||v.t!=='loc')err('Error de tipo: se esperaba una referencia y llegó '+tipoDe(v));
+          kont={f:'asigR',loc:v.l,c:fr.c,env:fr.env,next:kont};c=fr.c.valor;env=fr.env;modo='ev';break;
+        case 'asigR':{
+          const antes=sigma.get(fr.loc);sigma.set(fr.loc,v);
+          evento('asig',{loc:fr.loc,valor:v,antes,env:snapEnv(fr.env),pos:fr.c.pos});
+          v=UNIT;break;
+        }
+        case 'seq':c=fr.c.b;env=fr.env;modo='ev';break;
+        case 'perform':{
+          const op=fr.c.op;
+          const seg=[];let k=kont,hfr=null;
+          while(k){if(k.f==='handle'&&k.h.ops.some(o=>o.op===op)){hfr=k;break;}seg.push(k);k=k.next;}
+          if(!hfr)err('Error: efecto sin manejador: '+op);
+          const clausula=hfr.h.ops.find(o=>o.op===op);
+          evento('perform',{op,valor:v,handle:hfr.id,linea:hfr.linea,pos:fr.c.pos,profundidad:seg.filter(f=>f.f==='handle').length});
+          const kv={t:'cont',seg,hfr};
+          let e2=coincide(clausula.pat,v,hfr.env);
+          if(e2===undefined)err('Error: el argumento del efecto '+op+' no coincide con el patrón');
+          env={n:clausula.k,v:kv,p:e2};
+          kont=hfr.next;c=clausula.e;modo='ev';
+          break;
+        }
+        case 'handle':{
+          const r=fr.h.ret;
+          evento('retorno',{valor:v,handle:fr.id,linea:fr.linea});
+          if(r){env={n:r.x,v,p:fr.env};c=r.e;modo='ev';}
+          break;
+        }
+        default:err('Error interno: marco desconocido '+fr.f);
+      }
+    }
+    }catch(e){if(e instanceof CeibaError)e.parcial={sigma,eventos,salida,pasos};throw e;}
+  }
+  function lineaDe(src,pos){let n=1;for(let j=0;j<pos&&j<src.length;j++)if(src[j]==='\n')n++;return n;}
+
+  /* ---------- exhaustividad y redundancia (Maranget, 2007) ---------- */
+  const SBOOL=[{n:'true',ar:0},{n:'false',ar:0}],SUNIT=[{n:'()',ar:0}],SLISTA=[{n:'[]',ar:0},{n:'::',ar:2}];
+  const W={w:true};
+  const C=(n,args,sig)=>({n,args,sig});
+  function aPat(p,tp){
+    switch(p.p){
+      case 'var':case 'wild':return W;
+      case 'num':return C(String(p.n),[],null);
+      case 'str':return C(JSON.stringify(p.s),[],null);
+      case 'bool':return C(String(p.b),[],SBOOL);
+      case 'unit':return C('()',[],SUNIT);
+      case 'nil':return C('[]',[],SLISTA);
+      case 'cons':return C('::',[aPat(p.h,tp),aPat(p.t,tp)],SLISTA);
+      case 'tup':return C('(,)',p.xs.map(x=>aPat(x,tp)),[{n:'(,)',ar:p.xs.length}]);
+      case 'con':{
+        const info=tp.ctors[p.k],t=tp.tipos[info.tipo];
+        const sig=t.ctors.map(c=>({n:c.n,ar:c.carga?1:0}));
+        return C(p.k,p.arg?[aPat(p.arg,tp)]:[],sig);
+      }
+    }
+    return W;
+  }
+  const comodines=n=>Array.from({length:n},()=>W);
+  function especializar(filas,c,ar){
+    const out=[];
+    for(const f of filas){
+      const h=f[0];
+      if(h.w)out.push(comodines(ar).concat(f.slice(1)));
+      else if(h.n===c)out.push(h.args.concat(f.slice(1)));
+    }
+    return out;
+  }
+  const porDefecto=filas=>filas.filter(f=>f[0].w).map(f=>f.slice(1));
+  function cabezas(filas){const m=new Map();for(const f of filas)if(!f[0].w&&!m.has(f[0].n))m.set(f[0].n,f[0]);return m;}
+  function util(filas,q){
+    if(!q.length)return filas.length===0;
+    const h=q[0];
+    if(!h.w){const ar=h.args.length;return util(especializar(filas,h.n,ar),h.args.concat(q.slice(1)));}
+    const hs=cabezas(filas);
+    let sig=null;for(const x of hs.values())if(x.sig){sig=x.sig;break;}
+    if(sig&&sig.every(s=>hs.has(s.n)))return sig.some(s=>util(especializar(filas,s.n,s.ar),comodines(s.ar).concat(q.slice(1))));
+    return util(porDefecto(filas),q.slice(1));
+  }
+  /* un vector de patrones que ningún caso cubre, o null si todo está cubierto */
+  function testigo(filas,n){
+    if(n===0)return filas.length===0?[]:null;
+    const hs=cabezas(filas);
+    let sig=null;for(const x of hs.values())if(x.sig){sig=x.sig;break;}
+    if(sig&&sig.every(s=>hs.has(s.n))){
+      for(const s of sig){
+        const r=testigo(especializar(filas,s.n,s.ar),s.ar+n-1);
+        if(r)return [C(s.n,r.slice(0,s.ar),sig)].concat(r.slice(s.ar));
+      }
+      return null;
+    }
+    const r=testigo(porDefecto(filas),n-1);
+    if(!r)return null;
+    let p=W;
+    if(sig){const falta=sig.find(s=>!hs.has(s.n));p=C(falta.n,comodines(falta.ar),sig);}
+    return [p].concat(r);
+  }
+  function patTxt(p,prec){
+    if(p.w)return '_';
+    const a=p.args;
+    if(p.n==='::'){const s=patTxt(a[0],1)+' :: '+patTxt(a[1],0);return prec>0?'('+s+')':s;}
+    if(p.n==='(,)')return '('+a.map(x=>patTxt(x,0)).join(', ')+')';
+    if(!a.length)return p.n;
+    const s=p.n+' '+(a[0].w||!a[0].args.length||a[0].n==='(,)'?patTxt(a[0],2):'('+patTxt(a[0],0)+')');
+    return prec>1?'('+s+')':s;
+  }
+  /* analiza todos los «match» de un programa: caso por caso, qué falta y qué sobra */
+  function analizar(prog){
+    const res=[];
+    recorrer(prog.ast,n=>{
+      if(n.nodo!=='Match')return;
+      const pats=n.casos.map(c=>aPat(c.pat,prog.tipos));
+      const redundantes=[];
+      pats.forEach((p,j)=>{if(!util(pats.slice(0,j).map(x=>[x]),[p]))redundantes.push(j);});
+      const t=testigo(pats.map(x=>[x]),1);
+      /* firma de la cabeza, para dibujar qué constructores cubre cada caso */
+      let sig=null;for(const p of pats)if(!p.w&&p.sig){sig=p.sig;break;}
+      const cubre=sig?sig.map(s=>{
+        const filas=pats.map((p,j)=>({p,j})).filter(x=>x.p.w||x.p.n===s.n);
+        const completo=!testigo(especializar(pats.map(x=>[x]),s.n,s.ar),s.ar);
+        return {n:s.n,ar:s.ar,estado:completo?'completo':(filas.some(x=>!x.p.w)?'parcial':'falta'),casos:filas.map(x=>x.j)};
+      }):null;
+      res.push({linea:lineaDe(prog.src,n.pos[0]),pos:n.pos,casos:n.casos.map((c,j)=>({texto:prog.src.slice(c.pat.pos[0],c.pat.pos[1]),redundante:redundantes.includes(j)})),exhaustivo:!t,faltante:t?patTxt(t[0],0):null,sig:cubre});
+    });
+    return res;
+  }
+
+  return {CeibaError,parse,ejecutar,mostrar,analizar,lexer,libres,vars,lookup,tipoTxt:null,KW};
+})();
+
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const LIB=`effect Log : string -> unit
+effect Obtener : unit -> int
+effect Poner : int -> unit
+effect Fallar : string -> int
+
+type 'a resultado = Ok of 'a | Falla of string
+
+let con_registro prog =
+  (handle prog () with
+   | return x -> (fun acc -> (x, acc))
+   | Log m k -> (fun acc -> k () (acc ^ m ^ ";"))) ""
+
+let con_estado inicial prog =
+  (handle prog () with
+   | return x -> (fun s -> (x, s))
+   | Obtener () k -> (fun s -> k s s)
+   | Poner n k -> (fun s -> k () n)) inicial
+
+let con_excepcion prog =
+  handle prog () with
+  | return x -> Ok x
+  | Fallar m k -> Falla m
+`;
+  const PROG=`let programa () =
+  perform Log "empiezo";
+  let x = perform Obtener () in
+  perform Poner (x + 1);
+  perform Log "sumo uno";
+  if x > 3 then perform Fallar "x es muy grande" else x * 10
+`;
+  const NOM={registro:'registro',estado:'estado',excepcion:'excepción'};
+  const FN={registro:'con_registro',estado:'con_estado',excepcion:'con_excepcion'};
+  const COL={registro:['var(--c-fis-s)','var(--c-fis)'],estado:['var(--c-red-s)','var(--c-red)'],excepcion:['var(--c-apl-s)','var(--c-apl)']};
+  q('#l122-lib').textContent=LIB.trim();
+  q('#l122-src').value=PROG;
+  let datos=null,k=0;
+  const capas=()=>['#l122-c1','#l122-c2','#l122-c3'].map(id=>q(id).value).filter(Boolean);
+  function composicion(ls){
+    const ini=q('#l122-ini').value||'0';
+    const llama=(c)=>c==='estado'?FN[c]+' '+ini:FN[c];
+    let e='programa';
+    for(let i=ls.length-1;i>=0;i--){e=llama(ls[i])+' '+(i===ls.length-1?'programa':'(fun () -> '+e+')');}
+    return ls.length?e:'programa ()';
+  }
+  function dibujar(ls,ev){
+    const W=720,n=ls.length,pad=30,top=44;
+    const hProg=64,altInt=hProg+2*18+26;
+    const H=n*pad+altInt+top+96;
+    let s=`<svg viewBox="0 0 ${W} ${H}" style="min-width:560px;max-width:${W*1.2}px" role="img" aria-label="${ESC(n?'Capas de manejadores, de afuera hacia adentro: '+ls.map(c=>NOM[c]).join(', ')+'; en el centro, el programa.':'El programa sin ningún manejador.')}">`;
+    s+=`<defs>${['m:var(--muted)','a:var(--accent)','g:var(--c-enl)','w:var(--c-fis)','p:var(--c-apl)'].map(x=>{const [i,c]=x.split(':');return `<marker id="l122-${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:${c}"/></marker>`;}).join('')}</defs>`;
+    const rects=[];
+    for(let i=0;i<n;i++){
+      const x=10+i*pad,y=top+i*pad,w=W-20-2*i*pad,h=H-top-10-i*pad-(n-i)*0;
+      rects.push({x,y,w,h:h-i*0});
+    }
+    // altura: cada capa cubre hasta el fondo común
+    const fondo=H-14;
+    rects.forEach((r,i)=>{r.h=fondo-r.y-i*10;});
+    ls.forEach((c,i)=>{
+      const r=rects[i];
+      s+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="12" style="fill:${COL[c][0]};stroke:${COL[c][1]};stroke-width:1.6;fill-opacity:.55"/>`;
+      s+=`<text x="${r.x+14}" y="${r.y+20}" style="font:700 12.5px var(--f-mono);fill:var(--ink)">${ESC(FN[c])}${c==='estado'?' '+ESC(q('#l122-ini').value):''}</text>`;
+      s+=`<text x="${r.x+r.w-14}" y="${r.y+20}" text-anchor="end" style="font:600 11px var(--f-display);fill:${COL[c][1]}">capa ${i+1}${i===0?' (la de afuera)':i===n-1?' (la más cercana al programa)':''}</text>`;
+    });
+    const px=W/2-110,py=n?top+n*pad+16:top+10,pw=220;
+    s+=`<rect x="${px}" y="${py}" width="${pw}" height="${hProg}" rx="10" style="fill:var(--card);stroke:var(--ink);stroke-width:1.6"/>`;
+    s+=`<text x="${px+pw/2}" y="${py+26}" text-anchor="middle" style="font:700 13px var(--f-mono);fill:var(--ink)">programa ()</text>`;
+    s+=`<text x="${px+pw/2}" y="${py+46}" text-anchor="middle" style="font:500 11px var(--f-display);fill:var(--muted)">hace perform de los efectos</text>`;
+    if(ev){
+      const mk=ev.tipo==='perform'?'a':ev.tipo==='reanudar'?'g':'w';
+      const col=ev.tipo==='perform'?'var(--accent)':ev.tipo==='reanudar'?'var(--c-enl)':'var(--c-fis)';
+      if(ev.capa>=0&&ev.capa<n){
+        const r=rects[ev.capa];
+        const tx=r.x+90+ (ev.tipo==='perform'?0:40),ty=r.y+30;
+        const sx=px+(ev.tipo==='perform'?60:160),sy=py;
+        // la flecha de perform sube del programa a la capa; la de reanudar baja; la de retorno sube sin pasar por la clausula
+        const a=ev.tipo==='perform'?[sx,sy,tx,ty+4]:[tx,ty+4,sx,sy];
+        s+=`<path d="M${a[0]} ${a[1]} L${a[2]} ${a[3]}" style="fill:none;stroke:${col};stroke-width:2.6;${ev.tipo==='retorno'?'stroke-dasharray:6 4':''}" marker-end="url(#l122-${mk})"/>`;
+        s+=`<text x="${W/2}" y="${H-6}" text-anchor="middle" style="font:700 12px var(--f-mono);fill:var(--ink)">${ESC(ev.etq)}</text>`;
+        // capas que se saltan
+        if(ev.tipo==='perform'){for(let j=n-1;j>ev.capa;j--){const rj=rects[j];s+=`<text x="${rj.x+14}" y="${rj.y+38}" style="font:500 11px var(--f-display);fill:var(--muted)">no maneja ${ESC(ev.op)}: lo deja pasar</text>`;}}
+      }else if(ev.capa<0){
+        s+=`<path d="M${px+pw/2} ${py} L${px+pw/2} ${top-20}" style="fill:none;stroke:var(--c-apl);stroke-width:2.6" marker-end="url(#l122-p)"/>`;
+        s+=`<text x="${px+pw/2+12}" y="${py-12}" style="font:700 12px var(--f-mono);fill:var(--c-apl)">${ESC(ev.etq)}: nadie lo maneja</text>`;
+      }
+    }
+    return s+'</svg>';
+  }
+  function pintar(){
+    const ls=datos.capas,evs=datos.pasos,n=evs.length;
+    q('#l122-k').max=n;q('#l122-k').value=k;q('#l122-ko').textContent=k+' de '+n;
+    q('#l122-ant').disabled=k<=0;q('#l122-sig').disabled=k>=n;q('#l122-fin').disabled=k>=n;
+    const ev=k>0?evs[k-1]:null;
+    q('#l122-g').innerHTML=dibujar(ls,datos.errorSinManejador&&k===n&&n>0&&evs[n-1].capa<0?evs[n-1]:ev);
+    q('#l122-evs').innerHTML=evs.map((e,i)=>`<li><button type="button" data-i="${i+1}" class="${i<k?'hecho':''}" ${i+1===k?'aria-current="step"':''}>${i+1}. ${ESC(e.corto)}</button></li>`).join('');
+    q('#l122-evs').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{k=+b.dataset.i;pintar();}));
+    let m;
+    if(!ev)m=`${n} pasos. Cada <code>perform</code> corta el programa en ese punto y va a buscar, hacia afuera, el manejador más cercano que maneje ese efecto; avanza con «Siguiente paso».`;
+    else m=ev.largo;
+    if(k>=n){
+      if(datos.error)m+=` <b class="warn">${ESC(datos.error)}</b>`;
+      else m+=` <b>Resultado final: ${ESC(datos.valor)}</b>${datos.nota?' '+datos.nota:''}`;
+    }
+    q('#l122-out span').innerHTML=m;
+  }
+  function correr(){
+    const ls=capas(),comp=composicion(ls);
+    q('#l122-comp').textContent=comp;
+    const prog=q('#l122-src').value;
+    const src=LIB+'\n'+prog+'\n'+comp;
+    const lineas=src.split('\n');
+    const capaDeLinea={};
+    lineas.forEach((l,i)=>{if(/\bhandle prog \(\) with/.test(l)){for(let j=i;j>=0;j--){const m=/^let con_(\w+)/.exec(lineas[j]);if(m){capaDeLinea[i+1]=m[1];break;}}}});
+    const kindDe=nom=>nom==='excepcion'?'excepcion':nom;
+    datos={capas:ls,pasos:[],valor:'',error:'',nota:''};
+    let parsed;
+    try{parsed=Ceiba.parse(src);}catch(e){datos.error=e.message;k=0;pintar();q('#l122-out span').innerHTML='<b class="warn">'+ESC(e.message)+'</b>';return;}
+    let r=null,evs=[];
+    try{r=Ceiba.ejecutar(parsed,{registrar:true});evs=r.eventos;datos.valor=Ceiba.mostrar(r.valor);}
+    catch(e){evs=(e.parcial&&e.parcial.eventos)||[];datos.error=e.message;}
+    const idx=nom=>ls.indexOf(kindDe(nom));
+    evs.filter(e=>e.tipo==='perform'||e.tipo==='reanudar'||e.tipo==='retorno').forEach(e=>{
+      const nom=capaDeLinea[e.linea],capa=idx(nom);
+      const v=Ceiba.mostrar(e.valor);
+      let corto,largo,etq,op=e.op;
+      if(e.tipo==='perform'){
+        etq='perform '+op+' '+v;
+        const saltadas=ls.length-1-capa;
+        corto=`perform ${op} ${v} → lo maneja la capa «${NOM[nom]}»`;
+        largo=`El programa hace <code>perform ${ESC(op)} ${ESC(v)}</code>. Se busca hacia afuera el manejador más cercano que maneje ${ESC(op)}: es el de <b>${NOM[nom]}</b>${saltadas>0?`, y se salta${saltadas>1?'n':''} ${saltadas} capa${saltadas>1?'s':''} que no lo manejan${saltadas>0?' (la continuación guarda esos manejadores)':''}`:''}. El programa queda suspendido y corre la cláusula de ${ESC(op)}.`;
+      }else if(e.tipo==='reanudar'){
+        etq='k '+v;corto=`k ${v}: la capa «${NOM[nom]}» reanuda el programa`;
+        largo=`La cláusula llama a <code>k ${ESC(v)}</code>: el programa sigue exactamente después del <code>perform</code>, con ${ESC(v)} como su resultado, y la capa de <b>${NOM[nom]}</b> vuelve a estar instalada alrededor de lo que resta.`;
+      }else{
+        etq='return '+v;corto=`return ${v} en la capa «${NOM[nom]}»`;
+        largo=`El código protegido terminó con <b>${ESC(v)}</b>. Se ejecuta la cláusula <code>return</code> de la capa de <b>${NOM[nom]}</b>, que transforma ese valor.`;
+      }
+      datos.pasos.push({tipo:e.tipo,op,capa,etq,corto,largo});
+    });
+    if(datos.error&&/efecto sin manejador: (\w+)/.test(datos.error)){
+      const o=/efecto sin manejador: (\w+)/.exec(datos.error)[1];
+      datos.errorSinManejador=true;
+      datos.pasos.push({tipo:'perform',op:o,capa:-1,etq:'perform '+o,corto:`perform ${o} → no hay manejador para ${o}`,largo:`El programa hace <code>perform ${ESC(o)}</code> y ninguna de las capas lo maneja: el efecto llega al borde sin respuesta.`});
+    }
+    // comentario sobre el orden de estado y excepción
+    const ie=ls.indexOf('estado'),ix=ls.indexOf('excepcion'),hubo=evs.some(e=>e.tipo==='perform'&&e.op==='Fallar');
+    if(!datos.error&&hubo&&ie>=0&&ix>=0)datos.nota=ix<ie?'La excepción se maneja <b>afuera</b> del estado: al soltar la continuación se descartó también el manejador de estado, y el estado se perdió.':'El estado se maneja <b>afuera</b> de la excepción: la continuación descartada solo contenía el código del programa, y el estado final sobrevive.';
+    k=Math.min(Math.max(k,1),datos.pasos.length);
+    pintar();
+  }
+  ['#l122-c1','#l122-c2','#l122-c3','#l122-ini'].forEach(id=>q(id).addEventListener('change',()=>{k=1;correr();}));
+  let t=null;q('#l122-src').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{k=1;correr();},300);});
+  q('#l122-k').addEventListener('input',e=>{k=+e.target.value;pintar();});
+  q('#l122-ant').addEventListener('click',()=>{if(k>0){k--;pintar();}});
+  q('#l122-sig').addEventListener('click',()=>{if(k<datos.pasos.length){k++;pintar();}});
+  q('#l122-fin').addEventListener('click',()=>{k=datos.pasos.length;pintar();});
+  correr();
+})();
+</script>
+</body>
+</html>

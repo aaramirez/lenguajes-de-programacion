@@ -1,0 +1,1561 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inferencia de tipos · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="polimorfismo-e-inferencia">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 10 DE 14</span><h1>Polimorfismo e inferencia de Hindley-Milner</h1><p class="lede">En la versión 0.5 cada parámetro lleva su tipo escrito, y un `filter` para enteros no sirve para textos. Este capítulo quita las anotaciones y a la vez hace genéricas las funciones: Ceiba 0.6 calcula los tipos sin que nadie los escriba, y el mismo `filter` sirve para listas de cualquier cosa. El mecanismo es plantear ecuaciones entre tipos y resolverlas con la unificación de Robinson. La solidez del algoritmo W, que infiere tipos correctos, se demuestra aquí; que el tipo que da es el más general posible (completitud y tipo principal) se enuncia y se esboza.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Polimorfismo paramétrico: un <code>map</code> para todos los tipos</h2><div class="prose"><p>En <code>primos.ceiba</code> la función <code>filter</code> recibe un predicado y una lista, y devuelve los elementos que cumplen el predicado. Nada en su cuerpo mira qué clase de elementos son: se los pasa al predicado y los mueve de una lista a otra. Con las reglas del <a href="09-sistemas-de-tipos.html">capítulo 9</a> habría que anotarla, y la anotación obliga a escoger:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec filter (p : int -&gt; bool) (xs : int list) : int list = …</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Esa versión sirve para enteros. Para una lista de textos hay que escribir otra con el mismo cuerpo y otras anotaciones, y otra para booleanos. Es la situación del diagrama siguiente: una copia por tipo, el mismo código escrito varias veces.</p></div><figure class="fig fig-comparacion" id="10-diagrama-1"><div class="lienzo"><svg viewBox="0 0 940 400" style="min-width:780px" role="img" aria-label="Comparación entre copiar una función para cada tipo y el polimorfismo paramétrico. A la izquierda tres copias, map_int, map_bool y map_texto, con el mismo código y distinto tipo. A la derecha una sola función map con tipo ('a a 'b) a 'a list a 'b list, de la que salen tres usos distintos, uno para cada instancia de las variables de tipo. Abajo, tres clases de polimorfismo: paramétrico, ad hoc y por subtipos.">
+<defs><marker id="c10d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c10d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c10d1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c10d1-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c10d1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c10d1-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c10d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c10d1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="26" class="t t-xs t-b k-apl" text-anchor="start">SIN POLIMORFISMO: UNA COPIA POR TIPO</text>
+<rect x="20" y="44" width="313.8" height="30" rx="6" class="c-apl"/>
+<text x="176.9" y="63" class="t t-s t-mono" text-anchor="middle">map_int : (int -&gt; int) -&gt; int list -&gt; int list</text>
+<rect x="20" y="88" width="345.3" height="30" rx="6" class="c-apl"/>
+<text x="192.65" y="107" class="t t-s t-mono" text-anchor="middle">map_bool : (bool -&gt; bool) -&gt; bool list -&gt; bool list</text>
+<rect x="20" y="132" width="364.2" height="30" rx="6" class="c-apl"/>
+<text x="202.1" y="151" class="t t-s t-mono" text-anchor="middle">map_texto : (string -&gt; int) -&gt; string list -&gt; int list</text>
+<text x="20" y="188" class="t t-s t-m" text-anchor="start">el mismo código escrito tres veces</text>
+<path d="M455 40L455 200" class="ln ln-d" />
+<text x="480" y="26" class="t t-xs t-b k-enl" text-anchor="start">POLIMORFISMO PARAMÉTRICO: UNA FUNCIÓN</text>
+<rect x="480" y="44" width="297.6" height="34" rx="6" class="c-enl"/>
+<text x="628.8" y="65" class="t t-s t-mono" text-anchor="middle">map : ('a -&gt; 'b) -&gt; 'a list -&gt; 'b list</text>
+<path d="M628.8 78L542 112" class="ln s-enl" marker-end="url(#c10d1-g)" />
+<rect x="480" y="112" width="162.6" height="28" rx="6" class="caja"/>
+<text x="561.3" y="130" class="t t-s t-mono" text-anchor="middle">con 'a = int, 'b = int</text>
+<path d="M628.8 78L692 112" class="ln s-enl" marker-end="url(#c10d1-g)" />
+<rect x="630" y="112" width="175.2" height="28" rx="6" class="caja"/>
+<text x="717.6" y="130" class="t t-s t-mono" text-anchor="middle">con 'a = bool, 'b = bool</text>
+<path d="M628.8 78L842 112" class="ln s-enl" marker-end="url(#c10d1-g)" />
+<rect x="780" y="112" width="181.5" height="28" rx="6" class="caja"/>
+<text x="870.75" y="130" class="t t-s t-mono" text-anchor="middle">con 'a = string, 'b = int</text>
+<text x="480" y="188" class="t t-s t-m" text-anchor="start">un solo código; cada uso elige 'a y 'b</text>
+<path d="M20 214L920 214" class="ln ln-d" />
+<rect x="20" y="232" width="290" height="150" rx="10" class="c-enl"/>
+<text x="165" y="258" class="t t-b k-enl" text-anchor="middle" style="font-size:15px">Paramétrico</text>
+<text x="165" y="288" class="t t-s" text-anchor="middle">Un código que no mira el tipo.</text>
+<text x="165" y="310" class="t t-s t-m" text-anchor="middle">map, longitud, composición.</text>
+<text x="165" y="352" class="t t-xs t-m" text-anchor="middle">ML, Haskell, Rust, TypeScript</text>
+<rect x="325" y="232" width="290" height="150" rx="10" class="c-fis"/>
+<text x="470" y="258" class="t t-b k-fis" text-anchor="middle" style="font-size:15px">Ad hoc</text>
+<text x="470" y="288" class="t t-s" text-anchor="middle">Un código distinto por tipo.</text>
+<text x="470" y="310" class="t t-s t-m" text-anchor="middle">+ para int y para float.</text>
+<text x="470" y="352" class="t t-xs t-m" text-anchor="middle">sobrecarga, clases de tipos</text>
+<rect x="630" y="232" width="290" height="150" rx="10" class="c-tra"/>
+<text x="775" y="258" class="t t-b k-tra" text-anchor="middle" style="font-size:15px">Por subtipos</text>
+<text x="775" y="288" class="t t-s" text-anchor="middle">Un código para un tipo y sus derivados.</text>
+<text x="775" y="310" class="t t-s t-m" text-anchor="middle">una Figura que es Círculo.</text>
+<text x="775" y="352" class="t t-xs t-m" text-anchor="middle">Java, C#, orientación a objetos</text>
+</svg></div><figcaption><b>Una copia por tipo, o una función para todos.</b> A la izquierda, sin polimorfismo: <code>map_int</code>, <code>map_bool</code> y <code>map_texto</code>, el mismo código con distinto tipo. A la derecha, el polimorfismo paramétrico: una sola <code>map</code> con tipo <code>('a -&gt; 'b) -&gt; 'a list -&gt; 'b list</code>, de la que salen tres usos, cada uno con su elección de <code>'a</code> y <code>'b</code>. Abajo, tres clases de polimorfismo: paramétrico (<i>parametric</i>, un código que no mira el tipo), ad hoc (<i>ad hoc</i>, un código distinto por tipo, como la sobrecarga de <code>+</code>) y por subtipos (<i>subtyping</i>, un código para un tipo y sus derivados).</figcaption></figure><div class="prose"><p>La solución es dejar un hueco en el tipo. Un <b>tipo variable</b> (<i>type variable</i>), escrito <code>'a</code> (se lee «alfa»), representa «cualquier tipo, el mismo en todos los sitios donde aparece». Con él, <code>filter</code> tiene el tipo</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">filter : ('a -&gt; bool) -&gt; 'a list -&gt; 'a list</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>que se lee «para todo <code>'a</code>, recibe un predicado sobre <code>'a</code> y una lista de <code>'a</code>, y devuelve una lista de <code>'a</code>». A esto se le llama <b>polimorfismo paramétrico</b> (<i>parametric polymorphism</i>): una definición, muchos tipos, y el mismo código para todos. Es el que Christopher Strachey distinguió en 1967 del <b>polimorfismo ad hoc</b> (<i>ad hoc polymorphism</i>), donde cada tipo tiene su propio código, y es el que llaman <i>generics</i> TypeScript y Rust. «Paramétrico» tiene una consecuencia fuerte, que Philip Wadler llamó en 1989 «teoremas gratis» (<i>theorems for free</i>): una función de tipo <code>'a list -&gt; 'a list</code> no puede mirar los elementos, así que solo puede reordenarlos, quitarlos o repetirlos. El tipo dice mucho del comportamiento.</p><p>Una pieza más: el polimorfismo explícito de un lenguaje con anotaciones. El <b>Sistema F</b> (Jean-Yves Girard, 1972; John Reynolds, 1974) agrega al cálculo lambda tipado un cuantificador en los tipos, <span class="math">\forall\alpha.\,\alpha \to \alpha</span>, y términos que reciben tipos como argumentos: la identidad es <span class="math">\Lambda\alpha.\,\lambda x{:}\alpha.\,x</span> y se usa como <span class="math">\mathit{id}[\mathsf{int}]\ 1</span>. Permite hasta pasar una función polimórfica como argumento. El precio es que el programador escribe todo: Joe Wells demostró en 1999 que inferir los tipos del Sistema F sin anotaciones es <b>indecidible</b>. El resto del capítulo trata del fragmento que sí se puede inferir: el de ML (<i>Meta Language</i>, el lenguaje de la familia de Ceiba).</p></div></section>
+<section><h2>Variables de tipo y restricciones</h2><div class="prose"><p>Para inferir, el algoritmo hace lo que haría una persona con lápiz. Pone una variable de tipo nueva en cada nodo cuyo tipo no conoce, lee cada operación como una <b>ecuación</b> entre tipos y resuelve el sistema. Con <code>fun f -&gt; fun x -&gt; f (f x)</code>:</p></div><figure class="fig fig-esquema" id="10-diagrama-2"><div class="lienzo"><svg viewBox="0 0 940 440" style="min-width:780px" role="img" aria-label="Generación y solución de restricciones para fun f -&gt; fun x -&gt; f (f x). A la izquierda el árbol del programa con una variable de tipo en cada nodo: f tiene alfa, x tiene beta, f x tiene gamma, f (f x) tiene delta. En el centro las dos ecuaciones que salen de las dos aplicaciones: alfa igual a beta a gamma, y alfa igual a gamma a delta. A la derecha la solución: beta, gamma y delta valen lo mismo, y el tipo es (beta a beta) a beta a beta.">
+<defs><marker id="c10d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c10d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c10d2-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c10d2-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c10d2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c10d2-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c10d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c10d2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="26" class="t t-xs t-b k-red" text-anchor="start">1. UNA VARIABLE POR NODO</text>
+<rect x="20" y="40" width="170" height="40" rx="8" class="c-red"/>
+<text x="105" y="57" class="t t-s t-mono" text-anchor="middle">fun f -&gt; …</text>
+<text x="105" y="73" class="t t-xs t-b k-red" text-anchor="middle">α → (β → δ)</text>
+<rect x="50" y="100" width="170" height="40" rx="8" class="c-red"/>
+<text x="135" y="117" class="t t-s t-mono" text-anchor="middle">fun x -&gt; …</text>
+<text x="135" y="133" class="t t-xs t-b k-red" text-anchor="middle">β → δ</text>
+<rect x="80" y="160" width="170" height="40" rx="8" class="c-red"/>
+<text x="165" y="177" class="t t-s t-mono" text-anchor="middle">f (f x)</text>
+<text x="165" y="193" class="t t-xs t-b k-red" text-anchor="middle">δ</text>
+<rect x="60" y="230" width="70" height="40" rx="8" class="caja"/>
+<text x="95" y="247" class="t t-s t-mono" text-anchor="middle">f</text>
+<text x="95" y="263" class="t t-xs t-b k-red" text-anchor="middle">α</text>
+<rect x="150" y="230" width="80" height="40" rx="8" class="caja"/>
+<text x="190" y="247" class="t t-s t-mono" text-anchor="middle">f x</text>
+<text x="190" y="263" class="t t-xs t-b k-red" text-anchor="middle">γ</text>
+<rect x="130" y="300" width="70" height="40" rx="8" class="caja"/>
+<text x="165" y="317" class="t t-s t-mono" text-anchor="middle">f</text>
+<text x="165" y="333" class="t t-xs t-b k-red" text-anchor="middle">α</text>
+<rect x="220" y="300" width="70" height="40" rx="8" class="caja"/>
+<text x="255" y="317" class="t t-s t-mono" text-anchor="middle">x</text>
+<text x="255" y="333" class="t t-xs t-b k-red" text-anchor="middle">β</text>
+<path d="M105 80L135 100" class="ln" />
+<path d="M135 140L165 160" class="ln" />
+<path d="M165 200L95 230" class="ln" />
+<path d="M165 200L190 230" class="ln" />
+<path d="M190 270L165 300" class="ln" />
+<path d="M190 270L255 300" class="ln" />
+<path d="M330 60L330 400" class="ln ln-d" />
+<text x="350" y="26" class="t t-xs t-b k-tra" text-anchor="start">2. UNA ECUACIÓN POR APLICACIÓN</text>
+<rect x="350" y="50" width="270" height="70" rx="8" class="c-tra"/>
+<text x="485" y="72" class="t t-s t-mono" text-anchor="middle">f x    (f : α, x : β)</text>
+<text x="485" y="94" class="t t-mono t-b k-tra" text-anchor="middle" style="font-size:15px">α  =  β → γ</text>
+<text x="485" y="112" class="t t-xs t-m" text-anchor="middle">f aplicada a β devuelve γ</text>
+<rect x="350" y="140" width="270" height="70" rx="8" class="c-tra"/>
+<text x="485" y="162" class="t t-s t-mono" text-anchor="middle">f (f x)    (f : α, f x : γ)</text>
+<text x="485" y="184" class="t t-mono t-b k-tra" text-anchor="middle" style="font-size:15px">α  =  γ → δ</text>
+<text x="485" y="202" class="t t-xs t-m" text-anchor="middle">f aplicada a γ devuelve δ</text>
+<text x="350" y="244" class="t t-s t-m" text-anchor="start">No hay más ecuaciones: ninguna otra aplicación.</text>
+<path d="M640 60L640 400" class="ln ln-d" />
+<text x="660" y="26" class="t t-xs t-b k-enl" text-anchor="start">3. SE RESUELVEN</text>
+<rect x="660" y="50" width="260" height="34" rx="6" class="caja"/>
+<text x="790" y="72" class="t t-s t-mono" text-anchor="middle">β → γ  =  γ → δ</text>
+<path d="M790 84L790 94" class="ln" marker-end="url(#c10d2-m)" />
+<rect x="660" y="94" width="260" height="34" rx="6" class="caja"/>
+<text x="790" y="116" class="t t-s t-mono" text-anchor="middle">β = γ     y     γ = δ</text>
+<path d="M790 128L790 138" class="ln" marker-end="url(#c10d2-m)" />
+<rect x="660" y="138" width="260" height="34" rx="6" class="caja"/>
+<text x="790" y="160" class="t t-s t-mono" text-anchor="middle">así β = γ = δ</text>
+<path d="M790 172L790 182" class="ln" marker-end="url(#c10d2-m)" />
+<rect x="660" y="182" width="260" height="34" rx="6" class="c-enl"/>
+<text x="790" y="204" class="t t-s t-mono" text-anchor="middle">α = β → β</text>
+<rect x="660" y="240" width="260" height="100" rx="10" class="c-enl"/>
+<text x="790" y="266" class="t t-xs t-b k-enl" text-anchor="middle">tipo del programa</text>
+<text x="790" y="294" class="t t-mono t-b" text-anchor="middle" style="font-size:15px">(β → β) → β → β</text>
+<text x="790" y="318" class="t t-xs t-m" text-anchor="middle">o, renombrando, ('a -&gt; 'a) -&gt; 'a -&gt; 'a</text>
+<text x="20" y="420" class="t t-s t-m" text-anchor="start">La inferencia es esto: escribir las ecuaciones que exige cada nodo y resolverlas con la unificación. El algoritmo W lo hace en un solo recorrido.</text>
+</svg></div><figcaption><b>Restricciones de <code>fun f -&gt; fun x -&gt; f (f x)</code>.</b> A la izquierda, el árbol del programa con una variable en cada nodo: <code>f : α</code>, <code>x : β</code>, <code>f x : γ</code>, <code>f (f x) : δ</code>. En el centro, las ecuaciones que salen de las dos aplicaciones: <code>α = β → γ</code> y <code>α = γ → δ</code>. A la derecha, la solución: de <code>β → γ = γ → δ</code> sale <code>β = γ</code> y <code>γ = δ</code>, y el tipo es <code>(β → β) → β → β</code>.</figcaption></figure><div class="prose"><p>Una aplicación <span class="math">e_1\ e_2</span> dice que el tipo de <span class="math">e_1</span> es una flecha cuyo origen es el tipo de <span class="math">e_2</span>. Aquí la primera aplicación <span class="math">f\ x</span> da <span class="math">\alpha = \beta \to \gamma</span>, y la segunda, <span class="math">f\ (f\ x)</span>, da <span class="math">\alpha = \gamma \to \delta</span>. Como <span class="math">\alpha</span> es una sola variable, <span class="math">\beta \to \gamma</span> y <span class="math">\gamma \to \delta</span> deben ser el mismo tipo, y eso obliga a <span class="math">\beta = \gamma = \delta</span>. Resolver esas ecuaciones es <b>unificar</b> (<i>to unify</i>), y el procedimiento es la <b>unificación</b> (<i>unification</i>). Primero, el vocabulario:</p></div><div class="enunciado enunciado-definicion" id="c10-def-sust"><p class="enunciado-t"><b>Definición 10.1</b> <span class="nombre">(sustitución, unificador y unificador más general)</span></p><p>Una <b>sustitución</b> (<i>substitution</i>) <span class="math">S</span> es una función de variables de tipo a tipos, igual a la identidad salvo en un número finito de variables; se escribe <span class="math">[\alpha_1 := \tau_1, \ldots, \alpha_n := \tau_n]</span> y se extiende a tipos reemplazando todas las variables a la vez. La composición <span class="math">S_2 \circ S_1</span> aplica primero <span class="math">S_1</span> y después <span class="math">S_2</span>. Sobre un contexto, <span class="math">S\Gamma</span> aplica <span class="math">S</span> a cada tipo de <span class="math">\Gamma</span>. Un <b>unificador</b> de <span class="math">\tau_1</span> y <span class="math">\tau_2</span> es una sustitución <span class="math">S</span> con <span class="math">S\tau_1 = S\tau_2</span>. Es <b>más general</b> (<i>most general unifier</i>, mgu) si todo otro unificador <span class="math">S'</span> se puede escribir <span class="math">S' = R \circ S</span> para alguna <span class="math">R</span>.</p></div><div class="prose"><p>Por ejemplo, <span class="math">[\alpha := \mathsf{int}, \beta := \mathsf{int}]</span> y <span class="math">[\alpha := \beta]</span> unifican <span class="math">\alpha</span> con <span class="math">\beta</span>, pero solo el segundo es más general: el primero se obtiene de él con <span class="math">R = [\beta := \mathsf{int}]</span>.</p></div></section>
+<section><h2>Unificación de Robinson y la comprobación de ocurrencia</h2><div class="prose"><p>John Alan Robinson publicó en 1965 el algoritmo que, dados dos tipos, devuelve su unificador más general o dice que no existe. Es la misma unificación de la resolución del curso de <a href="https://aaramirez.github.io/logica-simbolica/07-resolucion-y-unificacion.html" target="_blank" rel="noopener">Lógica simbólica, capítulo 7</a>, aquí sobre árboles de tipos. Se define <span class="math">U(\tau_1, \tau_2)</span> por casos:</p><ol class="steps"><li><span><span class="math">U(\alpha, \alpha) = \mathrm{id}</span>, y <span class="math">U(\mathsf{int}, \mathsf{int}) = U(\mathsf{bool}, \mathsf{bool}) = \mathrm{id}</span>.</span></li><li><span><span class="math">U(\alpha, \tau) = [\alpha := \tau]</span> si <span class="math">\alpha</span> no aparece en <span class="math">\tau</span>, y lo mismo con los argumentos al revés. Si <span class="math">\alpha</span> aparece en <span class="math">\tau \neq \alpha</span>, <b>falla</b>: es la comprobación de ocurrencia.</span></li><li><span><span class="math">U(\tau_1\ \mathsf{list}, \tau_2\ \mathsf{list}) = U(\tau_1, \tau_2)</span>.</span></li><li><span><span class="math">U(\tau_1 \to \tau_2,\ \tau_3 \to \tau_4) = S_2 \circ S_1</span>, con <span class="math">S_1 = U(\tau_1, \tau_3)</span> y <span class="math">S_2 = U(S_1\tau_2, S_1\tau_4)</span>.</span></li><li><span>En cualquier otro caso falla (<code>int</code> contra <code>bool</code>, una lista contra una flecha).</span></li></ol><p>La <b>comprobación de ocurrencia</b> (<i>occurs check</i>) del caso 2 es lo único sutil. Intentar igualar <span class="math">\alpha</span> con <span class="math">\alpha\ \mathsf{list}</span> pediría un tipo que contenga a una lista de sí mismo, una lista de listas de listas sin fin. Ningún tipo finito cumple eso, y por eso Ceiba lo rechaza con <code>Error de tipo: tipo infinito 'a = 'a list</code>. Es el error que da <code>fun x -&gt; x :: x</code>, y el de <code>fun x -&gt; x x</code>, donde <code>x</code> tendría que ser una función que se recibe a sí misma como argumento.</p></div><figure class="fig fig-esquema" id="10-diagrama-3"><div class="lienzo"><svg viewBox="0 0 980 476" style="min-width:780px" role="img" aria-label="Unificación de dos tipos como árbol contra árbol. Izquierda: ('a -&gt; 'b) -&gt; 'a list -&gt; 'b list. Derecha: (int -&gt; bool) -&gt; 'c -&gt; 'd. Las líneas punteadas unen las partes que deben coincidir. El resultado es la sustitución 'a vale int, 'b vale bool, 'c vale int list y 'd vale bool list. Abajo, la comprobación de ocurrencia: igualar 'a con 'a list obligaría a que 'a fuera una lista de listas de listas sin fin, un tipo infinito, y por eso se rechaza.">
+<defs><marker id="c10d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c10d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c10d3-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c10d3-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c10d3-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c10d3-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c10d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c10d3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b k-red" text-anchor="start">DOS TIPOS, DOS ÁRBOLES</text>
+<path d="M260 66L720 66" class="ln ln-d" style="stroke:var(--c-tra)"/>
+<path d="M155 122L615 122" class="ln ln-d" style="stroke:var(--c-tra)"/>
+<path d="M365 122L825 122" class="ln ln-d" style="stroke:var(--c-tra)"/>
+<text x="490" y="46" class="t t-xs t-b k-tra" text-anchor="middle">deben ser iguales</text>
+<rect x="64.5" y="164" width="36" height="28" rx="14" class="c-red"/>
+<text x="82.5" y="182" class="t t-s t-mono t-b" text-anchor="middle">'a</text>
+<rect x="169.5" y="164" width="36" height="28" rx="14" class="c-red"/>
+<text x="187.5" y="182" class="t t-s t-mono t-b" text-anchor="middle">'b</text>
+<path d="M135 136L82.5 164" class="ln" />
+<path d="M135 136L187.5 164" class="ln" />
+<rect x="117" y="108" width="36" height="28" rx="14" class="caja"/>
+<text x="135" y="126" class="t t-mono t-b" text-anchor="middle">→</text>
+<rect x="274.5" y="220" width="36" height="28" rx="14" class="c-red"/>
+<text x="292.5" y="238" class="t t-s t-mono t-b" text-anchor="middle">'a</text>
+<path d="M292.5 192L292.5 220" class="ln" />
+<rect x="268.5" y="164" width="48" height="28" rx="14" class="caja"/>
+<text x="292.5" y="182" class="t t-s t-mono" text-anchor="middle">list</text>
+<rect x="379.5" y="220" width="36" height="28" rx="14" class="c-red"/>
+<text x="397.5" y="238" class="t t-s t-mono t-b" text-anchor="middle">'b</text>
+<path d="M397.5 192L397.5 220" class="ln" />
+<rect x="373.5" y="164" width="48" height="28" rx="14" class="caja"/>
+<text x="397.5" y="182" class="t t-s t-mono" text-anchor="middle">list</text>
+<path d="M345 136L292.5 164" class="ln" />
+<path d="M345 136L397.5 164" class="ln" />
+<rect x="327" y="108" width="36" height="28" rx="14" class="caja"/>
+<text x="345" y="126" class="t t-mono t-b" text-anchor="middle">→</text>
+<path d="M240 80L135 108" class="ln" />
+<path d="M240 80L345 108" class="ln" />
+<rect x="222" y="52" width="36" height="28" rx="14" class="caja"/>
+<text x="240" y="70" class="t t-mono t-b" text-anchor="middle">→</text>
+<rect x="563.4" y="164" width="38.2" height="28" rx="14" class="c-enl"/>
+<text x="582.5" y="182" class="t t-s t-mono t-b" text-anchor="middle">int</text>
+<rect x="664.7" y="164" width="45.6" height="28" rx="14" class="c-enl"/>
+<text x="687.5" y="182" class="t t-s t-mono t-b" text-anchor="middle">bool</text>
+<path d="M635 136L582.5 164" class="ln" />
+<path d="M635 136L687.5 164" class="ln" />
+<rect x="617" y="108" width="36" height="28" rx="14" class="caja"/>
+<text x="635" y="126" class="t t-mono t-b" text-anchor="middle">→</text>
+<rect x="774.5" y="164" width="36" height="28" rx="14" class="c-red"/>
+<text x="792.5" y="182" class="t t-s t-mono t-b" text-anchor="middle">'c</text>
+<rect x="879.5" y="164" width="36" height="28" rx="14" class="c-red"/>
+<text x="897.5" y="182" class="t t-s t-mono t-b" text-anchor="middle">'d</text>
+<path d="M845 136L792.5 164" class="ln" />
+<path d="M845 136L897.5 164" class="ln" />
+<rect x="827" y="108" width="36" height="28" rx="14" class="caja"/>
+<text x="845" y="126" class="t t-mono t-b" text-anchor="middle">→</text>
+<path d="M740 80L635 108" class="ln" />
+<path d="M740 80L845 108" class="ln" />
+<rect x="722" y="52" width="36" height="28" rx="14" class="caja"/>
+<text x="740" y="70" class="t t-mono t-b" text-anchor="middle">→</text>
+<text x="582.5" y="208" class="t t-xs t-b k-tra" text-anchor="middle">↔ 'a</text>
+<text x="687.5" y="208" class="t t-xs t-b k-tra" text-anchor="middle">↔ 'b</text>
+<text x="792.5" y="208" class="t t-xs t-b k-tra" text-anchor="middle">↔ 'a list</text>
+<text x="897.5" y="208" class="t t-xs t-b k-tra" text-anchor="middle">↔ 'b list</text>
+<rect x="20" y="262" width="930" height="62" rx="10" class="c-enl"/>
+<text x="485" y="286" class="t t-xs t-b k-enl" text-anchor="middle">unificador más general</text>
+<text x="485" y="310" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">'a := int  ·  'b := bool  ·  'c := int list  ·  'd := bool list</text>
+<path d="M20 344L960 344" class="ln ln-d" />
+<text x="20" y="370" class="t t-xs t-b k-apl" text-anchor="start">LA COMPROBACIÓN DE OCURRENCIA</text>
+<rect x="40" y="402" width="36.8" height="30" rx="6" class="c-apl"/>
+<text x="58.4" y="421" class="t t-s t-mono" text-anchor="middle">'a</text>
+<text x="94.8" y="418" class="t t-mono t-b" text-anchor="middle">=</text>
+<rect x="110.8" y="402" width="73.8" height="30" rx="6" class="caja"/>
+<text x="147.7" y="421" class="t t-s t-mono" text-anchor="middle">'a list</text>
+<text x="202.6" y="418" class="t t-mono t-b" text-anchor="middle">=</text>
+<rect x="218.6" y="402" width="125.6" height="30" rx="6" class="caja"/>
+<text x="281.4" y="421" class="t t-s t-mono" text-anchor="middle">('a list) list</text>
+<text x="362.2" y="418" class="t t-mono t-b" text-anchor="middle">=</text>
+<rect x="378.2" y="402" width="177.4" height="30" rx="6" class="caja"/>
+<text x="466.9" y="421" class="t t-s t-mono" text-anchor="middle">(('a list) list) list</text>
+<text x="573.6" y="418" class="t t-mono t-b" text-anchor="middle">=</text>
+<rect x="589.6" y="402" width="29.4" height="30" rx="6" class="caja"/>
+<text x="604.3" y="421" class="t t-s t-mono" text-anchor="middle">…</text>
+<text x="20" y="458" class="t t-s t-m" text-anchor="start">Si 'a = 'a list, sustituir 'a por su valor nunca termina: no existe un tipo finito así. Robinson (1965) lo detecta mirando si 'a aparece en el otro lado.</text>
+</svg></div><figcaption><b>Unificación como árbol contra árbol.</b> A la izquierda, el tipo <code>('a -&gt; 'b) -&gt; 'a list -&gt; 'b list</code>; a la derecha, <code>(int -&gt; bool) -&gt; 'c -&gt; 'd</code>. Líneas punteadas unen las partes que deben coincidir. El resultado es la sustitución <code>'a := int</code>, <code>'b := bool</code>, <code>'c := int list</code>, <code>'d := bool list</code>. Abajo, la comprobación de ocurrencia: igualar <code>'a</code> con <code>'a list</code> exigiría un tipo infinito, y se rechaza.</figcaption></figure><div class="enunciado enunciado-teorema" id="c10-teo-robinson"><p class="enunciado-t"><b>Teorema 10.2</b> <span class="nombre">(de Robinson, 1965)</span></p><p>Para todo par de tipos <span class="math">\tau_1, \tau_2</span>, el cálculo de <span class="math">U(\tau_1, \tau_2)</span> termina. Si <span class="math">\tau_1</span> y <span class="math">\tau_2</span> tienen un unificador, <span class="math">U</span> devuelve uno más general <span class="math">S</span> cuyo dominio y cuyas variables en la imagen están entre las de <span class="math">\tau_1</span> y <span class="math">\tau_2</span>, y ninguna variable del dominio de <span class="math">S</span> aparece en su imagen. Si no lo tienen, <span class="math">U</span> falla.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c10-teo-robinson">Teorema 10.2</a></summary><p>Por inducción lexicográfica sobre el par (<span class="math">n</span>, <span class="math">m</span>), con <span class="math">n</span> el número de variables distintas de <span class="math">\tau_1</span> y <span class="math">\tau_2</span> y <span class="math">m</span> el número total de nodos. Se recorren los casos.</p><p><i>Caso 1.</i> La identidad unifica, y es la más general.</p><p><i>Caso 2, <span class="math">\alpha \notin \tau</span>.</i> <span class="math">[\alpha := \tau]</span> unifica porque <span class="math">[\alpha := \tau]\alpha = \tau = [\alpha := \tau]\tau</span>. Si <span class="math">S'</span> es otro unificador, <span class="math">S'\alpha = S'\tau</span>, luego <span class="math">S' = S' \circ [\alpha := \tau]</span>: coinciden en <span class="math">\alpha</span> por esa igualdad y en las demás variables trivialmente. Como <span class="math">\alpha \notin \tau</span>, el dominio no aparece en la imagen.</p><p><i>Caso 2, <span class="math">\alpha \in \tau \neq \alpha</span>.</i> Si <span class="math">S\alpha = S\tau</span>, el tipo <span class="math">S\tau</span> contiene a <span class="math">S\alpha</span> como parte propia, y un tipo finito no es igual a una de sus partes propias. No hay unificador y <span class="math">U</span> falla, como debe.</p><p><i>Casos 5 y 3.</i> Dos constructores distintos no se igualan con ninguna sustitución, y <span class="math">U</span> falla. Dos listas se unifican exactamente cuando se unifican sus elementos, que son más pequeños con a lo más las mismas variables.</p><p><i>Caso 4.</i> Todo unificador <span class="math">S'</span> de las flechas lo es de <span class="math">(\tau_1, \tau_3)</span>. Por hipótesis de inducción (menos nodos, a lo más las mismas variables), <span class="math">S_1 = U(\tau_1, \tau_3)</span> es un mgu y <span class="math">S' = R_1 \circ S_1</span>. Entonces <span class="math">R_1 S_1 \tau_2 = S'\tau_2 = S'\tau_4 = R_1 S_1 \tau_4</span>: <span class="math">R_1</span> unifica <span class="math">S_1\tau_2</span> y <span class="math">S_1\tau_4</span>. La segunda llamada es legítima: si <span class="math">S_1 = \mathrm{id}</span>, el par <span class="math">(\tau_2, \tau_4)</span> tiene menos nodos; si no, cada variable del dominio de <span class="math">S_1</span> sale de <span class="math">\tau_1</span> o <span class="math">\tau_3</span> y no aparece en <span class="math">S_1\tau_2</span> ni en <span class="math">S_1\tau_4</span>, así que el par tiene menos variables. Por inducción, <span class="math">S_2</span> es un mgu con <span class="math">R_1 = R_2 \circ S_2</span>, y <span class="math">S' = R_2 \circ (S_2 \circ S_1)</span>. Además, <span class="math">S_2 \circ S_1</span> unifica las flechas: <span class="math">S_2 S_1 \tau_1 = S_2 S_1 \tau_3</span> porque <span class="math">S_1</span> unifica <span class="math">\tau_1</span> y <span class="math">\tau_3</span>, y <span class="math">S_2 S_1 \tau_2 = S_2 S_1 \tau_4</span> por definición de <span class="math">S_2</span>. Falta la propiedad sobre el dominio y la imagen. <span class="math">S_2</span> elimina de cualquier tipo las variables de su dominio, y las variables que introduce (las de su imagen) salen de <span class="math">S_1\tau_2</span> y <span class="math">S_1\tau_4</span>, que por la hipótesis de inducción sobre <span class="math">S_1</span> no contienen variables de <span class="math">\mathrm{dom}(S_1)</span>. Así, después de aplicar <span class="math">S_2 \circ S_1</span> no queda ninguna variable de <span class="math">\mathrm{dom}(S_1)</span> ni de <span class="math">\mathrm{dom}(S_2)</span>: ninguna variable del dominio de <span class="math">S_2 \circ S_1</span> aparece en su imagen.</p><p>Si algún paso falla, ninguna sustitución unifica el par, por las equivalencias de arriba. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Con el par del diagrama, <code>('a -&gt; 'b) -&gt; 'a list -&gt; 'b list</code> contra <code>(int -&gt; bool) -&gt; 'c -&gt; 'd</code>, el caso de las flechas llama primero a <span class="math">U(\alpha \to \beta,\ \mathsf{int} \to \mathsf{bool})</span>, que da <span class="math">S_1 = [\alpha := \mathsf{int}, \beta := \mathsf{bool}]</span>. Después aplica <span class="math">S_1</span> a lo que queda, <code>'a list -&gt; 'b list</code> se vuelve <code>int list -&gt; bool list</code>, y <span class="math">U(\mathsf{int\ list} \to \mathsf{bool\ list},\ \gamma \to \delta)</span> da <span class="math">[\gamma := \mathsf{int\ list}, \delta := \mathsf{bool\ list}]</span>. La composición es la sustitución del diagrama. Esto es la función de Ceiba 0.6, casi línea a línea, en TypeScript:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Unificación de Robinson: la sustitución más general S con S t1 = S t2</span>
+<span class="ln">function unificar(t1: Tipo, t2: Tipo): Sustitucion {</span>
+<span class="ln">  if (t1.t === "var") {</span>
+<span class="ln">    if (t2.t === "var" &amp;&amp; t2.nombre === t1.nombre) return new Map();</span>
+<span class="ln">    if (libres(t2).has(t1.nombre))                          // comprobación de ocurrencia</span>
+<span class="ln">      throw new ErrorDeTipo(`Error de tipo: tipo infinito ${mostrar(t1)} = ${mostrar(t2)}`);</span>
+<span class="ln">    return new Map([[t1.nombre, t2]]);</span>
+<span class="ln">  }</span>
+<span class="ln">  if (t2.t === "var") return unificar(t2, t1);</span>
+<span class="ln">  if (t1.t === "fun" &amp;&amp; t2.t === "fun") {</span>
+<span class="ln">    const s1 = unificar(t1.dom, t2.dom);</span>
+<span class="ln">    const s2 = unificar(aplicar(s1, t1.cod), aplicar(s1, t2.cod));</span>
+<span class="ln">    return componer(s2, s1);</span>
+<span class="ln">  }</span>
+<span class="ln">  if (t1.t === "lista" &amp;&amp; t2.t === "lista") return unificar(t1.elem, t2.elem);</span>
+<span class="ln">  if (t1.t === t2.t &amp;&amp; t1.t !== "fun" &amp;&amp; t1.t !== "lista") return new Map();   // int con int, bool con bool</span>
+<span class="ln">  throw new ErrorDeTipo(`Error de tipo: no se puede unificar ${mostrar(t1)} con ${mostrar(t2)}`);</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="lab" id="10-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Unificación paso a paso: dos tipos con variables y la sustitución que se va armando</h3></div><p class="hint">Elige un par de tipos o escribe los tuyos, con variables como <code>'a</code>. El laboratorio usa la forma con lista de ecuaciones pendientes, equivalente a la recursión de arriba: cada paso saca una ecuación y muestra qué regla se aplicó y cómo crece la sustitución. Prueba «Un tipo igual a su propia lista» y mira la comprobación de ocurrencia detener el cálculo; prueba «Choque», que falla por constructores distintos. Con «componer aplicado a dos funciones» ves cómo una variable resuelta se propaga a las que faltan.</p><style>
+[id="10-lab-1"] .c10a-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+[id="10-lab-1"] .c10a-in label{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="10-lab-1"] .c10a-in input{box-sizing:border-box;width:100%;padding:8px 10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:500 .9rem var(--f-mono)}
+[id="10-lab-1"] .c10a-caja{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px}
+[id="10-lab-1"] .c10a-caja svg{display:block}
+[id="10-lab-1"] .c10a-t{font-family:var(--f-mono);font-size:12.5px;fill:var(--ink)}
+[id="10-lab-1"] .c10a-r{font-family:var(--f-display);font-size:11px;font-weight:700;letter-spacing:.08em;fill:var(--muted)}
+[id="10-lab-1"] .c10a-eq{fill:var(--paper);stroke:var(--line)}
+[id="10-lab-1"] .c10a-eqa{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6}
+[id="10-lab-1"] .c10a-su{fill:var(--good-soft);stroke:var(--good)}
+[id="10-lab-1"] .c10a-mal{fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6}
+[id="10-lab-1"] .c10a-v{fill:var(--accent);font-weight:700}
+</style>
+<div class="opciones">
+  <label>Ejemplo
+    <select id="c10a-ej" aria-label="Ejemplo de unificación"></select>
+  </label>
+</div>
+<div class="c10a-in">
+  <label>Primer tipo <input id="c10a-a" spellcheck="false" autocomplete="off"></label>
+  <label>Segundo tipo <input id="c10a-b" spellcheck="false" autocomplete="off"></label>
+</div>
+<div class="ctls">
+  <label class="ctl">Paso <output id="c10a-k-o">0</output>
+    <input type="range" id="c10a-k" min="0" max="0" step="1" value="0"></label>
+</div>
+<div class="btns">
+  <button type="button" class="primary" id="c10a-sig">Siguiente paso</button>
+  <button type="button" id="c10a-fin">Hasta el final</button>
+  <button type="button" id="c10a-ini">Volver al principio</button>
+</div>
+<div class="c10a-caja" id="c10a-caja"></div>
+<div class="readout texto" id="c10a-out" aria-live="polite"></div>
+<p class="hint">Escribe los tipos con la sintaxis de Ceiba: <code>int</code>, <code>bool</code>, <code>'a</code>, <code>t list</code> y <code>t1 -> t2</code>. Arriba va la lista de ecuaciones por resolver (la primera es la que se procesa) y abajo la sustitución que se va armando. Cada paso aplica una sola regla. Prueba con el segundo ejemplo, que pide un tipo igual a su propia lista, y con el tercero, donde dos constructores chocan.</p></div></section>
+<section><h2>El algoritmo W de Damas y Milner</h2><div class="prose"><p>Unificar resuelve las ecuaciones, pero falta generarlas en el orden correcto y decidir cuántas variables son «para todo». Roger Hindley las describió en 1969 para la lógica combinatoria, Robin Milner las redescubrió en 1978 para ML, y Luis Damas y Milner dieron en 1982 el algoritmo <b>W</b> y su demostración de corrección. Hay que fijar primero qué se quiere inferir. Un <b>esquema de tipo</b> (<i>type scheme</i>) es un tipo con variables ligadas por <span class="math">\forall</span> solo al frente, <span class="math">\sigma ::= \tau \mid \forall\alpha.\,\sigma</span>; el contexto <span class="math">\Gamma</span> asigna esquemas. Una <b>instancia</b> (<i>instance</i>) de <span class="math">\forall\bar\alpha.\,\tau_0</span> es cualquier <span class="math">[\bar\alpha := \bar\tau]\tau_0</span>, y se escribe <span class="math">\tau \le \sigma</span>. La <b>generalización</b> (<i>generalization</i>) de <span class="math">\tau</span> en <span class="math">\Gamma</span> cuantifica las variables de <span class="math">\tau</span> que <span class="math">\Gamma</span> no menciona:</p><div class="math-display">\mathrm{gen}(\Gamma, \tau) = \forall\bar\alpha.\,\tau \qquad \bar\alpha = \mathrm{ftv}(\tau) \setminus \mathrm{ftv}(\Gamma)</div><p>con <span class="math">\mathrm{ftv}</span> las variables de tipo libres. Las reglas de tipado de Ceiba 0.6 son las del capítulo 9 con estos cambios: desaparecen las anotaciones (la del parámetro de <code>fun</code>, las de <code>let rec</code> y la de <code>[]</code>), <code>T-Var</code> toma una <b>instancia</b> del esquema, <code>T-Let</code> <b>generaliza</b> y <code>T-LetRec</code> se reescribe sin anotaciones y con <code>gen</code>.</p><div class="math-display">\dfrac{x : \sigma \in \Gamma \qquad \tau \le \sigma}{\Gamma \vdash x : \tau}\;\textsf{T-Var} \qquad \dfrac{\Gamma, x : \tau_1 \vdash e : \tau_2}{\Gamma \vdash \mathbf{fun}\ x \to e : \tau_1 \to \tau_2}\;\textsf{T-Fun}</div><div class="math-display">\dfrac{\Gamma \vdash e_1 : \tau_1 \qquad \Gamma, x : \mathrm{gen}(\Gamma, \tau_1) \vdash e_2 : \tau_2}{\Gamma \vdash \mathbf{let}\ x = e_1\ \mathbf{in}\ e_2 : \tau_2}\;\textsf{T-Let}</div><p><code>T-App</code>, <code>T-If</code>, <code>T-Num</code>, <code>T-Bool</code> y <code>T-Op</code> no cambian. Las listas dejan de ser reglas especiales: <code>[]</code>, <code>::</code>, <code>cabeza</code>, <code>cola</code> y <code>es_vacia</code> entran al contexto inicial <span class="math">\Gamma_0</span> con esquemas, como <code>cabeza : ∀a. 'a list -&gt; 'a</code> y <code>[] : ∀a. 'a list</code>, y se tipan con <code>T-Var</code>. Eso responde la promesa del capítulo 9: ahora se pueden pasar como valores. <code>T-Fun</code> es la regla que no se sabe aplicar a mano: ¿qué <span class="math">\tau_1</span> tiene el parámetro? W lo resuelve con una variable nueva, y el resto es unificar. Su especificación, por casos:</p><ul><li><span class="math">W(\Gamma, n) = (\mathrm{id}, \mathsf{int})</span>, y lo mismo con <span class="math">\mathsf{true}</span> y <span class="math">\mathsf{false}</span> en <code>bool</code>.</li><li><span class="math">W(\Gamma, x)</span>, con <span class="math">x : \forall\bar\alpha.\,\tau_0 \in \Gamma</span>, es <span class="math">(\mathrm{id}, [\bar\alpha := \bar\beta]\tau_0)</span> con <span class="math">\bar\beta</span> variables nuevas.</li><li><span class="math">W(\Gamma, \mathbf{fun}\ x \to e)</span>: <span class="math">\alpha</span> nueva, <span class="math">(S_1, \tau_1) = W((\Gamma, x : \alpha), e)</span>; devuelve <span class="math">(S_1,\ S_1\alpha \to \tau_1)</span>.</li><li><span class="math">W(\Gamma, e_1\ e_2)</span>: <span class="math">(S_1, \tau_1) = W(\Gamma, e_1)</span>; <span class="math">(S_2, \tau_2) = W(S_1\Gamma, e_2)</span>; <span class="math">\beta</span> nueva, <span class="math">S_3 = U(S_2\tau_1,\ \tau_2 \to \beta)</span>; devuelve <span class="math">(S_3 S_2 S_1,\ S_3\beta)</span>.</li><li><span class="math">W(\Gamma, \mathbf{let}\ x = e_1\ \mathbf{in}\ e_2)</span>: <span class="math">(S_1, \tau_1) = W(\Gamma, e_1)</span>; <span class="math">(S_2, \tau_2) = W((S_1\Gamma, x : \mathrm{gen}(S_1\Gamma, \tau_1)),\ e_2)</span>; devuelve <span class="math">(S_2 S_1,\ \tau_2)</span>.</li><li><span class="math">W(\Gamma, \mathbf{if}\ e_1\ \mathbf{then}\ e_2\ \mathbf{else}\ e_3)</span> infiere <span class="math">e_1</span>, unifica su tipo con <span class="math">\mathsf{bool}</span>, infiere las dos ramas encadenando sustituciones y unifica sus tipos.</li></ul><p>Un <code>let rec f x = e1 in e2</code> se trata como un <code>let</code> en el que <code>f</code> entra al contexto con una variable nueva, sin generalizar, mientras se infiere <span class="math">e_1</span>: dentro de su propio cuerpo una función es monomórfica. Como regla de tipado:</p><div class="math-display">\dfrac{\Gamma, f : \tau_1 \to \tau_2,\ x : \tau_1 \vdash e_1 : \tau_2 \qquad \Gamma, f : \mathrm{gen}(\Gamma, \tau_1 \to \tau_2) \vdash e_2 : \tau}{\Gamma \vdash \mathbf{let\ rec}\ f\ x = e_1\ \mathbf{in}\ e_2 : \tau}\;\textsf{T-LetRec}</div><p>La primera premisa tipa <span class="math">e_1</span> con <span class="math">f</span> monomórfica; la segunda usa <span class="math">f</span> ya generalizada. El código es esa especificación:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Algoritmo W: devuelve [S, t] con S Γ ⊢ e : t</span>
+<span class="ln">function inferir(e: Expr, g: Contexto): [Sustitucion, Tipo] {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": return [new Map(), INT];</span>
+<span class="ln">    case "Var": {</span>
+<span class="ln">      const esq = g.get(e.nombre);</span>
+<span class="ln">      if (!esq) throw new ErrorDeTipo(`Error: variable no ligada: ${e.nombre}`);</span>
+<span class="ln">      return [new Map(), instanciar(esq)];                  // una instancia con variables frescas</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Fun": {</span>
+<span class="ln">      const a = fresca();</span>
+<span class="ln">      const [s1, t1] = inferir(e.cuerpo, new Map(g).set(e.param, { vars: [], tipo: a }));</span>
+<span class="ln">      return [s1, flecha(aplicar(s1, a), t1)];</span>
+<span class="ln">    }</span>
+<span class="ln">    case "App": {</span>
+<span class="ln">      const [s1, t1] = inferir(e.fn, g);</span>
+<span class="ln">      const [s2, t2] = inferir(e.arg, aplicarCtx(s1, g));</span>
+<span class="ln">      const b = fresca();</span>
+<span class="ln">      const s3 = unificar(aplicar(s2, t1), flecha(t2, b));</span>
+<span class="ln">      return [componer(s3, componer(s2, s1)), aplicar(s3, b)];</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Let": {</span>
+<span class="ln">      const [s1, t1] = inferir(e.valor, g);</span>
+<span class="ln">      const g1 = aplicarCtx(s1, g);</span>
+<span class="ln">      const [s2, t2] = inferir(e.cuerpo, new Map(g1).set(e.nombre, generalizar(g1, t1)));</span>
+<span class="ln">      return [componer(s2, s1), t2];</span>
+<span class="ln">    }</span>
+<span class="ln">    // … If encadena cinco sustituciones del mismo modo</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 30 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Hay otra manera de presentar lo mismo, que no es W y es la del diagrama 2: recorrer el programa <b>sin</b> unificar, juntar todas las ecuaciones y resolverlas al final. W las resuelve a medida que las encuentra, y por eso arrastra una sustitución; ambas dan el mismo tipo, y la segunda es la que se usa cuando la inferencia crece con más reglas. Así sale el tipo de <code>componer</code>. Cada fila es una llamada de W de adentro hacia afuera, y las filas rojas son las dos unificaciones:</p></div><figure class="fig fig-esquema" id="10-diagrama-4"><div class="lienzo"><svg viewBox="0 0 960 440" style="min-width:780px" role="img" aria-label="El algoritmo W aplicado a let componer f g x = f (g x), de adentro hacia afuera. Cuatro filas. Fila 1: entra f con t1, g con t2 y x con t3. Fila 2: g x pide unificar t2 con t3 flecha t4, sustitución t2 igual a t3 flecha t4, y devuelve t4. Fila 3: f (g x) pide unificar t1 con t4 flecha t5, sustitución t1 igual a t4 flecha t5, y devuelve t5. Fila 4: al salir de las tres funciones, el tipo es (t4 flecha t5) flecha (t3 flecha t4) flecha t3 flecha t5, que renombrado es ('a -&gt; 'b) -&gt; ('c -&gt; 'a) -&gt; 'c -&gt; 'b.">
+<defs><marker id="c10d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c10d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c10d4-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c10d4-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c10d4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c10d4-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c10d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c10d4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="26" class="t t-xs t-b t-m" text-anchor="start">SUBEXPRESIÓN</text>
+<text x="250" y="26" class="t t-xs t-b t-m" text-anchor="start">LLAMADA A LA UNIFICACIÓN</text>
+<text x="560" y="26" class="t t-xs t-b t-m" text-anchor="start">SUSTITUCIÓN</text>
+<text x="720" y="26" class="t t-xs t-b t-m" text-anchor="start">TIPO DEVUELTO</text>
+<rect x="10" y="40" width="940" height="64" rx="10" class="caja"/>
+<text x="26" y="76" class="t t-s t-mono" text-anchor="start">f : t1,  g : t2,  x : t3</text>
+<text x="250" y="76" class="t t-s t-mono k-tra" text-anchor="start">variables nuevas, sin unificar</text>
+<text x="560" y="76" class="t t-s t-mono" text-anchor="start">—</text>
+<text x="720" y="76" class="t t-s t-mono t-b k-enl" text-anchor="start">contexto Γ</text>
+<path d="M480 104L480 118" class="ln" marker-end="url(#c10d4-m)" />
+<rect x="10" y="118" width="940" height="64" rx="10" class="c-red"/>
+<text x="26" y="154" class="t t-s t-mono" text-anchor="start">g x</text>
+<text x="250" y="154" class="t t-s t-mono k-tra" text-anchor="start">U(t2, t3 → t4)</text>
+<text x="560" y="154" class="t t-s t-mono" text-anchor="start">t2 := t3 → t4</text>
+<text x="720" y="154" class="t t-s t-mono t-b k-enl" text-anchor="start">t4</text>
+<path d="M480 182L480 196" class="ln" marker-end="url(#c10d4-m)" />
+<rect x="10" y="196" width="940" height="64" rx="10" class="c-red"/>
+<text x="26" y="232" class="t t-s t-mono" text-anchor="start">f (g x)</text>
+<text x="250" y="232" class="t t-s t-mono k-tra" text-anchor="start">U(t1, t4 → t5)</text>
+<text x="560" y="232" class="t t-s t-mono" text-anchor="start">t1 := t4 → t5</text>
+<text x="720" y="232" class="t t-s t-mono t-b k-enl" text-anchor="start">t5</text>
+<path d="M480 260L480 274" class="ln" marker-end="url(#c10d4-m)" />
+<rect x="10" y="274" width="940" height="64" rx="10" class="caja"/>
+<text x="26" y="310" class="t t-s t-mono" text-anchor="start">fun f -&gt; fun g -&gt; fun x -&gt; …</text>
+<text x="250" y="310" class="t t-s t-mono k-tra" text-anchor="start">tres flechas, sin unificar</text>
+<text x="560" y="310" class="t t-s t-mono" text-anchor="start">—</text>
+<text x="720" y="310" class="t t-s t-mono t-b k-enl" text-anchor="start">(t4 → t5) → (t3 → t4) → t3 → t5</text>
+<rect x="10" y="360" width="940" height="62" rx="10" class="c-enl"/>
+<text x="480" y="384" class="t t-xs t-b k-enl" text-anchor="middle">renombrando las variables por orden de aparición</text>
+<text x="480" y="408" class="t t-mono t-b" text-anchor="middle" style="font-size:14px">componer : ('a -&gt; 'b) -&gt; ('c -&gt; 'a) -&gt; 'c -&gt; 'b</text>
+</svg></div><figcaption><b>W sobre <code>let componer f g x = f (g x)</code>.</b> Cuatro filas. Fila 1: entran <code>f : t1</code>, <code>g : t2</code> y <code>x : t3</code>, sin unificar nada. Fila 2: <code>g x</code> pide <code>U(t2, t3 → t4)</code>, sustitución <code>t2 := t3 → t4</code>, devuelve <code>t4</code>. Fila 3: <code>f (g x)</code> pide <code>U(t1, t4 → t5)</code>, sustitución <code>t1 := t4 → t5</code>, devuelve <code>t5</code>. Fila 4: al salir de las tres funciones, el tipo es <code>(t4 → t5) → (t3 → t4) → t3 → t5</code>; renombrado por orden de aparición, <code>('a -&gt; 'b) -&gt; ('c -&gt; 'a) -&gt; 'c -&gt; 'b</code>.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Comprueba la inferencia en el playground de OCaml</h3></div><p>OCaml es de la misma familia que Ceiba y su verificador infiere con este mismo algoritmo. Necesitas un navegador y conexión; no hay que registrarse.</p><ol class="steps"><li><span>Abre <code>https://ocaml.org/play</code>.</span></li><li><span>Borra el programa de ejemplo del editor y escribe, sin anotar ningún tipo:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let componer f g x = f (g x)</span>
+<span class="ln">let par = (componer, componer)</span>
+<span class="ln">let id = fun x -&gt; x</span>
+<span class="ln">let r = (id 1, id true)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Pulsa <b>Run</b> y lee la salida.</span></li><li><span>Cambia el programa por esta sola línea y pulsa <b>Run</b> otra vez:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let f = fun x -&gt; x x</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> en el paso 3, OCaml imprime algo como <code>val componer : ('a -&gt; 'b) -&gt; ('c -&gt; 'a) -&gt; 'c -&gt; 'b = &lt;fun&gt;</code>, el mismo tipo que calcula el diagrama 4. <code>par</code> sale con dos copias del tipo, con las variables renombradas (<code>'a 'b 'c</code> en la primera y <code>'d 'e 'f</code> en la segunda): cada uso de <code>componer</code> toma una instancia nueva. <code>id</code> sale como <code>'a -&gt; 'a</code> y <code>r</code> como <code>int * bool</code>, porque <code>id</code> se usó con <code>1</code> y con <code>true</code>. En el paso 4 hay un error, con un texto como <code>The value x has type 'a -&gt; 'b but an expression was expected of type 'a</code>, seguido de algo como <code>The type variable 'a occurs inside 'a -&gt; 'b</code>. Es la comprobación de ocurrencia con otras palabras, el <code>tipo infinito 'a = 'a -&gt; 'b</code> de Ceiba. El texto exacto de los mensajes depende de la versión del playground.</p></div><div class="prose"><h3>La solidez de W</h3><p>Falta demostrar que lo que W devuelve es un tipo correcto, la <b>solidez</b> (<i>soundness</i>). Se necesitan tres lemas, que dicen cómo se comportan las sustituciones con los esquemas. Un esquema <span class="math">\sigma'</span> es <b>al menos tan general</b> como <span class="math">\sigma</span> si toda instancia de <span class="math">\sigma</span> lo es de <span class="math">\sigma'</span>.</p></div><div class="enunciado enunciado-lema" id="c10-lema-masgeneral"><p class="enunciado-t"><b>Lema 10.3</b> <span class="nombre">(un esquema más general sirve donde sirve el menos general)</span></p><p>Si <span class="math">\sigma'</span> es al menos tan general como <span class="math">\sigma</span> y <span class="math">\Gamma, x : \sigma \vdash e : \tau</span>, entonces <span class="math">\Gamma, x : \sigma' \vdash e : \tau</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c10-lema-masgeneral">Lema 10.3</a></summary><p>Por inducción sobre la derivación. <code>T-Var</code> mira el esquema de <span class="math">x</span> y pide <span class="math">\tau \le \sigma</span>; como <span class="math">\tau \le \sigma'</span> también, la regla sigue valiendo. <code>T-Let</code> también lo mira, de forma indirecta, porque <span class="math">\mathrm{gen}</span> usa <span class="math">\mathrm{ftv}(\Gamma)</span> y el contexto contiene a <span class="math">x : \sigma</span>. Como <span class="math">\sigma'</span> es al menos tan general, <span class="math">\mathrm{ftv}(\sigma') \subseteq \mathrm{ftv}(\sigma)</span> (una variable libre de <span class="math">\sigma'</span> estaría en todas sus instancias, y las de <span class="math">\sigma</span> no la tienen si no es libre en <span class="math">\sigma</span>), así que con <span class="math">\sigma'</span> el contexto tiene menos variables libres y <span class="math">\mathrm{gen}</span> solo cuantifica más: el esquema de la variable ligada por el <code>let</code> es al menos tan general como el anterior. La premisa de <span class="math">e_1</span> sale directo de la hipótesis de inducción; la de <span class="math">e_2</span>, aplicándola dos veces, una para el esquema de la variable del <code>let</code> y otra para <span class="math">x</span>. Las demás reglas pasan la hipótesis sin tocarla. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-lema" id="c10-lema-gensust"><p class="enunciado-t"><b>Lema 10.4</b> <span class="nombre">(generalizar y sustituir)</span></p><p>Para toda sustitución <span class="math">S</span>, el esquema <span class="math">S\,\mathrm{gen}(\Gamma, \tau)</span> es a lo más tan general como <span class="math">\mathrm{gen}(S\Gamma, S\tau)</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c10-lema-gensust">Lema 10.4</a></summary><p>Sea <span class="math">\mathrm{gen}(\Gamma, \tau) = \forall\bar\alpha.\,\tau</span>. Se puede renombrar <span class="math">\bar\alpha</span> a variables que <span class="math">S</span> no toca (renombrar variables ligadas no cambia un esquema), de modo que <span class="math">S</span> da <span class="math">\forall\bar\alpha.\,S\tau</span>. Las variables <span class="math">\bar\alpha</span> no están en <span class="math">\mathrm{ftv}(S\Gamma)</span>: una variable libre de <span class="math">S\Gamma</span> es una de <span class="math">\Gamma</span> que <span class="math">S</span> no mueve, y <span class="math">\bar\alpha</span> no está en <span class="math">\Gamma</span>, o una de la imagen de <span class="math">S</span>, y <span class="math">\bar\alpha</span> no está ahí. Como sí están en <span class="math">S\tau</span>, <span class="math">\mathrm{gen}(S\Gamma, S\tau)</span> cuantifica al menos <span class="math">\bar\alpha</span>, y toda instancia de <span class="math">\forall\bar\alpha.\,S\tau</span> es instancia suya. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-lema" id="c10-lema-estabilidad"><p class="enunciado-t"><b>Lema 10.5</b> <span class="nombre">(estabilidad bajo sustitución)</span></p><p>Si <span class="math">\Gamma \vdash e : \tau</span>, entonces <span class="math">S\Gamma \vdash e : S\tau</span> para toda sustitución <span class="math">S</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c10-lema-estabilidad">Lema 10.5</a></summary><p>Por inducción sobre la derivación. En <code>T-Fun</code>, <code>T-App</code>, <code>T-If</code> y los literales, <span class="math">S</span> conmuta con <span class="math">\to</span> y con los tipos base, y se aplica la hipótesis. En <code>T-Var</code>, con <span class="math">x : \forall\bar\alpha.\,\tau_0 \in \Gamma</span> y <span class="math">\tau = [\bar\alpha := \bar\tau]\tau_0</span>, se renombra <span class="math">\bar\alpha</span> fuera de <span class="math">S</span>; entonces <span class="math">S\sigma = \forall\bar\alpha.\,S\tau_0 \in S\Gamma</span> y <span class="math">S\tau = [\bar\alpha := S\bar\tau](S\tau_0)</span> es una instancia suya. En <code>T-Let</code>, la hipótesis da <span class="math">S\Gamma \vdash e_1 : S\tau_1</span> y <span class="math">S\Gamma, x : S\,\mathrm{gen}(\Gamma, \tau_1) \vdash e_2 : S\tau_2</span>. Por el lema «generalizar y sustituir» y el lema «más general», el segundo juicio vale con <span class="math">\mathrm{gen}(S\Gamma, S\tau_1)</span> en vez de <span class="math">S\,\mathrm{gen}(\Gamma, \tau_1)</span>, y <code>T-Let</code> concluye. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="enunciado enunciado-teorema" id="c10-teo-solidez"><p class="enunciado-t"><b>Teorema 10.6</b> <span class="nombre">(de solidez de W)</span></p><p>Si <span class="math">W(\Gamma, e) = (S, \tau)</span>, entonces <span class="math">S\Gamma \vdash e : \tau</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c10-teo-solidez">Teorema 10.6</a></summary><p>Por inducción sobre <span class="math">e</span>, que es la estructura de la recursión de W.</p><p><i>Literales.</i> <span class="math">S = \mathrm{id}</span> y la regla correspondiente.</p><p><i>Variable.</i> <span class="math">\tau = [\bar\alpha := \bar\beta]\tau_0</span> es una instancia del esquema de <span class="math">x</span> en <span class="math">\Gamma</span>: es <code>T-Var</code>.</p><p><i>Función.</i> Por hipótesis, <span class="math">S_1(\Gamma, x : \alpha) \vdash e : \tau_1</span>, o sea <span class="math">S_1\Gamma, x : S_1\alpha \vdash e : \tau_1</span>. <code>T-Fun</code> da <span class="math">S_1\Gamma \vdash \mathbf{fun}\ x \to e : S_1\alpha \to \tau_1</span>.</p><p><i>Aplicación.</i> Hipótesis: <span class="math">S_1\Gamma \vdash e_1 : \tau_1</span> y <span class="math">S_2S_1\Gamma \vdash e_2 : \tau_2</span>. Por estabilidad con <span class="math">S_3S_2</span>, <span class="math">S_3S_2S_1\Gamma \vdash e_1 : S_3S_2\tau_1</span>, y con <span class="math">S_3</span>, <span class="math">S_3S_2S_1\Gamma \vdash e_2 : S_3\tau_2</span>. Como <span class="math">S_3</span> unifica <span class="math">S_2\tau_1</span> con <span class="math">\tau_2 \to \beta</span>, se tiene <span class="math">S_3S_2\tau_1 = S_3\tau_2 \to S_3\beta</span>, y <code>T-App</code> da el tipo <span class="math">S_3\beta</span>.</p><p><i>Let.</i> Hipótesis: <span class="math">S_1\Gamma \vdash e_1 : \tau_1</span> y <span class="math">S_2S_1\Gamma,\ x : S_2\,\mathrm{gen}(S_1\Gamma, \tau_1) \vdash e_2 : \tau_2</span>. Por estabilidad, <span class="math">S_2S_1\Gamma \vdash e_1 : S_2\tau_1</span>. Por los lemas «generalizar y sustituir» y «más general», el segundo juicio vale con <span class="math">\mathrm{gen}(S_2S_1\Gamma, S_2\tau_1)</span>, y <code>T-Let</code> concluye <span class="math">S_2S_1\Gamma \vdash \mathbf{let}\ x = e_1\ \mathbf{in}\ e_2 : \tau_2</span>.</p><p><i>If.</i> Igual que la aplicación: se llevan los cinco juicios al mismo contexto con estabilidad y se usa que <span class="math">S_2</span> unifica <span class="math">\mathsf{bool}</span> y que <span class="math">S_5</span> iguala los tipos de las ramas. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>La solidez dice que W nunca acepta un programa que no tipe. La otra mitad, la <b>completitud</b> (<i>completeness</i>), dice que W no rechaza uno que sí tipa, y que su tipo es el mejor posible; se enuncia y se esboza, no se demuestra aquí.</p></div><div class="enunciado enunciado-teorema" id="c10-teo-principal"><p class="enunciado-t"><b>Teorema 10.7</b> <span class="nombre">(de completitud de W y tipo principal (Damas y Milner, 1982))</span></p><p>Si <span class="math">\Gamma</span> no tiene variables de tipo libres y existe <span class="math">\tau'</span> con <span class="math">\Gamma \vdash e : \tau'</span>, entonces <span class="math">W(\Gamma, e)</span> termina con éxito, devuelve <span class="math">(S, \tau)</span>, y existe una sustitución <span class="math">R</span> con <span class="math">\tau' = R\tau</span>. En particular, todo programa cerrado con tipo tiene un <b>tipo principal</b> (<i>principal type</i>): uno del que todos los demás tipos son instancias.</p></div><div class="prose"><p>No se demuestra completo aquí. La idea es reforzar el enunciado a contextos con variables, «si un contexto <span class="math">\Gamma'</span> es una instancia de <span class="math">S\Gamma</span> y <span class="math">\Gamma' \vdash e : \tau'</span>, entonces…», y hacer inducción sobre <span class="math">e</span>. En el caso de la aplicación <span class="math">e_1\ e_2</span>, la inversión da <span class="math">\Gamma' \vdash e_1 : \tau_2 \to \tau'</span> y <span class="math">\Gamma' \vdash e_2 : \tau_2</span>; la hipótesis de inducción da las llamadas de W y sustituciones <span class="math">R_1, R_2</span> que ajustan sus resultados a esos tipos. Se arma <span class="math">R_3 = R_2 \cup [\beta := \tau']</span>, que unifica <span class="math">S_2\tau_1</span> con <span class="math">\tau_2 \to \beta</span>. Por el teorema de Robinson, <span class="math">U</span> tiene éxito y devuelve un mgu <span class="math">S_3</span> con <span class="math">R_3 = R_4 \circ S_3</span>, y <span class="math">R_4</span> es la <span class="math">R</span> buscada. El caso difícil es <code>let</code>, porque hay que comparar la generalización de un tipo con la de una instancia suya. Ese caso, y todo el enunciado reforzado, están en el artículo de 1982 y en Lee y Yi (1998), que lo demuestran con detalle. La consecuencia es la que usa el verificador de Ceiba 0.6: el programador no necesita anotar nada, porque el tipo que W calcula es <b>el</b> tipo del programa, y todos los demás se obtienen de él por sustitución.</p></div></section>
+<section><h2>Polimorfismo de <code>let</code> y la generalización</h2><div class="prose"><p>La definición de <code>gen</code> esconde la decisión de diseño más importante de Hindley-Milner: <b>solo <code>let</code> generaliza</b>. Estos dos programas significan lo mismo, porque <code>let x = e1 in e2</code> es lo mismo que <code>(fun x -&gt; e2) e1</code>, pero se tipan distinto:</p></div><figure class="fig fig-comparacion" id="10-diagrama-5"><div class="lienzo"><svg viewBox="0 0 960 450" style="min-width:780px" role="img" aria-label="Dos programas parecidos. A la izquierda, let id = fun x -&gt; x in if id true then id 1 else id 2: el let generaliza id a para todo alfa, alfa a alfa, y cada uso toma una instancia nueva, bool a bool y int a int: tipa. A la derecha, (fun id -&gt; if id true then id 1 else id 2) (fun x -&gt; x): el parámetro id queda con un solo tipo monomórfico t1, la primera aplicación obliga a t1 igual a bool flecha t2 y la segunda pide int flecha t3: error, no se puede unificar bool con int.">
+<defs><marker id="c10d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c10d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c10d5-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c10d5-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c10d5-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c10d5-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c10d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c10d5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<path d="M480 20L480 430" class="ln ln-d" />
+<text x="20" y="26" class="t t-xs t-b k-enl" text-anchor="start">let: SE GENERALIZA</text>
+<text x="500" y="26" class="t t-xs t-b k-apl" text-anchor="start">fun: NO SE GENERALIZA</text>
+<rect x="20" y="40" width="440" height="34" rx="6" class="caja"/>
+<text x="240" y="62" class="t t-s t-mono" text-anchor="middle" style="font-size:10px">let id = fun x -&gt; x in if id true then id 1 else id 2</text>
+<rect x="500" y="40" width="440" height="34" rx="6" class="caja"/>
+<text x="720" y="62" class="t t-s t-mono" text-anchor="middle" style="font-size:10px">(fun id -&gt; if id true then id 1 else id 2) (fun x -&gt; x)</text>
+<rect x="20" y="92" width="440" height="52" rx="10" class="c-red"/>
+<text x="34" y="114" class="t t-s t-m" text-anchor="start">fun x -&gt; x</text>
+<text x="34" y="133" class="t t-s t-mono t-b" text-anchor="start">t1 → t1</text>
+<path d="M240 144L240 158" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="20" y="158" width="440" height="52" rx="10" class="c-enl"/>
+<text x="34" y="180" class="t t-s t-m" text-anchor="start">generalizar: t1 no está en Γ</text>
+<text x="34" y="199" class="t t-s t-mono t-b" text-anchor="start">id : ∀a. a → a</text>
+<path d="M240 210L240 224" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="20" y="224" width="440" height="52" rx="10" class="c-enl"/>
+<text x="34" y="246" class="t t-s t-m" text-anchor="start">id true  (instancia nueva)</text>
+<text x="34" y="265" class="t t-s t-mono t-b" text-anchor="start">bool → bool  ✓</text>
+<path d="M240 276L240 290" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="20" y="290" width="440" height="52" rx="10" class="c-enl"/>
+<text x="34" y="312" class="t t-s t-m" text-anchor="start">id 1  (otra instancia nueva)</text>
+<text x="34" y="331" class="t t-s t-mono t-b" text-anchor="start">int → int  ✓</text>
+<path d="M240 342L240 356" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="20" y="356" width="440" height="52" rx="10" class="c-enl"/>
+<text x="34" y="378" class="t t-s t-m" text-anchor="start">el programa</text>
+<text x="34" y="397" class="t t-s t-mono t-b" text-anchor="start">int</text>
+<rect x="500" y="92" width="440" height="52" rx="10" class="c-red"/>
+<text x="514" y="114" class="t t-s t-m" text-anchor="start">id entra con un tipo único</text>
+<text x="514" y="133" class="t t-s t-mono t-b" text-anchor="start">id : t1</text>
+<path d="M720 144L720 158" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="500" y="158" width="440" height="52" rx="10" class="c-tra"/>
+<text x="514" y="180" class="t t-s t-m" text-anchor="start">id true</text>
+<text x="514" y="199" class="t t-s t-mono t-b" text-anchor="start">U(t1, bool → t2)  →  t1 := bool → t2</text>
+<path d="M720 210L720 224" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="500" y="224" width="440" height="52" rx="10" class="c-tra"/>
+<text x="514" y="246" class="t t-s t-m" text-anchor="start">id 1</text>
+<text x="514" y="265" class="t t-s t-mono t-b" text-anchor="start">U(bool → t2, int → t3)</text>
+<path d="M720 276L720 290" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="500" y="290" width="440" height="52" rx="10" class="c-apl"/>
+<text x="514" y="312" class="t t-s t-m" text-anchor="start">bool contra int</text>
+<text x="514" y="331" class="t t-s t-mono t-b" text-anchor="start">choque</text>
+<path d="M720 342L720 356" class="ln" marker-end="url(#c10d5-m)" />
+<rect x="500" y="356" width="440" height="52" rx="10" class="c-apl"/>
+<text x="514" y="378" class="t t-s t-m" text-anchor="start">el programa</text>
+<text x="514" y="397" class="t t-s t-mono t-b" text-anchor="start">no tipa</text>
+<text x="240" y="438" class="t t-xs t-m" text-anchor="middle">Error: ninguno. Una variable ligada con let vale para todos los tipos.</text>
+<text x="720" y="438" class="t t-xs t-b k-apl" text-anchor="middle">Error de tipo: no se puede unificar bool con int</text>
+</svg></div><figcaption><b><code>let</code> generaliza, <code>fun</code> no.</b> A la izquierda, <code>let id = fun x -&gt; x in if id true then id 1 else id 2</code>: la función se tipa <code>t1 → t1</code>, se generaliza a <code>id : ∀a. a → a</code> porque <code>t1</code> no aparece en el contexto, y cada uso toma una instancia nueva (<code>bool → bool</code>, <code>int → int</code>): tipa. A la derecha, <code>(fun id -&gt; if id true then id 1 else id 2) (fun x -&gt; x)</code>: el parámetro <code>id</code> entra con un tipo único <code>t1</code>, el primer uso obliga a <code>t1 := bool → t2</code> y el segundo pide <code>int → t3</code>: <code>Error de tipo: no se puede unificar bool con int</code>.</figcaption></figure><div class="prose"><p>En el <code>let</code>, W infiere primero el valor, y cuando lo usa ya sabe su tipo completo: puede generalizarlo. En el <code>fun</code>, el parámetro se usa dentro del cuerpo antes de saber nada de él, y solo hay una variable para todos los usos. Dejar que los parámetros también sean polimórficos sería subir al <b>rango 2</b> (<i>rank 2</i>): un <span class="math">\forall</span> a la izquierda de una flecha. La inferencia es decidible hasta rango 2 e indecidible desde rango 3 (Kfoury y Wells, 1994), y también en el Sistema F completo (Wells, 1999). Hindley-Milner se queda en el rango 1, con el <span class="math">\forall</span> solo al frente, donde el algoritmo es sencillo y hay tipo principal.</p><p>La condición <span class="math">\mathrm{ftv}(\Gamma)</span> de la generalización tampoco es adorno. En <code>fun y -&gt; let c = y in if not c then c + 1 else 0</code>, el tipo de <code>y</code> es una variable <span class="math">\alpha</span> que está en el contexto. Si <code>c</code> se generalizara a <code>∀a. 'a</code>, podría usarse como <code>bool</code> y como <code>int</code> a la vez, aunque <code>c</code> es siempre el mismo valor que <code>y</code>. Como <span class="math">\alpha \in \mathrm{ftv}(\Gamma)</span>, no se generaliza, <code>c</code> queda con el tipo <code>'a</code> de <code>y</code>, y el programa se rechaza con <code>Error de tipo: no se puede unificar int con bool</code>.</p></div><div class="lab" id="10-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Inferencia en vivo: <code>primos.ceiba</code> sin anotaciones y el tipo de cada nombre</h3></div><p class="hint">Aquí no hay una sola anotación. El laboratorio infiere el programa con W y muestra el esquema de cada nombre ligado con <code>let</code> y el tipo de cada nodo del árbol. Con <code>primos.ceiba</code> verás <code>filter : ('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code>, <code>es_primo : int -&gt; bool</code> y el programa entero en <code>int list</code>. Cambia a «let monomórfico» y prueba el ejemplo de <code>id</code> con <code>bool</code> y <code>int</code>: el error aparece. Abre el registro de unificaciones para ver las que hizo W, en orden.</p><style>
+[id="10-lab-2"] .c10b-src{width:100%;box-sizing:border-box;min-height:15rem;padding:10px 12px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:500 .84rem/1.5 var(--f-mono);resize:vertical;tab-size:2}
+[id="10-lab-2"] .c10b-tab{width:100%;border-collapse:collapse;font-size:.86rem}
+[id="10-lab-2"] .c10b-tab th,[id="10-lab-2"] .c10b-tab td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+[id="10-lab-2"] .c10b-tab td{font-family:var(--f-mono)}
+[id="10-lab-2"] .c10b-tab td.ty{color:var(--accent);font-weight:700}
+[id="10-lab-2"] .c10b-tab td.gen{color:var(--good)}
+[id="10-lab-2"] .c10b-tab td.mon{color:var(--muted)}
+[id="10-lab-2"] .c10b-caja{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px}
+[id="10-lab-2"] .c10b-caja svg{display:block}
+[id="10-lab-2"] .c10b-t{font-family:var(--f-mono);font-size:12px;fill:var(--ink)}
+[id="10-lab-2"] .c10b-ty{font-family:var(--f-mono);font-size:12px;font-weight:700;fill:var(--accent)}
+[id="10-lab-2"] .c10b-rg{font-family:var(--f-mono);font-size:11px;font-weight:700;fill:var(--muted)}
+[id="10-lab-2"] .c10b-fila{cursor:pointer}
+[id="10-lab-2"] .c10b-hit{fill:transparent}
+[id="10-lab-2"] .c10b-fila:hover .c10b-hit{fill:var(--accent-soft)}
+[id="10-lab-2"] .c10b-etq{fill:var(--paper);stroke:var(--line)}
+[id="10-lab-2"] .c10b-mal .c10b-etq{fill:var(--warm-soft);stroke:var(--warm)}
+[id="10-lab-2"] .c10b-con{stroke:var(--line);stroke-width:1.2;fill:none}
+[id="10-lab-2"] .c10b-mas{font-family:var(--f-mono);font-size:11px;fill:var(--muted)}
+[id="10-lab-2"] .c10b-log{font:500 .8rem/1.55 var(--f-mono);max-height:220px;overflow:auto;background:var(--paper);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+[id="10-lab-2"] details>summary{cursor:pointer;font:600 .86rem var(--f-display)}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="c10b-ej" aria-label="Programa de ejemplo"></select>
+  </label>
+</div>
+<textarea class="c10b-src" id="c10b-src" spellcheck="false" aria-label="Programa de Ceiba 0.6"></textarea>
+<div class="btns" role="group" aria-label="Generalización en let">
+  <button type="button" id="c10b-gen" aria-pressed="true">let polimórfico (generaliza)</button>
+  <button type="button" id="c10b-mon" aria-pressed="false">let monomórfico (no generaliza)</button>
+</div>
+<div class="ctls">
+  <label class="ctl">Profundidad visible del árbol <output id="c10b-prof-o">3</output>
+    <input type="range" id="c10b-prof" min="1" max="14" step="1" value="3"></label>
+</div>
+<div class="tbl"><table class="c10b-tab" id="c10b-tab"></table></div>
+<div class="c10b-caja" id="c10b-caja"></div>
+<details><summary>Las unificaciones que hizo el algoritmo W, en orden</summary><div class="c10b-log" id="c10b-log"></div></details>
+<div class="readout texto" id="c10b-out" aria-live="polite"></div>
+<p class="hint">Aquí no hay una sola anotación: los tipos salen de unificar. La tabla da el esquema de cada nombre ligado con <code>let</code>, y el árbol, el tipo de cada subexpresión después de aplicar la sustitución final (las variables se rotulan <code>'a</code>, <code>'b</code>… por tipo). Cambia a «let monomórfico» y mira qué pasa con <code>filter</code> y con el ejemplo de <code>id</code>. Un nombre que vale para varios tipos aparece con <code>'a</code>: es un esquema generalizado.</p></div><div class="prose"><p>Con W en la mano, los tipos de <code>primos.ceiba</code> salen de las ecuaciones, sin anotar nada:</p><div class="tbl"><table><thead><tr><th>Nombre</th><th>Tipo inferido</th><th>De dónde sale</th></tr></thead><tbody><tr><td><code>filter</code></td><td><code>('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code></td><td><code>es_vacia xs</code> obliga a <code>xs</code> a ser una lista, <code>p</code> se aplica a <code>cabeza xs</code> y el resultado de <code>p</code> es un <code>bool</code> (condición de <code>if</code>); de nada más se sabe, así que <code>'a</code> se generaliza</td></tr><tr><td><code>rango</code></td><td><code>int -&gt; int -&gt; int list</code></td><td><code>a &gt; b</code> obliga a <code>int</code>, y <code>a :: …</code> a una lista de ese tipo</td></tr><tr><td><code>sin_divisor</code></td><td><code>int -&gt; bool</code></td><td><code>d * d &gt; n</code> y <code>n % d == 0</code> obligan a <code>d</code> y a <code>n</code> a ser <code>int</code></td></tr><tr><td><code>es_primo</code></td><td><code>int -&gt; bool</code></td><td><code>n &gt;= 2 &amp;&amp; …</code> da <code>bool</code></td></tr><tr><td>el programa</td><td><code>int list</code></td><td><code>filter es_primo (rango 1 30)</code>: <code>'a</code> toma la instancia <code>int</code></td></tr></tbody></table></div><p>El tipo de <code>filter</code> es polimórfico porque <code>filter</code> está ligada con <code>let rec</code> en el nivel de arriba, con el contexto sin variables libres, y se generaliza antes de que <code>filter es_primo …</code> la use. La última fila es una instancia: el <code>'a</code> de <code>filter</code> se reemplaza por <code>int</code> porque <code>es_primo</code> es de <code>int -&gt; bool</code>. Hay que recordar que dentro de su propio cuerpo una función recursiva es monomórfica: usarse con otro tipo en la llamada recursiva exigiría anotarla (<b>recursión polimórfica</b>, <i>polymorphic recursion</i>, que Alan Mycroft estudió en 1984).</p></div></section>
+<section><h2>Dónde se usa</h2><figure class="fig fig-comparacion" id="10-diagrama-6"><div class="lienzo"><svg viewBox="0 0 940 400" style="min-width:780px" role="img" aria-label="Tres sistemas de tipos de menor a mayor poder. Abajo, el cálculo lambda simplemente tipado: sin variables de tipo, con anotaciones, la verificación es trivial. En medio, Hindley-Milner, el de ML y Ceiba 0.6: polimorfismo solo en let, sin anotaciones, la inferencia es decidible y da el tipo principal. Arriba, el Sistema F: polimorfismo de primera clase con cuantificadores en cualquier lugar, expresivo, pero la inferencia de tipos sin anotaciones es indecidible (Wells, 1999).">
+<defs><marker id="c10d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c10d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c10d6-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c10d6-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c10d6-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker><marker id="c10d6-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c10d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c10d6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect x="20" y="20" width="900" height="108" rx="12" class="c-tra"/>
+<text x="40" y="48" class="t t-b k-tra" text-anchor="start" style="font-size:15px">Sistema F (Girard 1972, Reynolds 1974)</text>
+<text x="40" y="74" class="t t-s" text-anchor="start">∀ en cualquier lugar: funciones que reciben funciones polimórficas</text>
+<text x="40" y="96" class="t t-s t-b" text-anchor="start">Inferencia sin anotaciones: INDECIDIBLE (Wells, 1999)</text>
+<text x="40" y="116" class="t t-xs t-m" text-anchor="start">Dónde: Haskell con RankNTypes, anotaciones obligatorias</text>
+<path d="M470 144L470 130" class="ln" marker-end="url(#c10d6-m)" />
+<rect x="20" y="144" width="900" height="108" rx="12" class="c-enl"/>
+<text x="40" y="172" class="t t-b k-enl" text-anchor="start" style="font-size:15px">Hindley-Milner (Hindley 1969, Milner 1978)</text>
+<text x="40" y="198" class="t t-s" text-anchor="start">∀ solo al frente y solo en nombres ligados con let</text>
+<text x="40" y="220" class="t t-s t-b" text-anchor="start">Inferencia completa y decidible, tipo principal (Damas y Milner 1982)</text>
+<text x="40" y="240" class="t t-xs t-m" text-anchor="start">Dónde: ML, OCaml, Haskell 98, Ceiba 0.6</text>
+<path d="M470 268L470 254" class="ln" marker-end="url(#c10d6-m)" />
+<rect x="20" y="268" width="900" height="108" rx="12" class="c-red"/>
+<text x="40" y="296" class="t t-b k-red" text-anchor="start" style="font-size:15px">Cálculo lambda simplemente tipado (Church 1940)</text>
+<text x="40" y="322" class="t t-s" text-anchor="start">sin variables de tipo: int, bool, listas y flechas</text>
+<text x="40" y="344" class="t t-s t-b" text-anchor="start">Verificar con anotaciones es lineal y trivial</text>
+<text x="40" y="364" class="t t-xs t-m" text-anchor="start">Dónde: Ceiba 0.5</text>
+<text x="900" y="398" class="t t-xs t-m" text-anchor="end">↑ más poder, menos inferencia</text>
+</svg></div><figcaption><b>Tres sistemas de tipos, de menor a mayor poder.</b> Abajo, el cálculo lambda simplemente tipado (Church 1940, Ceiba 0.5): sin variables de tipo, con anotaciones. En medio, Hindley-Milner (Hindley 1969, Milner 1978; ML, OCaml, Haskell 98, Ceiba 0.6): <code>∀</code> solo al frente y en nombres ligados con <code>let</code>, inferencia completa y decidible con tipo principal. Arriba, el Sistema F (Girard 1972, Reynolds 1974): <code>∀</code> en cualquier lugar, expresivo, pero la inferencia sin anotaciones es indecidible (Wells 1999).</figcaption></figure><div class="prose"><p>ML, OCaml y, en lo esencial, Haskell y F# usan Hindley-Milner con extensiones. Rust infiere por funciones, dentro de cada una, y pide los tipos de las firmas: es inferencia local sobre una base de unificación. TypeScript infiere los tipos de las variables y de los parámetros de las funciones anónimas a partir del contexto, y sus genéricos son polimorfismo paramétrico con anotaciones (el <a href="https://aaramirez.github.io/typescript/06-genericos.html" target="_blank" rel="noopener">capítulo 6 de TypeScript</a> los presenta). Haskell ofrece <code>RankNTypes</code> para el polimorfismo de rango mayor, con anotaciones obligatorias, el trueque del diagrama 6. La eficiencia es una nota al pie: Harry Mairson demostró en 1990 que la inferencia de ML es DEXPTIME-completa, por tipos que crecen exponencialmente con <code>let</code> anidados, pero los compiladores usan variables mutables y niveles de generalización, y en programas reales el costo es casi lineal. Cómo un compilador usa los tipos inferidos para generar código es parte de <a href="https://aaramirez.github.io/compiladores/temario.html" target="_blank" rel="noopener">Compiladores</a>.</p></div><div class="caso"><b>Un caso real</b><p>Un equipo de una empresa de logística tenía tres funciones casi idénticas para filtrar la lista de envíos, la de clientes y la de rutas, una por tipo de dato. Al pasar a un lenguaje con inferencia las reemplazaron por un solo <code>filtrar</code> cuyo tipo, <code>('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code>, nadie escribió: lo calculó el compilador. Un cambio en la manera de recorrer la lista quedó en un solo sitio.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> El verificador de OCaml, el de Haskell y el de Rust empiezan donde termina este capítulo: variables de tipo nuevas, ecuaciones y unificación con comprobación de ocurrencia. Los mensajes <code>occurs check</code> y «tipo infinito» son tan comunes que merecen reconocerse: casi siempre, una función se aplicó a sí misma o una lista se metió dentro de sí misma. Para aplicar la inferencia a un lenguaje con objetos y subtipos, el <a href="11-tipos-algebraicos-y-subtipos.html">capítulo 11</a> agrega las piezas que faltan.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c10-ejr-1"><p class="enunciado-t"><b>Ejercicio 10.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Infiere a mano, escribiendo las ecuaciones y resolviéndolas, el tipo de <code>fun f -&gt; fun g -&gt; fun x -&gt; g (f x)</code>.</p></div><details class="pista"><summary>Pista</summary><p>Pon <code>f : t1</code>, <code>g : t2</code>, <code>x : t3</code>. La aplicación <code>f x</code> da una ecuación sobre <code>t1</code> y la de <code>g (f x)</code> otra sobre <code>t2</code>.</p></details><details class="solucion"><summary>Solución</summary><p><code>f x</code> pide <span class="math">t_1 = t_3 \to t_4</span>, y <code>g (f x)</code> pide <span class="math">t_2 = t_4 \to t_5</span>. El tipo es <span class="math">(t_3 \to t_4) \to (t_4 \to t_5) \to t_3 \to t_5</span>, que renombrado es <code>('a -&gt; 'b) -&gt; ('b -&gt; 'c) -&gt; 'a -&gt; 'c</code>: la composición con los argumentos en el otro orden.</p></details><div class="ejercicio" id="c10-ejr-2"><p class="enunciado-t"><b>Ejercicio 10.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Calcula <span class="math">U</span> en cada caso y di si hay unificador: (a) <code>'a -&gt; 'a</code> con <code>int -&gt; 'b</code>; (b) <code>'a -&gt; 'b</code> con <code>'b -&gt; 'a list</code>; (c) <code>int list</code> con <code>'a -&gt; 'b</code>.</p></div><details class="pista"><summary>Pista</summary><p>En (b), la primera llamada del caso de las flechas deja una sustitución que se aplica a lo que sigue.</p></details><details class="solucion"><summary>Solución</summary><p>(a) <span class="math">U(\alpha, \mathsf{int}) = [\alpha := \mathsf{int}]</span> y después <span class="math">U(\mathsf{int}, \beta) = [\beta := \mathsf{int}]</span>: el mgu es <span class="math">[\alpha := \mathsf{int}, \beta := \mathsf{int}]</span>. (b) <span class="math">U(\alpha, \beta) = [\alpha := \beta]</span>, y después <span class="math">U(\beta, \beta\ \mathsf{list})</span> falla por la comprobación de ocurrencia: <code>Error de tipo: tipo infinito 'b = 'b list</code>. (c) Una lista contra una flecha: <code>Error de tipo: no se puede unificar int list con 'a -&gt; 'b</code>.</p></details><div class="ejercicio" id="c10-ejr-3"><p class="enunciado-t"><b>Ejercicio 10.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Quita la comprobación de ocurrencia del caso 2 y deja <span class="math">U(\alpha, \alpha\ \mathsf{list}) = [\alpha := \alpha\ \mathsf{list}]</span>. Muestra que ya no devuelve un unificador, y di qué parte de la demostración del teorema de Robinson se rompe.</p></div><details class="pista"><summary>Pista</summary><p>Aplica la sustitución a los dos lados y compara.</p></details><details class="solucion"><summary>Solución</summary><p><span class="math">S\alpha = \alpha\ \mathsf{list}</span>, pero <span class="math">S(\alpha\ \mathsf{list}) = (\alpha\ \mathsf{list})\ \mathsf{list}</span>, que es otro tipo. Se rompe el caso 2 de la demostración: ahí se usa <span class="math">\alpha \notin \tau</span> para concluir <span class="math">[\alpha := \tau]\tau = \tau</span>, y sin eso <span class="math">[\alpha := \tau]</span> ya no unifica. Se rompe también la propiedad de que el dominio no aparece en la imagen.</p></details><div class="ejercicio" id="c10-ejr-4"><p class="enunciado-t"><b>Ejercicio 10.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Explica por qué <code>let f = fun x -&gt; x in if f true then f 1 else 2</code> tipa pero <code>fun f -&gt; if f true then f 1 else 2</code> no, y qué tipo infiere W para cada uno de los parámetros que alcanza a asignar.</p></div><details class="pista"><summary>Pista</summary><p>Cuenta cuántas instancias de <code>f</code> hay en cada programa.</p></details><details class="solucion"><summary>Solución</summary><p>En el primero, <code>let</code> generaliza <code>f : ∀a. 'a -&gt; 'a</code>, y cada uso toma una instancia (<code>bool -&gt; bool</code>, <code>int -&gt; int</code>). En el segundo, <code>f : t1</code> es un solo tipo: <code>f true</code> da <span class="math">t_1 = \mathsf{bool} \to t_2</span> y <code>f 1</code> pide <span class="math">t_1 = \mathsf{int} \to t_3</span>. Al unificar sale el choque <code>Error de tipo: no se puede unificar bool con int</code>.</p></details><div class="ejercicio" id="c10-ejr-5"><p class="enunciado-t"><b>Ejercicio 10.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>¿Cuántas funciones totales de tipo <code>'a -&gt; 'a</code> hay en Ceiba 0.6, y cuántas de tipo <code>'a -&gt; 'b -&gt; 'a</code>? Justifica con lo que se dijo de los «teoremas gratis».</p></div><details class="pista"><summary>Pista</summary><p>Una función paramétrica no puede inspeccionar un valor de tipo <code>'a</code>: ¿qué puede hacer con él?</p></details><details class="solucion"><summary>Solución</summary><p>Una de cada una: <code>fun x -&gt; x</code> y <code>fun x -&gt; fun y -&gt; x</code>. Como la función trabaja para cualquier <code>'a</code> y no puede examinarlo, el único valor de tipo <code>'a</code> que tiene a mano es su argumento, y solo puede devolverlo. Las que no terminan no son totales y quedan fuera.</p></details><div class="ejercicio" id="c10-ejr-6"><p class="enunciado-t"><b>Ejercicio 10.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Da el caso de <span class="math">W</span> para <span class="math">\mathbf{let\ rec}\ f\ x = e_1\ \mathbf{in}\ e_2</span> y el caso correspondiente de la demostración de solidez.</p></div><details class="pista"><summary>Pista</summary><p>Mientras se infiere <span class="math">e_1</span>, <code>f</code> entra al contexto con una variable nueva y sin generalizar; el tipo del cuerpo se unifica con lo que la llamada recursiva supuso.</p></details><details class="solucion"><summary>Solución</summary><p>Sean <span class="math">\alpha, \beta</span> nuevas; <span class="math">(S_1, \tau) = W((\Gamma, f : \alpha \to \beta, x : \alpha),\ e_1)</span>; <span class="math">S_2 = U(\tau, S_1\beta)</span>; <span class="math">S = S_2S_1</span>; <span class="math">(S_3, \tau') = W((S\Gamma, f : \mathrm{gen}(S\Gamma, S\alpha \to S\beta)),\ e_2)</span>. Devuelve <span class="math">(S_3S,\ \tau')</span>. Solidez: por hipótesis <span class="math">S_1\Gamma, f : S_1\alpha \to S_1\beta, x : S_1\alpha \vdash e_1 : \tau</span>; por estabilidad con <span class="math">S_2</span> y porque <span class="math">S_2\tau = S\beta</span>, queda <span class="math">S\Gamma, f : S\alpha \to S\beta, x : S\alpha \vdash e_1 : S\beta</span>, la primera premisa de <code>T-LetRec</code>. La segunda sale de la hipótesis sobre <span class="math">e_2</span> con los lemas «generalizar y sustituir» y «más general», como en el caso del <code>let</code>.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Los tipos se pueden calcular: unificar restricciones da el tipo más general sin que el programador lo escriba. Un tipo con variables, <code>('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code>, es polimorfismo paramétrico: una definición, el mismo código para todos los tipos. El algoritmo W recorre el programa, pone una variable nueva en cada incógnita, la iguala con la unificación de Robinson y se detiene con un error si la ecuación pide un tipo infinito. Es <b>sólido</b>: lo que infiere tiene tipo en las reglas del capítulo 9, y es <b>completo</b>: el tipo es el principal, del que salen todos los demás. Solo <code>let</code> generaliza, y esa raya es la que mantiene la inferencia decidible.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué significa que <code>filter</code> tenga tipo <code>('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code>?</summary><p>Que sirve para cualquier tipo de elemento, el mismo en los tres sitios donde aparece <code>'a</code>. Es polimorfismo paramétrico: un solo código para todos los tipos.</p></details><details><summary>¿Para qué sirve la comprobación de ocurrencia?</summary><p>Para rechazar ecuaciones como <code>'a = 'a list</code>, que exigirían un tipo infinito. Sin ella, la unificación devolvería una sustitución que no unifica.</p></details><details><summary>¿Qué devuelve la unificación de Robinson?</summary><p>El unificador más general de dos tipos, del que se obtiene cualquier otro por una sustitución, o un error si no existe.</p></details><details><summary>¿Qué dicen la solidez y la completitud de W?</summary><p>Solidez: si W devuelve un tipo, el programa tiene ese tipo. Completitud: si el programa tiene algún tipo, W lo infiere, y su tipo es el principal.</p></details><details><summary>¿Por qué <code>let</code> generaliza y <code>fun</code> no?</summary><p>Porque en el <code>let</code> se conoce el tipo del valor antes de usarlo, y en el parámetro no. Generalizar parámetros exigiría subir al rango 2 o más: la inferencia es decidible hasta rango 2 pero indecidible desde rango 3, y Hindley-Milner se queda en rango 1.</p></details><details><summary>¿Por qué no se generalizan las variables que están en el contexto?</summary><p>Porque pertenecen a un valor ya fijado: generalizarlas permitiría usarlo con dos tipos a la vez.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la restricción de valor (<i>value restriction</i>) y por qué OCaml no generaliza <code>let r = ref []</code>?<small>Pista: busca «value restriction ML weak type variables».</small></li><li>¿Cómo se consigue unificar en tiempo casi lineal con la estructura de datos de conjuntos disjuntos (<i>union-find</i>)?<small>Pista: busca «unification union-find almost linear Huet».</small></li><li>¿Qué son las clases de tipos de Haskell y cómo resuelven el polimorfismo ad hoc sin salirse de la inferencia?<small>Pista: busca «type classes Wadler Blott 1989».</small></li><li>¿Qué es el tipado bidireccional y por qué lo usan los lenguajes con subtipos?<small>Pista: busca «bidirectional type checking Pierce Turner local type inference».</small></li><li>¿Cómo se demuestra con relaciones lógicas (parametricidad de Reynolds) un teorema gratis de <code>map</code>, como que mapear con <code>f</code> y después con <code>g</code> es mapear con <code>g ∘ f</code>?<small>Pista: busca «Reynolds parametricity relations free theorem map».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Types and Programming Languages, de Benjamin Pierce <small>los capítulos 22 (reconstrucción de tipos) y 23 (tipos universales) siguen este capítulo, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Hindley%E2%80%93Milner_type_system" target="_blank" rel="noopener">El sistema de tipos de Hindley-Milner en Wikipedia <small>reglas, algoritmo W y ejemplos, en inglés</small></a><a class="vid" href="https://es.wikipedia.org/wiki/Inferencia_de_tipos" target="_blank" rel="noopener">Inferencia de tipos en Wikipedia <small>el problema general y los lenguajes que lo resuelven, en castellano</small></a><a class="vid" href="https://ocaml.org/play" target="_blank" rel="noopener">Playground de OCaml <small>para probar tipos inferidos sin instalar nada</small></a><a class="vid" href="https://people.mpi-sws.org/~dreyer/tor/papers/wadler.pdf" target="_blank" rel="noopener">Theorems for free!, de Philip Wadler <small>qué dicen los tipos paramétricos del comportamiento de una función, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const {$,bindOut}=window.Lab;
+  /* ===== Ceiba: analizador, tipos e impresión (compartido por los laboratorios de los caps. 9 y 10) ===== */
+const KW = new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+class ErrCeiba extends Error { constructor(msg, extra){ super(msg); this.extra = extra || null; } }
+
+function lex(src){
+  const toks = []; let i = 0; const n = src.length; let ls = 0;     // ls: inicio de la línea actual
+  const push = (t) => { t.c0 = t.pos === ls; toks.push(t); };
+  while (i < n) {
+    const c = src[i];
+    if (c === '\n') { i++; ls = i; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '-' && src[i+1] === '-') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (/[0-9]/.test(c)) { let j = i; while (j < n && /[0-9]/.test(src[j])) j++; push({k:'num', v:+src.slice(i,j), pos:i}); i = j; continue; }
+    if (c === "'" && /[A-Za-z]/.test(src[i+1] || '')) { let j = i+1; while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++; push({k:'tvar', v:src.slice(i,j), pos:i}); i = j; continue; }
+    if (/[\p{L}_]/u.test(c)) { let j = i; while (j < n && /[\p{L}\p{N}_']/u.test(src[j])) j++; const w = src.slice(i,j); push({k: KW.has(w) ? 'kw' : 'id', v:w, pos:i}); i = j; continue; }
+    const tres = src.slice(i, i+2);
+    if (['->','::','==','!=','<=','>=','&&','||'].includes(tres)) { push({k:'sym', v:tres, pos:i}); i += 2; continue; }
+    if ('+-*/%<>=():[],'.includes(c)) { push({k:'sym', v:c, pos:i}); i++; continue; }
+    throw new ErrCeiba('Error de sintaxis: símbolo inesperado «' + c + '»');
+  }
+  toks.push({k:'eof', v:'fin del programa', pos:n, c0:true});
+  return toks;
+}
+
+const BIN = { '||':[40,'d'], '&&':[50,'d'], '==':[60,'n'], '!=':[60,'n'], '<':[60,'n'], '<=':[60,'n'], '>':[60,'n'], '>=':[60,'n'],
+  '::':[70,'d'], '+':[80,'i'], '-':[80,'i'], '*':[90,'i'], '/':[90,'i'], '%':[90,'i'] };
+const PRIMS = new Set(['cabeza','cola','es_vacia']);
+
+function parsear(src, opts){
+  opts = opts || {};
+  const T = lex(src); let p = 0;
+  const pk = () => T[p];
+  const es = (k, v) => T[p].k === k && (v === undefined || T[p].v === v);
+  const sig = () => T[p++];
+  const falla = (m) => { throw new ErrCeiba('Error de sintaxis: ' + m); };
+  const espera = (k, v) => { if (!es(k, v)) falla('se esperaba «' + (v || k) + '» y llegó «' + pk().v + '»'); return sig(); };
+  const tInt = {t:'int'}, tBool = {t:'bool'};
+
+  function tipo(){
+    const a = tpost();
+    if (es('sym','->')) { sig(); return {t:'fun', dom:a, cod:tipo()}; }
+    return a;
+  }
+  function tpost(){
+    let a = tatom();
+    while (es('id','list') || es('id','ref')) { const w = sig().v; a = w === 'list' ? {t:'lista', elem:a} : {t:'ref', elem:a}; }
+    return a;
+  }
+  function tatom(){
+    if (es('tvar')) return {t:'var', nombre: sig().v};
+    if (es('id')) {
+      const w = pk().v;
+      if (['int','bool','unit','string'].includes(w)) { sig(); return {t:w}; }
+      falla('tipo desconocido «' + w + '»');
+    }
+    if (es('sym','(')) { sig(); const t = tipo(); espera('sym',')'); return t; }
+    falla('se esperaba un tipo y llegó «' + pk().v + '»');
+  }
+
+  // parámetros: x   o   (x : tipo)
+  function params(){
+    const ps = [];
+    for (;;) {
+      if (es('id')) { ps.push({x: sig().v, ty: null}); }
+      else if (es('sym','(') && T[p+1].k === 'id' && T[p+2].k === 'sym' && T[p+2].v === ':') {
+        sig(); const x = sig().v; sig(); const ty = tipo(); espera('sym',')'); ps.push({x, ty});
+      } else break;
+    }
+    return ps;
+  }
+  const asc = (e, ty) => ty ? {k:'App', f:{k:'Fun', x:'_a', ty, b:{k:'Var', x:'_a'}, asc:true}, a:e, asc:true} : e;
+  function funDe(ps, cuerpo){ return ps.reduceRight((b, q) => ({k:'Fun', x:q.x, ty:q.ty, b}), cuerpo); }
+  function cabecera(){          // después de «let»: [rec] nombre params [: tipo] = expr
+    const rec = es('kw','rec') ? (sig(), true) : false;
+    const f = espera('id').v;
+    const ps = params();
+    let ret = null;
+    if (es('sym',':')) { sig(); ret = tipo(); }
+    espera('sym','=');
+    const v = expr(0);
+    if (!rec) return {rec, f, v: funDe(ps, asc(v, ret))};
+    if (ps.length === 0) falla('let rec necesita al menos un parámetro');
+    const [p1, ...resto] = ps;
+    let tr = null;
+    if (ret) tr = resto.every(q => q.ty) ? resto.reduceRight((c, q) => ({t:'fun', dom:q.ty, cod:c}), ret) : null;
+    else if (resto.length === 0) tr = null;
+    return {rec, f, x:p1.x, tx:p1.ty, tr, v: funDe(resto, v)};
+  }
+  const mk = (d, b) => d.rec ? {k:'LetRec', f:d.f, x:d.x, tx:d.tx, tr:d.tr, v:d.v, b} : {k:'Let', x:d.f, v:d.v, b};
+
+  function expr(bp){
+    let izq = nud();
+    for (;;) {
+      const t = pk();
+      if (t.k !== 'sym' || !BIN[t.v] || t.c0) break;
+      const [pr, as] = BIN[t.v];
+      if (pr < bp) break;
+      sig();
+      let der;
+      if (as === 'd') der = expr(pr);
+      else der = expr(pr + 1);
+      if (as === 'n' && pk().k === 'sym' && BIN[pk().v] && BIN[pk().v][0] === 60) falla('los operadores de comparación no se pueden encadenar: usa paréntesis');
+      izq = t.v === '::' ? {k:'Cons', h:izq, t:der} : {k:'Op', op:t.v, l:izq, r:der};
+    }
+    return izq;
+  }
+  function nud(){
+    const t = pk();
+    if (t.k === 'kw') {
+      if (t.v === 'let') { sig(); const d = cabecera(); espera('kw','in'); return mk(d, expr(0)); }
+      if (t.v === 'fun') {
+        sig(); const ps = params(); if (!ps.length) falla('fun necesita al menos un parámetro');
+        espera('sym','->'); return funDe(ps, expr(0));
+      }
+      if (t.v === 'if') { sig(); const c = expr(0); espera('kw','then'); const a = expr(0); espera('kw','else'); return {k:'If', c, t:a, f:expr(0)}; }
+      if (t.v === 'not') { sig(); return {k:'Not', e: prefijo()}; }
+    }
+    if (t.k === 'sym' && t.v === '-') { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  function prefijo(){
+    if (es('kw','not')) { sig(); return {k:'Not', e: prefijo()}; }
+    if (es('sym','-')) { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  const iniciaAtomo = () => { const t = pk(); return !t.c0 && (t.k === 'num' || t.k === 'id' || (t.k === 'kw' && (t.v === 'true' || t.v === 'false')) || (t.k === 'sym' && (t.v === '(' || t.v === '['))); };
+  function aplic(){
+    let f = atomo();
+    while (iniciaAtomo()) f = {k:'App', f, a: atomo()};
+    return f;
+  }
+  function atomo(){
+    const t = sig();
+    if (t.k === 'num') return {k:'Num', n:t.v};
+    if (t.k === 'id') return {k:'Var', x:t.v};
+    if (t.k === 'kw' && t.v === 'true') return {k:'Bool', b:true};
+    if (t.k === 'kw' && t.v === 'false') return {k:'Bool', b:false};
+    if (t.k === 'sym' && t.v === '(') {
+      const e = expr(0);
+      if (es('sym',':')) {
+        sig(); const ty = tipo(); espera('sym',')');
+        if (e.k === 'Nil') { if (ty.t !== 'lista') falla('la lista vacía se anota con un tipo «t list»'); return {k:'Nil', elem: ty.elem}; }
+        return asc(e, ty);
+      }
+      espera('sym',')'); return e;
+    }
+    if (t.k === 'sym' && t.v === '[') {
+      if (es('sym',']')) { sig(); return {k:'Nil', elem:null}; }
+      const xs = [expr(0)];
+      while (es('sym',',')) { sig(); xs.push(expr(0)); }
+      espera('sym',']');
+      return xs.reduceRight((c, x) => ({k:'Cons', h:x, t:c}), {k:'Nil', elem:null, lit:true});
+    }
+    p--; falla('no se esperaba «' + t.v + '»');
+  }
+
+  if (opts.tipo) { const t = tipo(); if (!es('eof')) falla('no se esperaba «' + pk().v + '»'); return t; }
+  // programa: declaraciones y expresión final, traducidas a let … in anidados
+  const decls = [];
+  while (es('kw','let')) {
+    const guarda = p; sig();
+    const d = cabecera();
+    if (es('kw','in')) { p = guarda; break; }
+    decls.push(d);
+  }
+  if (es('eof')) falla('falta la expresión final del programa');
+  let e = expr(0);
+  if (!es('eof')) falla('no se esperaba «' + pk().v + '»');
+  for (let i = decls.length - 1; i >= 0; i--) e = mk(decls[i], e);
+  return {e, decls: decls.map(d => d.f)};
+}
+
+/* ----- tipos ----- */
+const TI = {t:'int'}, TB = {t:'bool'};
+const tfun = (a, b) => ({t:'fun', dom:a, cod:b});
+const tlista = (a) => ({t:'lista', elem:a});
+function igualT(a, b){
+  if (a.t !== b.t) return false;
+  if (a.t === 'fun') return igualT(a.dom, b.dom) && igualT(a.cod, b.cod);
+  if (a.t === 'lista' || a.t === 'ref') return igualT(a.elem, b.elem);
+  if (a.t === 'var') return a.nombre === b.nombre;
+  return true;
+}
+function ftvT(t, acc){
+  acc = acc || new Set();
+  if (t.t === 'var') acc.add(t.nombre);
+  else if (t.t === 'fun') { ftvT(t.dom, acc); ftvT(t.cod, acc); }
+  else if (t.t === 'lista' || t.t === 'ref') ftvT(t.elem, acc);
+  return acc;
+}
+// imprime un tipo; renombra las variables a 'a, 'b, … por orden de aparición (como OCaml) salvo que tal=true
+function tipoStr(t, tal, mapa){
+  mapa = mapa || new Map(); const nom = n => { if (tal) return n; if (!mapa.has(n)) { const i = mapa.size; mapa.set(n, "'" + (i < 26 ? String.fromCharCode(97 + i) : 'a' + i)); } return mapa.get(n); };
+  const f = (t, ctx) => { // ctx: 0 libre, 1 argumento izquierdo de flecha, 2 operando de list
+    switch (t.t) {
+      case 'var': return nom(t.nombre);
+      case 'fun': { const s = f(t.dom, 1) + ' -> ' + f(t.cod, 0); return ctx > 0 ? '(' + s + ')' : s; }
+      case 'lista': return f(t.elem, 2) + ' list';
+      case 'ref': return f(t.elem, 2) + ' ref';
+      default: return t.t;
+    }
+  };
+  return f(t, 0);
+}
+function esquemaStr(vars, t){ return (vars.length ? '∀' + vars.map(v => v).join(' ') + '. ' : '') + tipoStr(t); }
+
+/* ----- expresiones ----- */
+const PREC = { '||':40, '&&':50, '==':60, '!=':60, '<':60, '<=':60, '>':60, '>=':60, '::':70, '+':80, '-':80, '*':90, '/':90, '%':90 };
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// expresión a texto. marca: nodo a resaltar (se envuelve en <mark>), solo si html=true
+function exprStr(e, o){
+  o = o || {};
+  const html = !!o.html, marca = o.marca || null, X = html ? esc : (s => s);
+  const f = (e, ctx) => {
+    let s, p = 200, parenLibre = false;
+    switch (e.k) {
+      case 'Num': s = X(String(e.n)); if (e.n < 0) p = 100; break;
+      case 'Bool': s = String(e.b); break;
+      case 'Var': s = X(e.x); break;
+      case 'Error': s = 'error'; break;
+      case 'Nil': s = e.elem && o.anot ? '([] : ' + X(tipoStr(tlista(e.elem), true)) + ')' : '[]'; break;
+      case 'Cons': {
+        const xs = []; let c = e;
+        while (c.k === 'Cons') { xs.push(c.h); c = c.t; }
+        if (c.k === 'Nil' && !o.anot) { s = '[' + xs.map(x => f(x, 0)).join(', ') + ']'; break; }
+        p = 70; s = xs.map(x => f(x, 71)).join(' :: ') + ' :: ' + f(c, 70); break;
+      }
+      case 'Op': { p = PREC[e.op]; const nonA = p === 60, der = e.op === '&&' || e.op === '||'; s = f(e.l, nonA || der ? p + 1 : p) + ' ' + X(e.op) + ' ' + f(e.r, nonA || !der ? p + 1 : p); break; }
+      case 'Not': p = 100; s = 'not ' + f(e.e, 100); break;
+      case 'Neg': p = 100; s = '-' + f(e.e, 101); break;
+      case 'App': {
+        if (e.asc && e.f.asc) { s = '(' + f(e.a, 0) + ' : ' + X(tipoStr(e.f.ty, true)) + ')'; break; }
+        p = 110; s = f(e.f, 110) + ' ' + f(e.a, 111); break;
+      }
+      case 'If': p = 0; s = 'if ' + f(e.c, 0) + ' then ' + f(e.t, 0) + ' else ' + f(e.f, 0); break;
+      case 'Let': p = 0; s = 'let ' + X(e.x) + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      case 'Fun': {
+        p = 0; const ps = []; let c = e;
+        while (c.k === 'Fun' && !c.asc) { ps.push(c.ty ? '(' + X(c.x) + ' : ' + X(tipoStr(c.ty, true)) + ')' : X(c.x)); c = c.b; }
+        s = 'fun ' + ps.join(' ') + ' -> ' + f(c, 0); break;
+      }
+      case 'LetRec': {
+        p = 0;
+        const px = e.tx ? '(' + X(e.x) + ' : ' + X(tipoStr(e.tx, true)) + ')' : X(e.x);
+        const rt = e.tr ? ' : ' + X(tipoStr(e.tr, true)) : '';
+        s = 'let rec ' + X(e.f) + ' ' + px + rt + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      }
+      default: s = '?';
+    }
+    if (p < ctx) s = '(' + s + ')';
+    if (marca && e === marca) s = '<mark>' + s + '</mark>';
+    return s;
+  };
+  return f(e, 0);
+}
+function acorta(s, n){ return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+/* ===== Ceiba 0.6: unificación de Robinson y algoritmo W de Damas y Milner ===== */
+const tvar = n => ({t:'var', nombre:n});
+// sustituciones: objetos {nombre: Tipo}, siempre idempotentes
+function aplica(S, t){
+  switch (t.t) {
+    case 'var': return S[t.nombre] || t;
+    case 'fun': return {t:'fun', dom:aplica(S, t.dom), cod:aplica(S, t.cod)};
+    case 'lista': return {t:'lista', elem:aplica(S, t.elem)};
+    case 'ref': return {t:'ref', elem:aplica(S, t.elem)};
+    default: return t;
+  }
+}
+function compone(S2, S1){                    // S2 ∘ S1: primero S1, después S2
+  const R = {};
+  for (const k in S1) R[k] = aplica(S2, S1[k]);
+  for (const k in S2) if (!(k in R)) R[k] = S2[k];
+  return R;
+}
+function ocurre(n, t){ return ftvT(t).has(n); }
+function parStr(a, b){ const m = new Map(); return [tipoStr(a, false, m), tipoStr(b, false, m)]; }
+
+// Robinson: U(t1, t2) = S con S t1 = S t2, la más general. Lanza ErrCeiba si no hay.
+function unificar(t1, t2){
+  if (t1.t === 'var') {
+    if (t2.t === 'var' && t2.nombre === t1.nombre) return {};
+    if (ocurre(t1.nombre, t2)) { const [a, b] = parStr(t1, t2); throw new ErrCeiba("Error de tipo: tipo infinito " + a + ' = ' + b, {tipo:'ocurrencia'}); }
+    return {[t1.nombre]: t2};
+  }
+  if (t2.t === 'var') return unificar(t2, t1);
+  if (t1.t === 'fun' && t2.t === 'fun') {
+    const S1 = unificar(t1.dom, t2.dom);
+    const S2 = unificar(aplica(S1, t1.cod), aplica(S1, t2.cod));
+    return compone(S2, S1);
+  }
+  if (t1.t === 'lista' && t2.t === 'lista') return unificar(t1.elem, t2.elem);
+  if (t1.t === 'ref' && t2.t === 'ref') return unificar(t1.elem, t2.elem);
+  if (t1.t === t2.t && ['int','bool','unit','string'].includes(t1.t)) return {};
+  const [a, b] = parStr(t1, t2);
+  throw new ErrCeiba('Error de tipo: no se puede unificar ' + a + ' con ' + b, {tipo:'choque'});
+}
+
+/* esquemas y contextos: Γ es una lista enlazada {n, s:{vars, t}, p} */
+const mono = t => ({vars:[], t});
+const extS = (g, n, s) => ({n, s, p:g});
+function buscaS(g, n){ for (; g; g = g.p) if (g.n === n) return g.s; return null; }
+function ftvS(s){ const a = ftvT(s.t); s.vars.forEach(v => a.delete(v)); return a; }
+function ftvG(g){ const a = new Set(), vistos = new Set(); for (let c = g; c; c = c.p) { if (vistos.has(c.n)) continue; vistos.add(c.n); ftvS(c.s).forEach(v => a.add(v)); } return a; }
+function aplicaS(S, s){ const R = {...S}; s.vars.forEach(v => delete R[v]); return {vars:s.vars, t:aplica(R, s.t)}; }
+function aplicaG(S, g){ return Object.keys(S).length ? (g ? {n:g.n, s:aplicaS(S, g.s), p:aplicaG(S, g.p)} : null) : g; }
+function generaliza(g, t){
+  const lg = ftvG(g), vars = [];
+  const rec = t => { if (t.t === 'var') { if (!lg.has(t.nombre) && !vars.includes(t.nombre)) vars.push(t.nombre); } else if (t.t === 'fun') { rec(t.dom); rec(t.cod); } else if (t.t === 'lista' || t.t === 'ref') rec(t.elem); };
+  rec(t);
+  return {vars, t};
+}
+
+// contexto inicial Γ0
+const G0 = (() => {
+  const a = tvar('a#'), ii = tfun(TI, tfun(TI, TI)), ib = tfun(TI, tfun(TI, TB)), bb = tfun(TB, tfun(TB, TB));
+  let g = null;
+  const def = (n, s) => { g = extS(g, n, s); };
+  ['+','-','*','/','%'].forEach(o => def(o, mono(ii)));
+  ['<','<=','>','>='].forEach(o => def(o, mono(ib)));
+  def('&&', mono(bb)); def('||', mono(bb)); def('not', mono(tfun(TB, TB))); def('neg', mono(tfun(TI, TI)));
+  def('[]', {vars:['a#'], t:tlista(a)});
+  def('::', {vars:['a#'], t:tfun(a, tfun(tlista(a), tlista(a)))});
+  def('cabeza', {vars:['a#'], t:tfun(tlista(a), a)});
+  def('cola', {vars:['a#'], t:tfun(tlista(a), tlista(a))});
+  def('es_vacia', {vars:['a#'], t:tfun(tlista(a), TB)});
+  return g;
+})();
+
+// Algoritmo W. opts.gen=false desactiva la generalización del let (let monomórfico).
+function infiere(prog, opts){
+  opts = opts || {};
+  const gen = opts.gen !== false;
+  const ctx = {n:0, G:{}, log:[], nodos:[], nombres:[], err:null};
+  const fresca = () => tvar('t' + (++ctx.n));
+  const inst = s => { const R = {}; s.vars.forEach(v => R[v] = fresca()); return aplica(R, s.t); };
+  const anota = (ty) => {                     // las variables 'a de una anotación se vuelven variables frescas
+    const R = {}; ftvT(ty).forEach(v => R[v] = fresca()); return aplica(R, ty);
+  };
+  const U = (a, b, e) => {
+    try {
+      const S = unificar(a, b);
+      ctx.G = compone(S, ctx.G);
+      ctx.log.push({a, b, S});
+      return S;
+    } catch (x) { if (x instanceof ErrCeiba && !ctx.err) ctx.err = {msg:x.message, nodo:e, tipo:x.extra && x.extra.tipo}; throw x; }
+  };
+  const reg = (e, t) => { if (!e.syn) ctx.nodos.push({e, t}); };
+  const sinNada = {};
+
+  function W(g, e){
+    switch (e.k) {
+      case 'Num': reg(e, TI); return [sinNada, TI];
+      case 'Bool': reg(e, TB); return [sinNada, TB];
+      case 'Var': {
+        const s = buscaS(g, e.x);
+        if (!s) { const m = 'Error: variable no ligada: ' + e.x; ctx.err = {msg:m, nodo:e}; throw new ErrCeiba(m); }
+        const t = inst(s); reg(e, t); return [sinNada, t];
+      }
+      case 'Nil': { const t = inst(buscaS(G0, '[]')); if (e.elem) { const S = U(t, tlista(anota(e.elem)), e); reg(e, aplica(S, t)); return [S, aplica(S, t)]; } reg(e, t); return [sinNada, t]; }
+      case 'Op': {
+        if (e.op === '==' || e.op === '!=') {   // mismo tipo en ambos lados, int o bool
+          const [S1, t1] = W(g, e.l);
+          const [S2, t2] = W(aplicaG(S1, g), e.r);
+          const S3 = U(aplica(S2, t1), t2, e);
+          const tq = aplica(S3, t2);
+          const S4 = (tq.t === 'int' || tq.t === 'bool') ? sinNada : U(tq, TI, e);
+          reg(e, TB); return [compone(S4, compone(S3, compone(S2, S1))), TB];
+        }
+        const [S, t] = W(g, {k:'App', f:{k:'App', f:{k:'Var', x:e.op}, a:e.l, syn:true}, a:e.r, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Not': { const [S, t] = W(g, {k:'App', f:{k:'Var', x:'not'}, a:e.e, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Neg': { const [S, t] = W(g, {k:'App', f:{k:'Var', x:'neg'}, a:e.e, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Cons': { const [S, t] = W(g, {k:'App', f:{k:'App', f:{k:'Var', x:'::'}, a:e.h, syn:true}, a:e.t, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Fun': {
+        const tp = e.ty ? anota(e.ty) : fresca();
+        const [S1, t1] = W(extS(g, e.x, mono(tp)), e.b);
+        const t = tfun(aplica(S1, tp), t1); reg(e, t); return [S1, t];
+      }
+      case 'App': {
+        if (e.asc) {
+          const [S1, t1] = W(g, e.a);
+          const S2 = U(t1, anota(e.f.ty), e);
+          const t = aplica(S2, t1); reg(e, t); return [compone(S2, S1), t];
+        }
+        const [S1, t1] = W(g, e.f);
+        const [S2, t2] = W(aplicaG(S1, g), e.a);
+        const b = fresca();
+        const S3 = U(aplica(S2, t1), tfun(t2, b), e.de || e);
+        const t = aplica(S3, b); reg(e, t);
+        return [compone(S3, compone(S2, S1)), t];
+      }
+      case 'If': {
+        const [S1, t1] = W(g, e.c);
+        const S2 = U(t1, TB, e);
+        const g2 = aplicaG(compone(S2, S1), g);
+        const [S3, t2] = W(g2, e.t);
+        const [S4, t3] = W(aplicaG(S3, g2), e.f);
+        const S5 = U(aplica(S4, t2), t3, e);
+        const S = compone(S5, compone(S4, compone(S3, compone(S2, S1))));
+        const t = aplica(S5, t3); reg(e, t); return [S, t];
+      }
+      case 'Let': {
+        const [S1, t1] = W(g, e.v);
+        const g1 = aplicaG(S1, g);
+        const esq = gen ? generaliza(g1, t1) : mono(t1);
+        ctx.nombres.push({nombre:e.x, esq, nodo:e});
+        const [S2, t2] = W(extS(g1, e.x, esq), e.b);
+        reg(e, t2); return [compone(S2, S1), t2];
+      }
+      case 'LetRec': {
+        const b = fresca();
+        const fn = {k:'Fun', x:e.x, ty:e.tx, b:e.v, syn:true};
+        const [S1, t1] = W(extS(g, e.f, mono(b)), fn);
+        let S2 = U(aplica(S1, b), t1, e);
+        let tf = aplica(S2, t1), S12 = compone(S2, S1);
+        if (e.tr && tf.t === 'fun') { const S2b = U(tf.cod, anota(e.tr), e); S12 = compone(S2b, S12); tf = aplica(S2b, tf); }
+        const g1 = aplicaG(S12, g);
+        const esq = gen ? generaliza(g1, tf) : mono(tf);
+        ctx.nombres.push({nombre:e.f, esq, nodo:e});
+        const [S3, t2] = W(extS(g1, e.f, esq), e.b);
+        reg(e, t2); return [compone(S3, S12), t2];
+      }
+      default: throw new ErrCeiba('Error: construcción desconocida');
+    }
+  }
+  try {
+    const [S, t] = W(G0, prog);
+    ctx.tipo = aplica(ctx.G, t);
+  } catch (x) { if (!(x instanceof ErrCeiba)) throw x; ctx.tipo = null; }
+  return ctx;
+}
+// tipo final de un nodo registrado, o de un esquema, con la sustitución global ya aplicada
+const tipoFinal = (ctx, t) => aplica(ctx.G, t);
+function esquemaFinal(ctx, s){ return aplicaS(ctx.G, s); }
+// 'a, 'b, … en el esquema (las variables ligadas primero por orden de aparición)
+function esqStr(ctx, s){ return tipoStr(esquemaFinal(ctx, s).t); }
+
+/* ===== Unificación paso a paso (lista de ecuaciones, equivalente a la U recursiva de Robinson) ===== */
+// Devuelve la lista de estados. Cada estado: {pend:[[a,b],…], sub:[[nombre, tipo],…], regla, foco:[a,b]|null, falla:null|{msg,tipo}, fin:bool}
+function unifPasos(t1, t2){
+  let pend = [[t1, t2]], sub = [];
+  const est = [{pend: pend.map(x => x), sub: [], regla: null, foco: null, falla: null, fin: false}];
+  const guarda = (regla, foco, falla, fin) => est.push({pend: pend.map(x => x), sub: sub.map(x => x), regla, foco, falla: falla || null, fin: !!fin});
+  const nom = (t) => tipoStr(t, true);
+  for (let guard = 0; guard < 500; guard++) {
+    if (!pend.length) { guarda('Listo', null, null, true); break; }
+    const [a, b] = pend.shift();
+    if (igualT(a, b)) { guarda('Eliminar', [a, b]); continue; }
+    if (a.t === 'var') {
+      if (ocurre(a.nombre, b)) {
+        pend.unshift([a, b]);
+        guarda('Ocurrencia', [a, b], {msg: 'Error de tipo: tipo infinito ' + nom(a) + ' = ' + nom(b), tipo: 'ocurrencia'}, true); break;
+      }
+      const S = {[a.nombre]: b};
+      pend = pend.map(([x, y]) => [aplica(S, x), aplica(S, y)]);
+      sub = sub.map(([n, t]) => [n, aplica(S, t)]); sub.push([a.nombre, b]);
+      guarda('Variable', [a, b]); continue;
+    }
+    if (b.t === 'var') { pend.unshift([b, a]); guarda('Orientar', [a, b]); continue; }
+    if (a.t === 'fun' && b.t === 'fun') { pend.unshift([a.dom, b.dom], [a.cod, b.cod]); guarda('Descomponer', [a, b]); continue; }
+    if ((a.t === 'lista' && b.t === 'lista') || (a.t === 'ref' && b.t === 'ref')) { pend.unshift([a.elem, b.elem]); guarda('Descomponer', [a, b]); continue; }
+    pend.unshift([a, b]);
+    guarda('Choque', [a, b], {msg: 'Error de tipo: no se puede unificar ' + nom(a) + ' con ' + nom(b), tipo: 'choque'}, true); break;
+  }
+  return est;
+}
+
+  const EJ=[
+    ["map aplicado a una función de int a bool","('a -> 'b) -> 'a list -> 'b list","(int -> bool) -> 'c -> 'd"],
+    ["Un tipo igual a su propia lista (comprobación de ocurrencia)","'a","'a list"],
+    ["Choque: dos constructores distintos","int -> bool","int -> int list"],
+    ["Una función identidad usada con int y con bool","'a -> 'a","int -> bool"],
+    ["componer aplicado a dos funciones","('a -> 'b) -> ('c -> 'a) -> 'c -> 'b","(int -> bool) -> (string -> int) -> 'd -> 'e"],
+    ["Variables repetidas: 'a debe valer lo mismo en los dos sitios","'a -> 'a list","int -> 'b"]
+  ];
+  const sel=$('#c10a-ej');
+  EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e[0];sel.appendChild(o);});
+  const EXPL={
+    'Eliminar':'Los dos lados ya son iguales: la ecuación se cumple sola y se descarta.',
+    'Variable':'Un lado es una variable que no aparece en el otro (la comprobación de ocurrencia pasa): se liga la variable al otro lado y se sustituye en todas las ecuaciones que quedan y en la sustitución.',
+    'Orientar':'La variable estaba a la derecha; se pasa a la izquierda para que la regla Variable la pueda ligar.',
+    'Descomponer':'Los dos lados empiezan con el mismo constructor (flecha o list): son iguales si lo son sus partes, y se cambia una ecuación por las ecuaciones de las partes.',
+    'Listo':'No quedan ecuaciones: la sustitución acumulada es el unificador más general.'
+  };
+  let est=[],k=0,erra=null,ta=null;
+  const nom=t=>tipoStr(t,true);
+  function arma(){
+    erra=null;est=[];k=0;
+    try{
+      const A=parsear($('#c10a-a').value,{tipo:true}),B=parsear($('#c10a-b').value,{tipo:true});
+      est=unifPasos(A,B);
+      ta=A;
+    }catch(x){if(!(x instanceof ErrCeiba))throw x;erra=x.message;}
+    pinta();
+  }
+  function fila(y,txt,cls,W){return '<rect class="'+cls+'" x="8" y="'+y+'" width="'+W+'" height="26" rx="6"/><text class="c10a-t" x="18" y="'+(y+17)+'">'+esc(txt)+'</text>';}
+  function pinta(){
+    const out=$('#c10a-out');
+    if(erra){$('#c10a-caja').innerHTML='';$('#c10a-k').max=0;$('#c10a-k-o').textContent='0';out.innerHTML='<span>'+esc(erra)+'</span>';return;}
+    $('#c10a-k').max=est.length-1;$('#c10a-k').value=k;$('#c10a-k-o').textContent=k;
+    const s=est[k];
+    const eqs=s.pend.map(([a,b])=>nom(a)+'  ≐  '+nom(b));
+    const sus=s.sub.map(([n,t])=>n+'  ↦  '+nom(t));
+    let mx=58;eqs.concat(sus).forEach(t=>mx=Math.max(mx,t.length));
+    const W=Math.ceil(mx*7.6+30);
+    let y=8,sv='';
+    sv+='<text class="c10a-r" x="8" y="'+(y+10)+'">ECUACIONES POR RESOLVER'+(s.foco?'   ·   regla aplicada: '+s.regla.toUpperCase():'')+'</text>';y+=18;
+    if(!eqs.length){sv+='<text class="c10a-t" x="18" y="'+(y+16)+'" style="fill:var(--muted)">(ninguna)</text>';y+=28;}
+    eqs.forEach((t,i)=>{sv+=fila(y,t,(i===0?(s.falla?'c10a-mal':'c10a-eqa'):'c10a-eq'),W);y+=32;});
+    y+=8;
+    sv+='<text class="c10a-r" x="8" y="'+(y+10)+'">SUSTITUCIÓN ACUMULADA</text>';y+=18;
+    if(!sus.length){sv+='<text class="c10a-t" x="18" y="'+(y+16)+'" style="fill:var(--muted)">(vacía)</text>';y+=28;}
+    sus.forEach(t=>{sv+=fila(y,t,'c10a-su',W);y+=32;});
+    const Hh=y+4;
+    $('#c10a-caja').innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(W+16)+' '+Hh+'" width="'+(W+16)+'" height="'+Hh+'" role="img" aria-label="Paso '+k+' de la unificación: '+eqs.length+' ecuaciones por resolver y '+sus.length+' ligaduras en la sustitución">'+sv+'</svg>';
+    let m;
+    if(k===0)m='Estado inicial: una sola ecuación, que dice que los dos tipos deben ser el mismo. Pulsa «Siguiente paso».';
+    else if(s.falla){
+      m=s.falla.msg+'. '+(s.falla.tipo==='ocurrencia'?'La variable aparece dentro del tipo con el que se la quiere igualar: ligarla produciría un tipo infinito, que ningún tipo finito cumple. Esa es la comprobación de ocurrencia de Robinson (1965); sin ella el algoritmo no termina o acepta programas absurdos.':'Los dos tipos empiezan con constructores distintos y ninguna sustitución puede igualarlos: no hay unificador.');
+    }else if(s.fin){
+      const A=ta;let S={};s.sub.forEach(([n,t])=>S[n]=t);
+      m='Unificado en '+(est.length-1)+' pasos. La sustitución hace iguales los dos tipos y es la más general. Ambos tipos quedan como '+nom(aplica(S,A))+'.';
+    }else m='Paso '+k+', regla '+s.regla+'. '+EXPL[s.regla];
+    out.innerHTML='<span>'+esc(m)+'</span>';
+  }
+  sel.addEventListener('change',()=>{const e=EJ[+sel.value];$('#c10a-a').value=e[1];$('#c10a-b').value=e[2];arma();});
+  ['#c10a-a','#c10a-b'].forEach(i=>$(i).addEventListener('input',arma));
+  $('#c10a-sig').addEventListener('click',()=>{if(k<est.length-1){k++;pinta();}});
+  $('#c10a-fin').addEventListener('click',()=>{k=Math.max(est.length-1,0);pinta();});
+  $('#c10a-ini').addEventListener('click',()=>{k=0;pinta();});
+  $('#c10a-k').addEventListener('input',()=>{k=+$('#c10a-k').value;pinta();});
+  $('#c10a-a').value=EJ[0][1];$('#c10a-b').value=EJ[0][2];
+  arma();
+})();
+</script>
+<script>
+(function(){
+  const {$,bindOut}=window.Lab;
+  /* ===== Ceiba: analizador, tipos e impresión (compartido por los laboratorios de los caps. 9 y 10) ===== */
+const KW = new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+class ErrCeiba extends Error { constructor(msg, extra){ super(msg); this.extra = extra || null; } }
+
+function lex(src){
+  const toks = []; let i = 0; const n = src.length; let ls = 0;     // ls: inicio de la línea actual
+  const push = (t) => { t.c0 = t.pos === ls; toks.push(t); };
+  while (i < n) {
+    const c = src[i];
+    if (c === '\n') { i++; ls = i; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '-' && src[i+1] === '-') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (/[0-9]/.test(c)) { let j = i; while (j < n && /[0-9]/.test(src[j])) j++; push({k:'num', v:+src.slice(i,j), pos:i}); i = j; continue; }
+    if (c === "'" && /[A-Za-z]/.test(src[i+1] || '')) { let j = i+1; while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++; push({k:'tvar', v:src.slice(i,j), pos:i}); i = j; continue; }
+    if (/[\p{L}_]/u.test(c)) { let j = i; while (j < n && /[\p{L}\p{N}_']/u.test(src[j])) j++; const w = src.slice(i,j); push({k: KW.has(w) ? 'kw' : 'id', v:w, pos:i}); i = j; continue; }
+    const tres = src.slice(i, i+2);
+    if (['->','::','==','!=','<=','>=','&&','||'].includes(tres)) { push({k:'sym', v:tres, pos:i}); i += 2; continue; }
+    if ('+-*/%<>=():[],'.includes(c)) { push({k:'sym', v:c, pos:i}); i++; continue; }
+    throw new ErrCeiba('Error de sintaxis: símbolo inesperado «' + c + '»');
+  }
+  toks.push({k:'eof', v:'fin del programa', pos:n, c0:true});
+  return toks;
+}
+
+const BIN = { '||':[40,'d'], '&&':[50,'d'], '==':[60,'n'], '!=':[60,'n'], '<':[60,'n'], '<=':[60,'n'], '>':[60,'n'], '>=':[60,'n'],
+  '::':[70,'d'], '+':[80,'i'], '-':[80,'i'], '*':[90,'i'], '/':[90,'i'], '%':[90,'i'] };
+const PRIMS = new Set(['cabeza','cola','es_vacia']);
+
+function parsear(src, opts){
+  opts = opts || {};
+  const T = lex(src); let p = 0;
+  const pk = () => T[p];
+  const es = (k, v) => T[p].k === k && (v === undefined || T[p].v === v);
+  const sig = () => T[p++];
+  const falla = (m) => { throw new ErrCeiba('Error de sintaxis: ' + m); };
+  const espera = (k, v) => { if (!es(k, v)) falla('se esperaba «' + (v || k) + '» y llegó «' + pk().v + '»'); return sig(); };
+  const tInt = {t:'int'}, tBool = {t:'bool'};
+
+  function tipo(){
+    const a = tpost();
+    if (es('sym','->')) { sig(); return {t:'fun', dom:a, cod:tipo()}; }
+    return a;
+  }
+  function tpost(){
+    let a = tatom();
+    while (es('id','list') || es('id','ref')) { const w = sig().v; a = w === 'list' ? {t:'lista', elem:a} : {t:'ref', elem:a}; }
+    return a;
+  }
+  function tatom(){
+    if (es('tvar')) return {t:'var', nombre: sig().v};
+    if (es('id')) {
+      const w = pk().v;
+      if (['int','bool','unit','string'].includes(w)) { sig(); return {t:w}; }
+      falla('tipo desconocido «' + w + '»');
+    }
+    if (es('sym','(')) { sig(); const t = tipo(); espera('sym',')'); return t; }
+    falla('se esperaba un tipo y llegó «' + pk().v + '»');
+  }
+
+  // parámetros: x   o   (x : tipo)
+  function params(){
+    const ps = [];
+    for (;;) {
+      if (es('id')) { ps.push({x: sig().v, ty: null}); }
+      else if (es('sym','(') && T[p+1].k === 'id' && T[p+2].k === 'sym' && T[p+2].v === ':') {
+        sig(); const x = sig().v; sig(); const ty = tipo(); espera('sym',')'); ps.push({x, ty});
+      } else break;
+    }
+    return ps;
+  }
+  const asc = (e, ty) => ty ? {k:'App', f:{k:'Fun', x:'_a', ty, b:{k:'Var', x:'_a'}, asc:true}, a:e, asc:true} : e;
+  function funDe(ps, cuerpo){ return ps.reduceRight((b, q) => ({k:'Fun', x:q.x, ty:q.ty, b}), cuerpo); }
+  function cabecera(){          // después de «let»: [rec] nombre params [: tipo] = expr
+    const rec = es('kw','rec') ? (sig(), true) : false;
+    const f = espera('id').v;
+    const ps = params();
+    let ret = null;
+    if (es('sym',':')) { sig(); ret = tipo(); }
+    espera('sym','=');
+    const v = expr(0);
+    if (!rec) return {rec, f, v: funDe(ps, asc(v, ret))};
+    if (ps.length === 0) falla('let rec necesita al menos un parámetro');
+    const [p1, ...resto] = ps;
+    let tr = null;
+    if (ret) tr = resto.every(q => q.ty) ? resto.reduceRight((c, q) => ({t:'fun', dom:q.ty, cod:c}), ret) : null;
+    else if (resto.length === 0) tr = null;
+    return {rec, f, x:p1.x, tx:p1.ty, tr, v: funDe(resto, v)};
+  }
+  const mk = (d, b) => d.rec ? {k:'LetRec', f:d.f, x:d.x, tx:d.tx, tr:d.tr, v:d.v, b} : {k:'Let', x:d.f, v:d.v, b};
+
+  function expr(bp){
+    let izq = nud();
+    for (;;) {
+      const t = pk();
+      if (t.k !== 'sym' || !BIN[t.v] || t.c0) break;
+      const [pr, as] = BIN[t.v];
+      if (pr < bp) break;
+      sig();
+      let der;
+      if (as === 'd') der = expr(pr);
+      else der = expr(pr + 1);
+      if (as === 'n' && pk().k === 'sym' && BIN[pk().v] && BIN[pk().v][0] === 60) falla('los operadores de comparación no se pueden encadenar: usa paréntesis');
+      izq = t.v === '::' ? {k:'Cons', h:izq, t:der} : {k:'Op', op:t.v, l:izq, r:der};
+    }
+    return izq;
+  }
+  function nud(){
+    const t = pk();
+    if (t.k === 'kw') {
+      if (t.v === 'let') { sig(); const d = cabecera(); espera('kw','in'); return mk(d, expr(0)); }
+      if (t.v === 'fun') {
+        sig(); const ps = params(); if (!ps.length) falla('fun necesita al menos un parámetro');
+        espera('sym','->'); return funDe(ps, expr(0));
+      }
+      if (t.v === 'if') { sig(); const c = expr(0); espera('kw','then'); const a = expr(0); espera('kw','else'); return {k:'If', c, t:a, f:expr(0)}; }
+      if (t.v === 'not') { sig(); return {k:'Not', e: prefijo()}; }
+    }
+    if (t.k === 'sym' && t.v === '-') { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  function prefijo(){
+    if (es('kw','not')) { sig(); return {k:'Not', e: prefijo()}; }
+    if (es('sym','-')) { sig(); return {k:'Neg', e: prefijo()}; }
+    return aplic();
+  }
+  const iniciaAtomo = () => { const t = pk(); return !t.c0 && (t.k === 'num' || t.k === 'id' || (t.k === 'kw' && (t.v === 'true' || t.v === 'false')) || (t.k === 'sym' && (t.v === '(' || t.v === '['))); };
+  function aplic(){
+    let f = atomo();
+    while (iniciaAtomo()) f = {k:'App', f, a: atomo()};
+    return f;
+  }
+  function atomo(){
+    const t = sig();
+    if (t.k === 'num') return {k:'Num', n:t.v};
+    if (t.k === 'id') return {k:'Var', x:t.v};
+    if (t.k === 'kw' && t.v === 'true') return {k:'Bool', b:true};
+    if (t.k === 'kw' && t.v === 'false') return {k:'Bool', b:false};
+    if (t.k === 'sym' && t.v === '(') {
+      const e = expr(0);
+      if (es('sym',':')) {
+        sig(); const ty = tipo(); espera('sym',')');
+        if (e.k === 'Nil') { if (ty.t !== 'lista') falla('la lista vacía se anota con un tipo «t list»'); return {k:'Nil', elem: ty.elem}; }
+        return asc(e, ty);
+      }
+      espera('sym',')'); return e;
+    }
+    if (t.k === 'sym' && t.v === '[') {
+      if (es('sym',']')) { sig(); return {k:'Nil', elem:null}; }
+      const xs = [expr(0)];
+      while (es('sym',',')) { sig(); xs.push(expr(0)); }
+      espera('sym',']');
+      return xs.reduceRight((c, x) => ({k:'Cons', h:x, t:c}), {k:'Nil', elem:null, lit:true});
+    }
+    p--; falla('no se esperaba «' + t.v + '»');
+  }
+
+  if (opts.tipo) { const t = tipo(); if (!es('eof')) falla('no se esperaba «' + pk().v + '»'); return t; }
+  // programa: declaraciones y expresión final, traducidas a let … in anidados
+  const decls = [];
+  while (es('kw','let')) {
+    const guarda = p; sig();
+    const d = cabecera();
+    if (es('kw','in')) { p = guarda; break; }
+    decls.push(d);
+  }
+  if (es('eof')) falla('falta la expresión final del programa');
+  let e = expr(0);
+  if (!es('eof')) falla('no se esperaba «' + pk().v + '»');
+  for (let i = decls.length - 1; i >= 0; i--) e = mk(decls[i], e);
+  return {e, decls: decls.map(d => d.f)};
+}
+
+/* ----- tipos ----- */
+const TI = {t:'int'}, TB = {t:'bool'};
+const tfun = (a, b) => ({t:'fun', dom:a, cod:b});
+const tlista = (a) => ({t:'lista', elem:a});
+function igualT(a, b){
+  if (a.t !== b.t) return false;
+  if (a.t === 'fun') return igualT(a.dom, b.dom) && igualT(a.cod, b.cod);
+  if (a.t === 'lista' || a.t === 'ref') return igualT(a.elem, b.elem);
+  if (a.t === 'var') return a.nombre === b.nombre;
+  return true;
+}
+function ftvT(t, acc){
+  acc = acc || new Set();
+  if (t.t === 'var') acc.add(t.nombre);
+  else if (t.t === 'fun') { ftvT(t.dom, acc); ftvT(t.cod, acc); }
+  else if (t.t === 'lista' || t.t === 'ref') ftvT(t.elem, acc);
+  return acc;
+}
+// imprime un tipo; renombra las variables a 'a, 'b, … por orden de aparición (como OCaml) salvo que tal=true
+function tipoStr(t, tal, mapa){
+  mapa = mapa || new Map(); const nom = n => { if (tal) return n; if (!mapa.has(n)) { const i = mapa.size; mapa.set(n, "'" + (i < 26 ? String.fromCharCode(97 + i) : 'a' + i)); } return mapa.get(n); };
+  const f = (t, ctx) => { // ctx: 0 libre, 1 argumento izquierdo de flecha, 2 operando de list
+    switch (t.t) {
+      case 'var': return nom(t.nombre);
+      case 'fun': { const s = f(t.dom, 1) + ' -> ' + f(t.cod, 0); return ctx > 0 ? '(' + s + ')' : s; }
+      case 'lista': return f(t.elem, 2) + ' list';
+      case 'ref': return f(t.elem, 2) + ' ref';
+      default: return t.t;
+    }
+  };
+  return f(t, 0);
+}
+function esquemaStr(vars, t){ return (vars.length ? '∀' + vars.map(v => v).join(' ') + '. ' : '') + tipoStr(t); }
+
+/* ----- expresiones ----- */
+const PREC = { '||':40, '&&':50, '==':60, '!=':60, '<':60, '<=':60, '>':60, '>=':60, '::':70, '+':80, '-':80, '*':90, '/':90, '%':90 };
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// expresión a texto. marca: nodo a resaltar (se envuelve en <mark>), solo si html=true
+function exprStr(e, o){
+  o = o || {};
+  const html = !!o.html, marca = o.marca || null, X = html ? esc : (s => s);
+  const f = (e, ctx) => {
+    let s, p = 200, parenLibre = false;
+    switch (e.k) {
+      case 'Num': s = X(String(e.n)); if (e.n < 0) p = 100; break;
+      case 'Bool': s = String(e.b); break;
+      case 'Var': s = X(e.x); break;
+      case 'Error': s = 'error'; break;
+      case 'Nil': s = e.elem && o.anot ? '([] : ' + X(tipoStr(tlista(e.elem), true)) + ')' : '[]'; break;
+      case 'Cons': {
+        const xs = []; let c = e;
+        while (c.k === 'Cons') { xs.push(c.h); c = c.t; }
+        if (c.k === 'Nil' && !o.anot) { s = '[' + xs.map(x => f(x, 0)).join(', ') + ']'; break; }
+        p = 70; s = xs.map(x => f(x, 71)).join(' :: ') + ' :: ' + f(c, 70); break;
+      }
+      case 'Op': { p = PREC[e.op]; const nonA = p === 60, der = e.op === '&&' || e.op === '||'; s = f(e.l, nonA || der ? p + 1 : p) + ' ' + X(e.op) + ' ' + f(e.r, nonA || !der ? p + 1 : p); break; }
+      case 'Not': p = 100; s = 'not ' + f(e.e, 100); break;
+      case 'Neg': p = 100; s = '-' + f(e.e, 101); break;
+      case 'App': {
+        if (e.asc && e.f.asc) { s = '(' + f(e.a, 0) + ' : ' + X(tipoStr(e.f.ty, true)) + ')'; break; }
+        p = 110; s = f(e.f, 110) + ' ' + f(e.a, 111); break;
+      }
+      case 'If': p = 0; s = 'if ' + f(e.c, 0) + ' then ' + f(e.t, 0) + ' else ' + f(e.f, 0); break;
+      case 'Let': p = 0; s = 'let ' + X(e.x) + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      case 'Fun': {
+        p = 0; const ps = []; let c = e;
+        while (c.k === 'Fun' && !c.asc) { ps.push(c.ty ? '(' + X(c.x) + ' : ' + X(tipoStr(c.ty, true)) + ')' : X(c.x)); c = c.b; }
+        s = 'fun ' + ps.join(' ') + ' -> ' + f(c, 0); break;
+      }
+      case 'LetRec': {
+        p = 0;
+        const px = e.tx ? '(' + X(e.x) + ' : ' + X(tipoStr(e.tx, true)) + ')' : X(e.x);
+        const rt = e.tr ? ' : ' + X(tipoStr(e.tr, true)) : '';
+        s = 'let rec ' + X(e.f) + ' ' + px + rt + ' = ' + f(e.v, 0) + ' in ' + f(e.b, 0); break;
+      }
+      default: s = '?';
+    }
+    if (p < ctx) s = '(' + s + ')';
+    if (marca && e === marca) s = '<mark>' + s + '</mark>';
+    return s;
+  };
+  return f(e, 0);
+}
+function acorta(s, n){ return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+/* ===== Ceiba 0.6: unificación de Robinson y algoritmo W de Damas y Milner ===== */
+const tvar = n => ({t:'var', nombre:n});
+// sustituciones: objetos {nombre: Tipo}, siempre idempotentes
+function aplica(S, t){
+  switch (t.t) {
+    case 'var': return S[t.nombre] || t;
+    case 'fun': return {t:'fun', dom:aplica(S, t.dom), cod:aplica(S, t.cod)};
+    case 'lista': return {t:'lista', elem:aplica(S, t.elem)};
+    case 'ref': return {t:'ref', elem:aplica(S, t.elem)};
+    default: return t;
+  }
+}
+function compone(S2, S1){                    // S2 ∘ S1: primero S1, después S2
+  const R = {};
+  for (const k in S1) R[k] = aplica(S2, S1[k]);
+  for (const k in S2) if (!(k in R)) R[k] = S2[k];
+  return R;
+}
+function ocurre(n, t){ return ftvT(t).has(n); }
+function parStr(a, b){ const m = new Map(); return [tipoStr(a, false, m), tipoStr(b, false, m)]; }
+
+// Robinson: U(t1, t2) = S con S t1 = S t2, la más general. Lanza ErrCeiba si no hay.
+function unificar(t1, t2){
+  if (t1.t === 'var') {
+    if (t2.t === 'var' && t2.nombre === t1.nombre) return {};
+    if (ocurre(t1.nombre, t2)) { const [a, b] = parStr(t1, t2); throw new ErrCeiba("Error de tipo: tipo infinito " + a + ' = ' + b, {tipo:'ocurrencia'}); }
+    return {[t1.nombre]: t2};
+  }
+  if (t2.t === 'var') return unificar(t2, t1);
+  if (t1.t === 'fun' && t2.t === 'fun') {
+    const S1 = unificar(t1.dom, t2.dom);
+    const S2 = unificar(aplica(S1, t1.cod), aplica(S1, t2.cod));
+    return compone(S2, S1);
+  }
+  if (t1.t === 'lista' && t2.t === 'lista') return unificar(t1.elem, t2.elem);
+  if (t1.t === 'ref' && t2.t === 'ref') return unificar(t1.elem, t2.elem);
+  if (t1.t === t2.t && ['int','bool','unit','string'].includes(t1.t)) return {};
+  const [a, b] = parStr(t1, t2);
+  throw new ErrCeiba('Error de tipo: no se puede unificar ' + a + ' con ' + b, {tipo:'choque'});
+}
+
+/* esquemas y contextos: Γ es una lista enlazada {n, s:{vars, t}, p} */
+const mono = t => ({vars:[], t});
+const extS = (g, n, s) => ({n, s, p:g});
+function buscaS(g, n){ for (; g; g = g.p) if (g.n === n) return g.s; return null; }
+function ftvS(s){ const a = ftvT(s.t); s.vars.forEach(v => a.delete(v)); return a; }
+function ftvG(g){ const a = new Set(), vistos = new Set(); for (let c = g; c; c = c.p) { if (vistos.has(c.n)) continue; vistos.add(c.n); ftvS(c.s).forEach(v => a.add(v)); } return a; }
+function aplicaS(S, s){ const R = {...S}; s.vars.forEach(v => delete R[v]); return {vars:s.vars, t:aplica(R, s.t)}; }
+function aplicaG(S, g){ return Object.keys(S).length ? (g ? {n:g.n, s:aplicaS(S, g.s), p:aplicaG(S, g.p)} : null) : g; }
+function generaliza(g, t){
+  const lg = ftvG(g), vars = [];
+  const rec = t => { if (t.t === 'var') { if (!lg.has(t.nombre) && !vars.includes(t.nombre)) vars.push(t.nombre); } else if (t.t === 'fun') { rec(t.dom); rec(t.cod); } else if (t.t === 'lista' || t.t === 'ref') rec(t.elem); };
+  rec(t);
+  return {vars, t};
+}
+
+// contexto inicial Γ0
+const G0 = (() => {
+  const a = tvar('a#'), ii = tfun(TI, tfun(TI, TI)), ib = tfun(TI, tfun(TI, TB)), bb = tfun(TB, tfun(TB, TB));
+  let g = null;
+  const def = (n, s) => { g = extS(g, n, s); };
+  ['+','-','*','/','%'].forEach(o => def(o, mono(ii)));
+  ['<','<=','>','>='].forEach(o => def(o, mono(ib)));
+  def('&&', mono(bb)); def('||', mono(bb)); def('not', mono(tfun(TB, TB))); def('neg', mono(tfun(TI, TI)));
+  def('[]', {vars:['a#'], t:tlista(a)});
+  def('::', {vars:['a#'], t:tfun(a, tfun(tlista(a), tlista(a)))});
+  def('cabeza', {vars:['a#'], t:tfun(tlista(a), a)});
+  def('cola', {vars:['a#'], t:tfun(tlista(a), tlista(a))});
+  def('es_vacia', {vars:['a#'], t:tfun(tlista(a), TB)});
+  return g;
+})();
+
+// Algoritmo W. opts.gen=false desactiva la generalización del let (let monomórfico).
+function infiere(prog, opts){
+  opts = opts || {};
+  const gen = opts.gen !== false;
+  const ctx = {n:0, G:{}, log:[], nodos:[], nombres:[], err:null};
+  const fresca = () => tvar('t' + (++ctx.n));
+  const inst = s => { const R = {}; s.vars.forEach(v => R[v] = fresca()); return aplica(R, s.t); };
+  const anota = (ty) => {                     // las variables 'a de una anotación se vuelven variables frescas
+    const R = {}; ftvT(ty).forEach(v => R[v] = fresca()); return aplica(R, ty);
+  };
+  const U = (a, b, e) => {
+    try {
+      const S = unificar(a, b);
+      ctx.G = compone(S, ctx.G);
+      ctx.log.push({a, b, S});
+      return S;
+    } catch (x) { if (x instanceof ErrCeiba && !ctx.err) ctx.err = {msg:x.message, nodo:e, tipo:x.extra && x.extra.tipo}; throw x; }
+  };
+  const reg = (e, t) => { if (!e.syn) ctx.nodos.push({e, t}); };
+  const sinNada = {};
+
+  function W(g, e){
+    switch (e.k) {
+      case 'Num': reg(e, TI); return [sinNada, TI];
+      case 'Bool': reg(e, TB); return [sinNada, TB];
+      case 'Var': {
+        const s = buscaS(g, e.x);
+        if (!s) { const m = 'Error: variable no ligada: ' + e.x; ctx.err = {msg:m, nodo:e}; throw new ErrCeiba(m); }
+        const t = inst(s); reg(e, t); return [sinNada, t];
+      }
+      case 'Nil': { const t = inst(buscaS(G0, '[]')); if (e.elem) { const S = U(t, tlista(anota(e.elem)), e); reg(e, aplica(S, t)); return [S, aplica(S, t)]; } reg(e, t); return [sinNada, t]; }
+      case 'Op': {
+        if (e.op === '==' || e.op === '!=') {   // mismo tipo en ambos lados, int o bool
+          const [S1, t1] = W(g, e.l);
+          const [S2, t2] = W(aplicaG(S1, g), e.r);
+          const S3 = U(aplica(S2, t1), t2, e);
+          const tq = aplica(S3, t2);
+          const S4 = (tq.t === 'int' || tq.t === 'bool') ? sinNada : U(tq, TI, e);
+          reg(e, TB); return [compone(S4, compone(S3, compone(S2, S1))), TB];
+        }
+        const [S, t] = W(g, {k:'App', f:{k:'App', f:{k:'Var', x:e.op}, a:e.l, syn:true}, a:e.r, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Not': { const [S, t] = W(g, {k:'App', f:{k:'Var', x:'not'}, a:e.e, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Neg': { const [S, t] = W(g, {k:'App', f:{k:'Var', x:'neg'}, a:e.e, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Cons': { const [S, t] = W(g, {k:'App', f:{k:'App', f:{k:'Var', x:'::'}, a:e.h, syn:true}, a:e.t, syn:true, de:e}); reg(e, t); return [S, t]; }
+      case 'Fun': {
+        const tp = e.ty ? anota(e.ty) : fresca();
+        const [S1, t1] = W(extS(g, e.x, mono(tp)), e.b);
+        const t = tfun(aplica(S1, tp), t1); reg(e, t); return [S1, t];
+      }
+      case 'App': {
+        if (e.asc) {
+          const [S1, t1] = W(g, e.a);
+          const S2 = U(t1, anota(e.f.ty), e);
+          const t = aplica(S2, t1); reg(e, t); return [compone(S2, S1), t];
+        }
+        const [S1, t1] = W(g, e.f);
+        const [S2, t2] = W(aplicaG(S1, g), e.a);
+        const b = fresca();
+        const S3 = U(aplica(S2, t1), tfun(t2, b), e.de || e);
+        const t = aplica(S3, b); reg(e, t);
+        return [compone(S3, compone(S2, S1)), t];
+      }
+      case 'If': {
+        const [S1, t1] = W(g, e.c);
+        const S2 = U(t1, TB, e);
+        const g2 = aplicaG(compone(S2, S1), g);
+        const [S3, t2] = W(g2, e.t);
+        const [S4, t3] = W(aplicaG(S3, g2), e.f);
+        const S5 = U(aplica(S4, t2), t3, e);
+        const S = compone(S5, compone(S4, compone(S3, compone(S2, S1))));
+        const t = aplica(S5, t3); reg(e, t); return [S, t];
+      }
+      case 'Let': {
+        const [S1, t1] = W(g, e.v);
+        const g1 = aplicaG(S1, g);
+        const esq = gen ? generaliza(g1, t1) : mono(t1);
+        ctx.nombres.push({nombre:e.x, esq, nodo:e});
+        const [S2, t2] = W(extS(g1, e.x, esq), e.b);
+        reg(e, t2); return [compone(S2, S1), t2];
+      }
+      case 'LetRec': {
+        const b = fresca();
+        const fn = {k:'Fun', x:e.x, ty:e.tx, b:e.v, syn:true};
+        const [S1, t1] = W(extS(g, e.f, mono(b)), fn);
+        let S2 = U(aplica(S1, b), t1, e);
+        let tf = aplica(S2, t1), S12 = compone(S2, S1);
+        if (e.tr && tf.t === 'fun') { const S2b = U(tf.cod, anota(e.tr), e); S12 = compone(S2b, S12); tf = aplica(S2b, tf); }
+        const g1 = aplicaG(S12, g);
+        const esq = gen ? generaliza(g1, tf) : mono(tf);
+        ctx.nombres.push({nombre:e.f, esq, nodo:e});
+        const [S3, t2] = W(extS(g1, e.f, esq), e.b);
+        reg(e, t2); return [compone(S3, S12), t2];
+      }
+      default: throw new ErrCeiba('Error: construcción desconocida');
+    }
+  }
+  try {
+    const [S, t] = W(G0, prog);
+    ctx.tipo = aplica(ctx.G, t);
+  } catch (x) { if (!(x instanceof ErrCeiba)) throw x; ctx.tipo = null; }
+  return ctx;
+}
+// tipo final de un nodo registrado, o de un esquema, con la sustitución global ya aplicada
+const tipoFinal = (ctx, t) => aplica(ctx.G, t);
+function esquemaFinal(ctx, s){ return aplicaS(ctx.G, s); }
+// 'a, 'b, … en el esquema (las variables ligadas primero por orden de aparición)
+function esqStr(ctx, s){ return tipoStr(esquemaFinal(ctx, s).t); }
+
+  const EJ=[
+    ['primos.ceiba, sin anotaciones (0.3)',`-- primos.ceiba, versión 0.3
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)`],
+    ['componer: la composición de funciones','let componer f g x = f (g x)\n\ncomponer'],
+    ['id usado con bool y con int (let polimórfico)','let id = fun x -> x in\nif id true then id 1 else id 2'],
+    ['id como parámetro de fun (no se generaliza)','(fun id -> if id true then id 1 else 2) (fun x -> x)'],
+    ['map y filter encadenados','let rec map f xs = if es_vacia xs then [] else f (cabeza xs) :: map f (cola xs) in\nlet rec filter p xs = if es_vacia xs then [] else if p (cabeza xs) then cabeza xs :: filter p (cola xs) else filter p (cola xs) in\nmap (fun x -> x * x) (filter (fun x -> x % 2 == 0) [1, 2, 3, 4])'],
+    ['Autoaplicación: fun x -> x x','fun x -> x x'],
+    ['Un elemento y la lista que lo contiene: fun x -> x :: x','fun x -> x :: x'],
+    ['Suma de entero y booleano','1 + true'],
+    ['Dos ramas con tipos distintos','fun c -> if c then 1 else [2]']
+  ];
+  const sel=$('#c10b-ej');
+  EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e[0].replace('"',"'");sel.appendChild(o);});
+  let gen=true,raiz=null,ctx=null,mensaje='';
+  const abierto=new Map();
+  const H=22,SANG=16,CW=7.3;
+  const KIND={Num:'Num',Bool:'Bool',Var:'Var',Op:'Op',Not:'Not',Neg:'Neg',If:'If',Let:'Let',Fun:'Fun',App:'App',LetRec:'LetRec',Nil:'Nil',Cons:'Cons'};
+  function hijos(e){
+    switch(e.k){
+      case 'Op':return [e.l,e.r];case 'Not':case 'Neg':return [e.e];case 'If':return [e.c,e.t,e.f];
+      case 'Let':return [e.v,e.b];case 'LetRec':return [e.v,e.b];case 'Fun':return [e.b];
+      case 'App':return e.asc?[e.a]:[e.f,e.a];case 'Cons':return [e.h,e.t];default:return [];
+    }
+  }
+  const arbol=(e)=>({e,hijos:hijos(e).map(arbol)});
+  function ordena(n,acc){acc.set(n.e,acc.size);n.hijos.forEach(h=>ordena(h,acc));return acc;}
+  function filas(){
+    const out=[];const prof=+$('#c10b-prof').value;
+    const rec=(n,d)=>{const abre=abierto.has(n)?abierto.get(n):d<prof-1;out.push({n,d,abre});if(abre)n.hijos.forEach(h=>rec(h,d+1));};
+    rec(raiz,0);return out;
+  }
+  function tipoNodo(e){
+    if(!ctx)return null;
+    for(let i=ctx.nodos.length-1;i>=0;i--)if(ctx.nodos[i].e===e)return tipoStr(tipoFinal(ctx,ctx.nodos[i].t));
+    return null;
+  }
+  function dibuja(){
+    if(!raiz){$('#c10b-caja').innerHTML='';return;}
+    const fs=filas();
+    const info=fs.map(f=>({k:KIND[f.n.e.k]||f.n.e.k,e:acorta(exprStr(f.n.e),50),t:tipoNodo(f.n.e)}));
+    let maxc=0;fs.forEach((f,i)=>{maxc=Math.max(maxc,f.d*SANG/CW+4+info[i].k.length+2+info[i].e.length+3+(info[i].t||'?').length);});
+    const W=Math.ceil(maxc*CW+60),Hh=fs.length*H+8;
+    let s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+Hh+'" width="'+W+'" height="'+Hh+'" role="img" aria-label="Árbol del programa con el tipo inferido de cada subexpresión">';
+    const ys=new Map();fs.forEach((f,i)=>ys.set(f.n,i*H+H/2+4));
+    fs.forEach(f=>{if(!f.abre||!f.n.hijos.length)return;const x0=f.d*SANG+12,y0=ys.get(f.n)+8;f.n.hijos.forEach(h=>{if(ys.has(h))s+='<path class="c10b-con" d="M'+x0+' '+y0+'V'+ys.get(h)+'H'+(x0+SANG-4)+'"/>';});});
+    fs.forEach((f,i)=>{
+      const n=f.n,y=ys.get(n),x=f.d*SANG+4,rw=info[i].k.length*6.6+10;
+      const mal=info[i].t===null;
+      s+='<g class="c10b-fila'+(mal?' c10b-mal':'')+'" data-i="'+i+'" tabindex="0" role="button" aria-label="'+esc(info[i].k+' '+info[i].e)+'">';
+      s+='<rect class="c10b-hit" x="0" y="'+(y-H/2)+'" width="'+W+'" height="'+H+'"/>';
+      if(n.hijos.length)s+='<text class="c10b-mas" x="'+(x-2)+'" y="'+(y+4)+'">'+(f.abre?'−':'+')+'</text>';
+      s+='<rect class="c10b-etq" x="'+(x+10)+'" y="'+(y-8)+'" width="'+rw+'" height="16" rx="4"/>';
+      s+='<text class="c10b-rg" x="'+(x+15)+'" y="'+(y+4)+'">'+esc(info[i].k)+'</text>';
+      s+='<text class="c10b-t" x="'+(x+10+rw+8)+'" y="'+(y+4)+'">'+esc(info[i].e)+' <tspan class="c10b-ty">: '+esc(info[i].t||'sin tipo')+'</tspan></text></g>';
+    });
+    s+='</svg>';
+    const caja=$('#c10b-caja');caja.innerHTML=s;
+    caja.querySelectorAll('.c10b-fila').forEach(g=>{
+      const i=+g.dataset.i;
+      const act=()=>{const n=fs[i].n;if(!n.hijos.length)return;abierto.set(n,!fs[i].abre);dibuja();};
+      g.addEventListener('click',act);
+      g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();act();}});
+    });
+  }
+  function tabla(orden){
+    let h='<tr><th>Nombre</th><th>Tipo inferido</th><th>Variables generalizadas</th></tr>';
+    if(!ctx||!ctx.nombres.length){$('#c10b-tab').innerHTML=h+'<tr><td colspan="3">El programa no liga ningún nombre con let.</td></tr>';return;}
+    const nm=ctx.nombres.slice().sort((a,b)=>orden.get(a.nodo)-orden.get(b.nodo));
+    nm.forEach(n=>{
+      const esq=esquemaFinal(ctx,n.esq);
+      const m=new Map();const ty=tipoStr(esq.t,false,m);
+      const gs=esq.vars.map(v=>m.get(v)).filter(Boolean);
+      h+='<tr><td>'+esc(n.nombre)+'</td><td class="ty">'+esc(ty)+'</td><td class="'+(gs.length?'gen':'mon')+'">'+(gs.length?'∀ '+esc(gs.join(' ')):(gen?'ninguna (el tipo es concreto)':'sin generalizar (let monomórfico)'))+'</td></tr>';
+    });
+    $('#c10b-tab').innerHTML=h;
+  }
+  function bitacora(){
+    const m=new Map();
+    const L=ctx.log.slice(0,120).map((l,i)=>{
+      const mm=new Map();
+      const S=Object.keys(l.S).map(k=>tipoStr(tvar(k),false,mm)+' := '+tipoStr(l.S[k],false,mm)).join(', ')||'(vacía)';
+      return (i+1)+'. unificar  '+tipoStr(l.a,false,mm)+'  con  '+tipoStr(l.b,false,mm)+'   →   '+S;
+    });
+    if(ctx.log.length>120)L.push('… y '+(ctx.log.length-120)+' más.');
+    $('#c10b-log').textContent=L.join('\n')||'(no hubo unificaciones)';
+  }
+  function correr(){
+    let prog;
+    try{
+      prog=parsear($('#c10b-src').value).e;
+    }catch(x){if(!(x instanceof ErrCeiba))throw x;raiz=null;ctx=null;$('#c10b-tab').innerHTML='';$('#c10b-caja').innerHTML='';$('#c10b-log').textContent='';$('#c10b-out').innerHTML='<span>'+esc(x.message)+'</span>';return;}
+    ctx=infiere(prog,{gen});
+    raiz=arbol(prog);abierto.clear();
+    const orden=ordena(raiz,new Map());
+    tabla(orden);bitacora();dibuja();
+    let m;
+    if(ctx.tipo)m='El programa tiene tipo '+tipoStr(ctx.tipo)+'. El algoritmo hizo '+ctx.log.length+' unificaciones y '+ctx.nombres.filter(n=>esquemaFinal(ctx,n.esq).vars.some(v=>ftvT(esquemaFinal(ctx,n.esq).t).has(v))).length+' de los '+ctx.nombres.length+' nombres con let quedaron polimórficos.';
+    else m=ctx.err.msg+'. '+(ctx.err.tipo==='ocurrencia'?'Para que la expresión tipara, una variable de tipo tendría que ser igual a un tipo que la contiene: un tipo infinito.':ctx.err.tipo==='choque'?'Dos subexpresiones exigen tipos incompatibles: el algoritmo W no encontró ninguna sustitución que las haga coincidir.':'')+' Lo que sí se infirió antes del fallo está en la tabla.';
+    $('#c10b-out').innerHTML='<span>'+esc(m)+'</span>';
+  }
+  function ponGen(v){gen=v;$('#c10b-gen').setAttribute('aria-pressed',v);$('#c10b-mon').setAttribute('aria-pressed',!v);correr();}
+  $('#c10b-gen').addEventListener('click',()=>ponGen(true));
+  $('#c10b-mon').addEventListener('click',()=>ponGen(false));
+  let tmr=null;
+  $('#c10b-src').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(correr,200);});
+  sel.addEventListener('change',()=>{$('#c10b-src').value=EJ[+sel.value][1];correr();});
+  $('#c10b-prof').addEventListener('input',()=>{abierto.clear();dibuja();});
+  bindOut('#c10b-prof');
+  $('#c10b-src').value=EJ[0][1];
+  correr();
+})();
+</script>
+</body>
+</html>

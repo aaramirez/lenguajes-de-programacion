@@ -39,7 +39,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <section>
   <h2>Cómo usar este curso</h2>
   <div class="prose">
-    <p><b>Estado.</b> El curso está en preparación. La <a href="temario.html">tabla de contenido</a> ya tiene los 14 capítulos con sus secciones y sus laboratorios, y está en revisión.</p>
+    <p><b>Estado.</b> Curso completo: los 14 capítulos tienen sus laboratorios, diagramas y prácticas. Empieza por la <a href="temario.html">tabla de contenido</a> o por el primer capítulo.</p>
     <p><b>Para quién es.</b> Para estudiantes de computación y programadores que ya escriben código con soltura en algún lenguaje y conocen la recursión. Ayuda haber visto inducción (Matemáticas discretas) y gramáticas (Teoría de la computación). Aquí se estudian los paradigmas y el tipado con definiciones, reglas y demostraciones, y este curso es también su panorama práctico.</p>
     <p><b>Cómo está hecho.</b> Un mismo lenguaje recorre el curso: Ceiba, que empieza como una calculadora y gana una pieza por capítulo (nombres, funciones, recursión, tipos, efectos, control, módulos). El programa de ejemplo es `primos.ceiba`, que filtra los números primos de una lista con funciones de orden superior, y se reescribe a medida que Ceiba crece. El intérprete está escrito en TypeScript y corre en la página: cada laboratorio deja editar el programa o la regla del lenguaje y mirar el árbol, el entorno o la derivación que resulta. Las demostraciones importantes (Church-Rosser, seguridad de tipos, la corrección del algoritmo W) se hacen completas.</p>
   </div>
@@ -53,35 +53,35 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <details class="stage" id="parte-1" open><summary><h2><span class="pn">Parte 1</span> Qué es un lenguaje</h2><span class="cuenta" data-etapa-cuenta="1"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="un-lenguaje-es-un-acuerdo"><span class="n">01</span><b>Un lenguaje es un acuerdo: sintaxis, semántica y pragmática</b><p>Qué define a un lenguaje, por qué hay tantos y el plan para diseñar Ceiba desde cero.</p></div>
-    <div class="mod soon" data-id="sintaxis-concreta-y-abstracta"><span class="n">02</span><b>Sintaxis concreta y abstracta</b><p>Gramáticas en BNF, ambigüedad, precedencia y el árbol de sintaxis abstracta que usa todo el curso.</p></div>
-    <div class="mod soon" data-id="primer-interprete"><span class="n">03</span><b>El primer intérprete: evaluar por recursión estructural</b><p>Ceiba como calculadora: valores, un evaluador recursivo y la semántica de paso grande escrita como reglas.</p></div>
+    <a class="mod" data-id="un-lenguaje-es-un-acuerdo" href="01-un-lenguaje-es-un-acuerdo.html"><span class="n">01</span><b>Un lenguaje es un acuerdo: sintaxis, semántica y pragmática</b><p>Qué define a un lenguaje, por qué hay tantos y el plan para diseñar Ceiba desde cero.</p></a>
+    <a class="mod" data-id="sintaxis-concreta-y-abstracta" href="02-sintaxis-concreta-y-abstracta.html"><span class="n">02</span><b>Sintaxis concreta y abstracta</b><p>Gramáticas en BNF, ambigüedad, precedencia y el árbol de sintaxis abstracta que usa todo el curso.</p></a>
+    <a class="mod" data-id="primer-interprete" href="03-primer-interprete.html"><span class="n">03</span><b>El primer intérprete: evaluar por recursión estructural</b><p>Ceiba como calculadora: valores, un evaluador recursivo y la semántica de paso grande escrita como reglas.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-2" open><summary><h2><span class="pn">Parte 2</span> Nombres, funciones y significado</h2><span class="cuenta" data-etapa-cuenta="2"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="ligaduras-y-alcance"><span class="n">04</span><b>Ligaduras, entornos y alcance</b><p>`let`, variables libres y ligadas, sustitución y entornos, y la diferencia entre alcance estático y dinámico.</p></div>
-    <div class="mod soon" data-id="funciones-y-clausuras"><span class="n">05</span><b>Funciones de primera clase y clausuras</b><p>Funciones como valores, clausuras que recuerdan su entorno, recursión y funciones de orden superior.</p></div>
-    <div class="mod soon" data-id="calculo-lambda"><span class="n">06</span><b>El cálculo lambda</b><p>Tres reglas que bastan para computar todo: reducción β, codificaciones de Church y el teorema de Church-Rosser.</p></div>
-    <div class="mod soon" data-id="semantica-formal"><span class="n">07</span><b>Semántica formal: operacional, denotacional y axiomática</b><p>Tres maneras de decir con precisión qué significa un programa, y cuándo conviene cada una.</p></div>
-    <div class="mod soon" data-id="evaluacion-estricta-y-perezosa"><span class="n">08</span><b>Estrategias de evaluación: estricta y perezosa</b><p>Paso por valor, por nombre y por necesidad, *thunks* y listas infinitas.</p></div>
+    <a class="mod" data-id="ligaduras-y-alcance" href="04-ligaduras-y-alcance.html"><span class="n">04</span><b>Ligaduras, entornos y alcance</b><p>`let`, variables libres y ligadas, sustitución y entornos, y la diferencia entre alcance estático y dinámico.</p></a>
+    <a class="mod" data-id="funciones-y-clausuras" href="05-funciones-y-clausuras.html"><span class="n">05</span><b>Funciones de primera clase y clausuras</b><p>Funciones como valores, clausuras que recuerdan su entorno, recursión y funciones de orden superior.</p></a>
+    <a class="mod" data-id="calculo-lambda" href="06-calculo-lambda.html"><span class="n">06</span><b>El cálculo lambda</b><p>Tres reglas que bastan para computar todo: reducción β, codificaciones de Church y el teorema de Church-Rosser.</p></a>
+    <a class="mod" data-id="semantica-formal" href="07-semantica-formal.html"><span class="n">07</span><b>Semántica formal: operacional, denotacional y axiomática</b><p>Tres maneras de decir con precisión qué significa un programa, y cuándo conviene cada una.</p></a>
+    <a class="mod" data-id="evaluacion-estricta-y-perezosa" href="08-evaluacion-estricta-y-perezosa.html"><span class="n">08</span><b>Estrategias de evaluación: estricta y perezosa</b><p>Paso por valor, por nombre y por necesidad, el orden normal y el aplicativo, thunks, listas infinitas y el costo de la pereza.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-3" open><summary><h2><span class="pn">Parte 3</span> Tipos</h2><span class="cuenta" data-etapa-cuenta="3"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="sistemas-de-tipos"><span class="n">09</span><b>Sistemas de tipos: reglas y seguridad</b><p>Reglas de tipado, el cálculo lambda simplemente tipado y la demostración de que los programas bien tipados no se atascan.</p></div>
-    <div class="mod soon" data-id="polimorfismo-e-inferencia"><span class="n">10</span><b>Polimorfismo e inferencia de Hindley-Milner</b><p>Tipos genéricos sin anotaciones: unificación, el algoritmo W y el polimorfismo de `let`.</p></div>
-    <div class="mod soon" data-id="tipos-algebraicos-y-subtipos"><span class="n">11</span><b>Tipos algebraicos, coincidencia de patrones y subtipos</b><p>Productos, sumas, registros, exhaustividad de los patrones, subtipos y varianza.</p></div>
+    <a class="mod" data-id="sistemas-de-tipos" href="09-sistemas-de-tipos.html"><span class="n">09</span><b>Sistemas de tipos: reglas y seguridad</b><p>Reglas de tipado, el cálculo lambda simplemente tipado y la demostración de que los programas bien tipados no se atascan.</p></a>
+    <a class="mod" data-id="polimorfismo-e-inferencia" href="10-polimorfismo-e-inferencia.html"><span class="n">10</span><b>Polimorfismo e inferencia de Hindley-Milner</b><p>Polimorfismo paramétrico, unificación con comprobación de ocurrencia, el algoritmo W con su demostración de solidez, y el polimorfismo de let.</p></a>
+    <a class="mod" data-id="tipos-algebraicos-y-subtipos" href="11-tipos-algebraicos-y-subtipos.html"><span class="n">11</span><b>Tipos algebraicos, coincidencia de patrones y subtipos</b><p>Productos, sumas, registros, exhaustividad de los patrones, subtipos y varianza.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-4" open><summary><h2><span class="pn">Parte 4</span> Efectos, control y estructura</h2><span class="cuenta" data-etapa-cuenta="4"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="estado-y-efectos"><span class="n">12</span><b>Estado mutable y efectos</b><p>Referencias, el almacén en la semántica, el aliasing y los efectos algebraicos con sus manejadores.</p></div>
-    <div class="mod soon" data-id="continuaciones-y-concurrencia"><span class="n">13</span><b>Continuaciones, control y concurrencia en el lenguaje</b><p>El resto del cómputo como valor: CPS, `call/cc`, excepciones, generadores, `async` y procesos.</p></div>
-    <div class="mod soon" data-id="objetos-modulos-y-macros"><span class="n">14</span><b>Objetos, módulos y macros: Ceiba completo</b><p>Objetos como clausuras, despacho dinámico, módulos con tipos abstractos y macros higiénicas, y la especificación de Ceiba para Compiladores.</p></div>
+    <a class="mod" data-id="estado-y-efectos" href="12-estado-y-efectos.html"><span class="n">12</span><b>Estado mutable y efectos</b><p>Referencias, el almacén en la semántica, el aliasing y los efectos algebraicos con sus manejadores.</p></a>
+    <a class="mod" data-id="continuaciones-y-concurrencia" href="13-continuaciones-y-concurrencia.html"><span class="n">13</span><b>Continuaciones, control y concurrencia en el lenguaje</b><p>La continuación como valor: paso de continuaciones, `callcc`, continuaciones delimitadas, generadores, `async`/`await`, y procesos que se pasan mensajes.</p></a>
+    <a class="mod" data-id="objetos-modulos-y-macros" href="14-objetos-modulos-y-macros.html"><span class="n">14</span><b>Objetos, módulos y macros: Ceiba completo</b><p>Objetos como clausuras, despacho dinámico, módulos con tipos abstractos y macros higiénicas, y la especificación de Ceiba para Compiladores.</p></a>
   </div>
 </details>
 

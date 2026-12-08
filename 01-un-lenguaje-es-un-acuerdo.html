@@ -1,0 +1,1737 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Un lenguaje es un acuerdo · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="un-lenguaje-es-un-acuerdo">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 01 DE 14</span><h1>Un lenguaje es un acuerdo: sintaxis, semántica y pragmática</h1><p class="lede">Cuando escribes 1 + 2 * 3, tú, el analizador, el evaluador y el verificador de tipos tienen que ponerse de acuerdo en qué significa, y ese acuerdo no está en ningún procesador: está en una definición. Este capítulo separa lo que se escribe, lo que significa y cómo se usa, muestra por qué el lenguaje no es su intérprete, recorre ocho lenguajes que cambiaron la disciplina y presenta Ceiba, el lenguaje pequeño que se diseña en todo el curso, con el programa primos.ceiba que lo acompaña.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Sintaxis, semántica y pragmática: qué se escribe, qué significa y cómo se usa</h2><div class="prose"><p>Piensa en las reglas de tránsito de una ciudad. Hay un repertorio de señales (el disco rojo, la flecha, la raya continua), hay un significado para cada una (detenerse, girar, no adelantar) y hay costumbres que ninguna norma escribe pero que todos siguen (no detenerse en medio de un cruce aunque la luz esté verde). Si falta lo primero, nadie sabe qué se puede dibujar en la calle. Si falta lo segundo, los conductores ven las señales y hacen lo que quieren. Si falta lo tercero, el tráfico funciona, pero mal. Un lenguaje de programación es un acuerdo de este tipo entre quien escribe un programa y quien lo ejecuta, sea una máquina o una persona que lo lee.</p><p>La división en tres planos viene de la semiótica, el estudio de los signos. Charles Morris la propuso en 1938 en <i>Foundations of the Theory of Signs</i>, y la informática la adoptó entera:</p><ul><li>La <b>sintaxis</b> (<i>syntax</i>) dice qué textos son programas válidos: qué se puede escribir. Es una cuestión de forma, sin significado.</li><li>La <b>semántica</b> (<i>semantics</i>) dice qué significa cada programa válido: qué valor calcula, qué efectos produce o qué error se produce si falla. Es una cuestión de significado, sin importar cómo se escribió.</li><li>La <b>pragmática</b> (<i>pragmatics</i>) dice cómo se usa el lenguaje en la práctica: qué estilo es idiomático, qué nombres conviene elegir, qué herramientas lo rodean. Es una cuestión de uso, y ninguna regla del lenguaje la impone.</li></ul></div><figure class="fig fig-esquema" id="01-diagrama-1"><div class="lienzo"><svg viewBox="0 0 820 372" style="min-width:760px" role="img" aria-label="Tres columnas que siguen a la expresión 1 + 2 * 3. Sintaxis: el texto se convierte en un árbol con Op suma en la raíz, Num 1 a la izquierda y Op producto a la derecha con Num 2 y Num 3; un texto mal escrito, como 1 +, no llega a ser árbol. Semántica: el árbol se evalúa de las hojas a la raíz, el producto da 6 y la suma 7, y el tipo es entero; 1 entre 0 da un error de ejecución y 1 más true, un error de tipo. Pragmática: lo que la gramática no dicta, como nombres claros, una función por idea, el formato y las herramientas."><defs><marker id="c1d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs><rect x="14" y="14" width="252" height="340" rx="10" class="c-red"/><text x="28" y="40" class="t t-xs t-b k-red">SINTAXIS</text><text x="28" y="58" class="t t-s t-m">qué se escribe</text><rect x="284" y="14" width="252" height="340" rx="10" class="c-tra"/><text x="298" y="40" class="t t-xs t-b k-tra">SEMÁNTICA</text><text x="298" y="58" class="t t-s t-m">qué significa</text><rect x="554" y="14" width="252" height="340" rx="10" class="c-enl"/><text x="568" y="40" class="t t-xs t-b k-enl">PRAGMÁTICA</text><text x="568" y="58" class="t t-s t-m">cómo se usa</text><text x="28" y="92" class="t t-mono t-b">1 + 2 * 3</text><line x1="140" y1="154" x2="92" y2="180" class="ln"/><line x1="140" y1="154" x2="188" y2="180" class="ln"/><line x1="188" y1="204" x2="150" y2="230" class="ln"/><line x1="188" y1="204" x2="226" y2="230" class="ln"/><rect x="108.0" y="130.0" width="64" height="24" rx="6" class="caja"/><text x="140" y="146" class="t t-s t-mono" text-anchor="middle">Op +</text><rect x="60.0" y="180.0" width="64" height="24" rx="6" class="caja"/><text x="92" y="196" class="t t-s t-mono" text-anchor="middle">Num 1</text><rect x="156.0" y="180.0" width="64" height="24" rx="6" class="caja"/><text x="188" y="196" class="t t-s t-mono" text-anchor="middle">Op *</text><rect x="118.0" y="230.0" width="64" height="24" rx="6" class="caja"/><text x="150" y="246" class="t t-s t-mono" text-anchor="middle">Num 2</text><rect x="194.0" y="230.0" width="64" height="24" rx="6" class="caja"/><text x="226" y="246" class="t t-s t-mono" text-anchor="middle">Num 3</text><text x="28" y="290" class="t t-s">El analizador convierte el texto</text><text x="28" y="306" class="t t-s">en un árbol. Lo mal escrito no</text><text x="28" y="322" class="t t-s">llega a ser árbol:</text><text x="28" y="340" class="t t-s t-mono k-fis">1 +  → error de sintaxis</text><line x1="410" y1="154" x2="362" y2="180" class="ln"/><line x1="410" y1="154" x2="458" y2="180" class="ln"/><line x1="458" y1="204" x2="418" y2="230" class="ln"/><line x1="458" y1="204" x2="496" y2="230" class="ln"/><rect x="374.0" y="130.0" width="72" height="24" rx="6" class="caja"/><text x="410" y="146" class="t t-s t-mono" text-anchor="middle">Op + → 7</text><rect x="326.0" y="180.0" width="72" height="24" rx="6" class="caja"/><text x="362" y="196" class="t t-s t-mono" text-anchor="middle">Num 1 → 1</text><rect x="422.0" y="180.0" width="72" height="24" rx="6" class="caja"/><text x="458" y="196" class="t t-s t-mono" text-anchor="middle">Op * → 6</text><rect x="382.0" y="230.0" width="72" height="24" rx="6" class="caja"/><text x="418" y="246" class="t t-s t-mono" text-anchor="middle">Num 2 → 2</text><rect x="460.0" y="230.0" width="72" height="24" rx="6" class="caja"/><text x="496" y="246" class="t t-s t-mono" text-anchor="middle">Num 3 → 3</text><text x="298" y="92" class="t t-mono t-b">valor 7 : tipo int</text><text x="298" y="290" class="t t-s">El significado se calcula de las</text><text x="298" y="306" class="t t-s">hojas a la raíz. Errores:</text><text x="298" y="326" class="t t-s t-mono k-fis">1 / 0     → error de ejecución</text><text x="298" y="342" class="t t-s t-mono k-fis">1 + true  → error de tipo</text><text x="568" y="92" class="t t-s t-b">Lo que la gramática no dicta</text><text x="568" y="116" class="t t-s">· nombres claros: es_primo</text><text x="568" y="134" class="t t-s">· una función por cada idea</text><text x="568" y="152" class="t t-s">· sangría y formato</text><text x="568" y="170" class="t t-s">· recursión o bucle, según lo</text><text x="568" y="188" class="t t-s">  idiomático en ese lenguaje</text><text x="568" y="206" class="t t-s">· mensajes de error útiles</text><text x="568" y="224" class="t t-s">· herramientas: formateador,</text><text x="568" y="242" class="t t-s">  servidor de lenguaje, pruebas</text><text x="568" y="290" class="t t-s">Dos programas con el mismo</text><text x="568" y="306" class="t t-s">significado pueden ser muy</text><text x="568" y="322" class="t t-s">distintos de leer.</text><line x1="266" y1="150" x2="282" y2="150" class="ln" marker-end="url(#c1d1-m)"/><line x1="536" y1="150" x2="552" y2="150" class="ln ln-d" marker-end="url(#c1d1-m)"/></svg></div><figcaption><b>Las tres capas de un lenguaje, aplicadas a <code>1 + 2 * 3</code>.</b> A la izquierda, la sintaxis: el texto pasa por el analizador y queda como un árbol cuya raíz es la suma, con el 1 a un lado y el producto del 2 y el 3 al otro; un texto mal escrito como <code>1 +</code> no llega a ser árbol. En el centro, la semántica: el árbol se evalúa de las hojas a la raíz (el producto da 6, la suma 7) y se le asigna el tipo <code>int</code>; dos errores distintos, <code>1 / 0</code> en ejecución y <code>1 + true</code> en tipos. A la derecha, la pragmática: lo que ninguna gramática dicta y que, sin embargo, decide cuán legible es el programa.</figcaption></figure><div class="prose"><p>Tomemos las expresiones aritméticas con enteros, sumas y productos. Su sintaxis cabe en una línea de notación de Backus y Naur (BNF, <i>Backus-Naur form</i>, que se estudia en el <a href="02-sintaxis-concreta-y-abstracta.html">capítulo 2</a>): una expresión <span class="math">e</span> es un número <span class="math">n</span>, o dos expresiones unidas por <code>+</code>, o dos unidas por <code>*</code>.</p><div class="math-display">e ::= n \;\mid\; e + e \;\mid\; e * e</div><p>Esa línea define un conjunto, el de las expresiones, que se pueden dibujar como árboles. La semántica es una función que a cada árbol le asigna un valor, definida por <b>recursión estructural</b> (<i>structural recursion</i>): por cada forma de construir un árbol, una ecuación.</p></div><div class="enunciado enunciado-definicion" id="c1-def-lenguaje"><p class="enunciado-t"><b>Definición 1.1</b> <span class="nombre">(lenguaje de programación (como par sintaxis-semántica))</span></p><p>Un <b>lenguaje de programación</b> (<i>programming language</i>) es un par <span class="math">L = (\mathsf{Syn}, \mathsf{Sem})</span>, donde <span class="math">\mathsf{Syn}</span> es un conjunto de programas válidos (cadenas o, mejor, árboles) y <span class="math">\mathsf{Sem}</span> es una función parcial que a cada programa <span class="math">p \in \mathsf{Syn}</span> le asigna su significado <span class="math">\mathsf{Sem}(p)</span> en algún dominio de significados. Que la función sea <b>parcial</b> admite programas que no terminan o que fallan: su significado no está definido o es un error.</p></div><div class="enunciado enunciado-ejemplo" id="c1-eje-tres-semanticas"><p class="enunciado-t"><b>Ejemplo 1.2</b> <span class="nombre">(una sintaxis, varias semánticas)</span></p><p>Con la gramática de arriba, la función <span class="math">\mathsf{val}</span> da el valor: <span class="math">\mathsf{val}(n) = n</span>, <span class="math">\mathsf{val}(e_1 + e_2) = \mathsf{val}(e_1) + \mathsf{val}(e_2)</span> y <span class="math">\mathsf{val}(e_1 * e_2) = \mathsf{val}(e_1) \cdot \mathsf{val}(e_2)</span>. Para <code>1 + 2 * 3</code> resulta <span class="math">\mathsf{val} = 1 + (2 \cdot 3) = 7</span>. Pero sobre la <b>misma</b> sintaxis se puede definir <span class="math">\mathsf{tam}(n) = 1</span> y <span class="math">\mathsf{tam}(e_1 \circ e_2) = \mathsf{tam}(e_1) + \mathsf{tam}(e_2) + 1</span> para <span class="math">\circ \in \{+, *\}</span>, que cuenta nodos: <span class="math">\mathsf{tam}(1 + 2 * 3) = 5</span>. O una que escriba la expresión en notación polaca inversa: <span class="math">1\ 2\ 3\ *\ +</span>. Ninguna es «la» semántica: la elección de qué significa un programa es parte del diseño del lenguaje.</p></div><div class="prose"><p>La semántica por recursión estructural invita a demostrar propiedades por <b>inducción estructural</b> (<i>structural induction</i>), el mismo principio que la inducción sobre los naturales, adaptado a los árboles. La inducción y la recursión están en <a href="https://aaramirez.github.io/matematicas-discretas/01-induccion-y-recursion.html" target="_blank" rel="noopener">Matemáticas discretas</a>. Aquí un caso mínimo.</p></div><div class="enunciado enunciado-proposicion" id="c1-tam-impar"><p class="enunciado-t"><b>Proposición 1.3</b> <span class="nombre">(el tamaño de toda expresión es impar)</span></p><p>Para toda expresión <span class="math">e</span> de la gramática anterior, <span class="math">\mathsf{tam}(e)</span> es impar.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c1-tam-impar">Proposición 1.3</a></summary><p>Por inducción estructural sobre <span class="math">e</span>. Si <span class="math">e = n</span>, entonces <span class="math">\mathsf{tam}(e) = 1</span>, que es impar. Si <span class="math">e = e_1 \circ e_2</span>, la hipótesis inductiva dice que <span class="math">\mathsf{tam}(e_1) = 2a + 1</span> y <span class="math">\mathsf{tam}(e_2) = 2b + 1</span> para algunos enteros <span class="math">a</span> y <span class="math">b</span>. Entonces <span class="math">\mathsf{tam}(e) = (2a + 1) + (2b + 1) + 1 = 2(a + b + 1) + 1</span>, que es impar. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>La frontera entre las capas es una decisión de diseño. Un texto como <code>1 + true</code> está bien escrito: su árbol existe. Que sea o no un programa válido depende de si el lenguaje comprueba los tipos antes de ejecutar (entonces lo llama <b>semántica estática</b>, <i>static semantics</i>, aunque suene paradójico) o si lo deja pasar y falla en ejecución. De igual modo, <code>let x = 1 in y</code> es un árbol correcto, pero <code>y</code> no significa nada: la regla «todo nombre debe estar ligado» es de semántica estática. En Ceiba, el analizador detecta lo primero que se puede detectar, el verificador de tipos lo segundo y el evaluador lo que queda (<code>1 / 0</code>). Cada error se atrapa en una etapa distinta, y eso se verá en el primer laboratorio.</p></div></section>
+<section><h2>Especificación e implementación: el lenguaje no es su intérprete</h2><div class="prose"><p>Un intérprete (<i>interpreter</i>) ejecuta un programa leyéndolo; un compilador (<i>compiler</i>) lo traduce a otro lenguaje, por lo general más cercano a la máquina. Ambos son <b>implementaciones</b> (<i>implementations</i>): programas que dan una realización concreta de un lenguaje. La <b>especificación</b> (<i>specification</i>) es otra cosa: el documento, escrito en prosa, en reglas formales o en ambas, que dice qué debe hacer cualquier implementación. El lenguaje es la especificación, y las implementaciones son intentos de cumplirla.</p><p>La distinción no es un purismo. Tiene tres consecuencias prácticas.</p><p>La primera: <b>puede haber muchas implementaciones del mismo lenguaje</b>. C tiene un estándar internacional (ISO/IEC 9899, de la <i>International Organization for Standardization</i> y la <i>International Electrotechnical Commission</i>, con ediciones como C99, C11 y C17) y varias implementaciones: GCC (<i>GNU Compiler Collection</i>), Clang y el compilador de Microsoft. JavaScript se define en el estándar ECMA-262 (<i>ECMAScript</i>), y los motores V8, SpiderMonkey y JavaScriptCore lo implementan. Python tiene una implementación de referencia, CPython, y otras como PyPy. Un programa que respeta el estándar debe dar lo mismo en todas.</p><p>La segunda: <b>la especificación puede dejar cosas abiertas a propósito</b>. El estándar de C declara indefinido (<i>undefined behavior</i>) el desbordamiento de un <code>int</code> con signo: no promete ningún resultado. Eso permite al compilador suponer que nunca ocurre y optimizar. Por eso un programa con comportamiento indefinido puede «funcionar» con un compilador y fallar con otro sin que haya un error del compilador: quien escribió el programa dejó el acuerdo.</p><p>La tercera: <b>cuando no hay especificación, la implementación se convierte en la especificación</b>, y el lenguaje queda atado a sus accidentes. Reimplementar un lenguaje así exige imitar hasta sus errores, y por eso los lenguajes con vocación de durar escriben una especificación aparte. Standard ML se definió con reglas formales de inferencia, publicadas como <i>The Definition of Standard ML</i> (Milner, Tofte y Harper, 1990; revisada con MacQueen en 1997), y la especificación de WebAssembly incluye reglas formales de tipado y de reducción.</p></div><figure class="fig fig-esquema" id="01-diagrama-2"><div class="lienzo"><svg viewBox="0 0 820 420" style="min-width:760px" role="img" aria-label="Dos paneles. A la izquierda, la especificación de Ceiba, un documento con gramática, reglas de inferencia y reglas de tipado, de la que derivan tres implementaciones: el intérprete en TypeScript de los laboratorios, la máquina CEK del capítulo 7 y el compilador del curso Compiladores; abajo, las pruebas de conformidad con primos.ceiba, que deben dar la misma lista de diez primos en las tres. A la derecha, lo mismo para C: el estándar ISO de C y sus implementaciones gcc, clang y MSVC; un programa con comportamiento indefinido puede dar resultados distintos en cada una."><defs><marker id="c1d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs><text x="20" y="22" class="t t-xs t-b k-tra">UN LENGUAJE DEFINIDO: CEIBA</text><text x="440" y="22" class="t t-xs t-b k-red">UN LENGUAJE REAL: C</text><rect x="14" y="34" width="370" height="100" rx="10" class="c-tra"/><text x="28" y="58" class="t t-b k-tra">Especificación de Ceiba</text><text x="28" y="80" class="t t-s">gramática · reglas de inferencia · reglas de tipado</text><text x="28" y="96" class="t t-s">Es un documento: no se ejecuta, se razona.</text><text x="28" y="120" class="t t-s t-m">Todo programa tiene el significado que ella dice.</text><rect x="14" y="190" width="120" height="84" rx="8" class="caja"/><text x="74" y="218" class="t t-s t-b" text-anchor="middle">Intérprete</text><text x="74" y="238" class="t t-s t-m" text-anchor="middle">TypeScript (labs)</text><text x="74" y="260" class="t t-xs t-m" text-anchor="middle">implementación</text><line x1="74" y1="134" x2="74" y2="188" class="ln" marker-end="url(#c1d2-m)"/><line x1="74" y1="274" x2="74" y2="308" class="ln ln-d" marker-end="url(#c1d2-m)"/><rect x="139" y="190" width="120" height="84" rx="8" class="caja"/><text x="199" y="218" class="t t-s t-b" text-anchor="middle">Máquina CEK</text><text x="199" y="238" class="t t-s t-m" text-anchor="middle">capítulo 7</text><text x="199" y="260" class="t t-xs t-m" text-anchor="middle">implementación</text><line x1="199" y1="134" x2="199" y2="188" class="ln" marker-end="url(#c1d2-m)"/><line x1="199" y1="274" x2="199" y2="308" class="ln ln-d" marker-end="url(#c1d2-m)"/><rect x="264" y="190" width="120" height="84" rx="8" class="caja"/><text x="324" y="218" class="t t-s t-b" text-anchor="middle">Compilador</text><text x="324" y="238" class="t t-s t-m" text-anchor="middle">curso Compiladores</text><text x="324" y="260" class="t t-xs t-m" text-anchor="middle">implementación</text><line x1="324" y1="134" x2="324" y2="188" class="ln" marker-end="url(#c1d2-m)"/><line x1="324" y1="274" x2="324" y2="308" class="ln ln-d" marker-end="url(#c1d2-m)"/><rect x="14" y="310" width="370" height="66" rx="8" class="c-enl"/><text x="28" y="334" class="t t-s t-b k-enl">Pruebas de conformidad</text><text x="28" y="354" class="t t-s t-mono">primos.ceiba → [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]</text><text x="28" y="369" class="t t-s t-mono">en las tres, y 55 llamadas a sin_divisor</text><rect x="434" y="34" width="370" height="100" rx="10" class="c-red"/><text x="448" y="58" class="t t-b k-red">Estándar ISO de C</text><text x="448" y="80" class="t t-s">define el lenguaje en prosa precisa y deja</text><text x="448" y="96" class="t t-s">cosas «no especificadas» e «indefinidas».</text><text x="448" y="120" class="t t-s t-m">Hay varias ediciones: C99, C11, C17.</text><rect x="434" y="190" width="120" height="84" rx="8" class="caja"/><text x="494" y="218" class="t t-b" text-anchor="middle">gcc</text><text x="494" y="238" class="t t-s t-m" text-anchor="middle">GNU</text><text x="494" y="260" class="t t-xs t-m" text-anchor="middle">implementación</text><line x1="494" y1="134" x2="494" y2="188" class="ln" marker-end="url(#c1d2-m)"/><line x1="494" y1="274" x2="494" y2="308" class="ln ln-d" marker-end="url(#c1d2-m)"/><rect x="559" y="190" width="120" height="84" rx="8" class="caja"/><text x="619" y="218" class="t t-b" text-anchor="middle">clang</text><text x="619" y="238" class="t t-s t-m" text-anchor="middle">LLVM</text><text x="619" y="260" class="t t-xs t-m" text-anchor="middle">implementación</text><line x1="619" y1="134" x2="619" y2="188" class="ln" marker-end="url(#c1d2-m)"/><line x1="619" y1="274" x2="619" y2="308" class="ln ln-d" marker-end="url(#c1d2-m)"/><rect x="684" y="190" width="120" height="84" rx="8" class="caja"/><text x="744" y="218" class="t t-b" text-anchor="middle">MSVC</text><text x="744" y="238" class="t t-s t-m" text-anchor="middle">Microsoft</text><text x="744" y="260" class="t t-xs t-m" text-anchor="middle">implementación</text><line x1="744" y1="134" x2="744" y2="188" class="ln" marker-end="url(#c1d2-m)"/><line x1="744" y1="274" x2="744" y2="308" class="ln ln-d" marker-end="url(#c1d2-m)"/><rect x="434" y="310" width="370" height="66" rx="8" class="c-fis"/><text x="448" y="334" class="t t-s t-b k-fis">Comportamiento indefinido</text><text x="448" y="354" class="t t-s">p. ej. el desbordamiento de un int con signo:</text><text x="448" y="369" class="t t-s">el estándar no promete nada, y cada una opta.</text><line x1="399" y1="22" x2="399" y2="396" class="ln ln-d"/><text x="14" y="408" class="t t-s t-m">Flecha continua: «se deriva de». Flecha punteada: «debe pasar las mismas pruebas».</text></svg></div><figcaption><b>El lenguaje es la especificación; el intérprete es una implementación.</b> A la izquierda, Ceiba: un documento con gramática y reglas de inferencia del que derivan el intérprete en TypeScript de los laboratorios, la máquina CEK del capítulo 7 y el compilador del curso Compiladores. Las tres se someten a las mismas pruebas de conformidad, por ejemplo <code>primos.ceiba</code>, que debe dar la misma lista de diez primos. A la derecha, lo mismo para C: un estándar y tres implementaciones, con el comportamiento indefinido como zona en la que la especificación calla.</figcaption></figure><div class="enunciado enunciado-definicion" id="c1-def-correcta"><p class="enunciado-t"><b>Definición 1.4</b> <span class="nombre">(implementación correcta)</span></p><p>Una implementación <span class="math">I</span> de un lenguaje <span class="math">L = (\mathsf{Syn}, \mathsf{Sem})</span> es <b>correcta</b> (<i>conformant</i>) si, para todo programa <span class="math">p \in \mathsf{Syn}</span> cuyo significado <span class="math">\mathsf{Sem}(p)</span> está definido, <span class="math">I</span> produce exactamente ese significado. Cuando <span class="math">\mathsf{Sem}(p)</span> no está definido (comportamiento indefinido), la implementación puede hacer cualquier cosa.</p></div><div class="prose"><p>Este curso va a hacer lo mismo con Ceiba. La especificación son las reglas del <a href="03-primer-interprete.html">capítulo 3</a> en adelante, escritas como reglas de inferencia (como las de la <a href="https://aaramirez.github.io/logica-simbolica/03-deduccion-natural.html" target="_blank" rel="noopener">deducción natural</a> de Lógica simbólica). El intérprete en TypeScript de los laboratorios y el compilador de Compiladores serán dos implementaciones del mismo lenguaje, y la prueba de que ambas son correctas será que dan lo mismo sobre <code>primos.ceiba</code> y sobre una batería de programas. Ahí vive la utilidad de escribir la semántica con precisión.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive la especificación hoy.</b> El <i>Language Server Protocol</i> (LSP, de Microsoft, 2016) permite que un solo servidor dé autocompletado y errores en cualquier editor, porque trabaja sobre las reglas del lenguaje y no sobre un intérprete concreto. Una especificación precisa es lo que permite que herramientas escritas por personas distintas coincidan.</p></div></section>
+<section><h2>Historia en ideas: Fortran, Lisp, ALGOL 60, Simula, ML, Smalltalk, Haskell y Rust</h2><div class="prose"><p>Lo que importa de la historia de los lenguajes es qué idea quedó. Aquí van ocho lenguajes y la idea que cada uno puso en la caja de herramientas; casi todo el curso es el desarrollo formal de ellas.</p><p><b>Fortran</b> (<i>Formula Translation</i>, 1957). Un equipo de IBM dirigido por John Backus entregó el primer compilador en 1957, con una apuesta práctica: que las fórmulas se tradujeran a código tan rápido como el que escribía a mano un especialista en ensamblador. Ganó, y de allí viene la idea de que el compilador es quien optimiza.</p><p><b>Lisp</b> (1958 a 1960). John McCarthy, en el MIT, mostró en su artículo de 1960 que un intérprete de Lisp cabe en el propio Lisp. De Lisp vienen los programas como datos (que permitió las macros), la recursión habitual, las funciones como valores y el <b>recolector de basura</b> (<i>garbage collector</i>), que libera la memoria que ya nadie usa.</p><p><b>ALGOL 60</b> (<i>Algorithmic Language</i>, 1960). Un comité internacional, con Peter Naur como editor del informe, escribió un lenguaje para publicar algoritmos. Su legado es la descripción de la sintaxis con BNF, los <b>bloques</b> con variables locales y el <b>alcance léxico</b> (<i>lexical scope</i>). C, Pascal y los lenguajes de llaves descienden de él.</p><p><b>Simula</b> (Simula I, 1962 a 1965; Simula 67). Ole-Johan Dahl y Kristen Nygaard, en el Centro Noruego de Cómputo, inventaron las <b>clases</b> (<i>classes</i>), los <b>objetos</b> (<i>objects</i>) y la <b>herencia</b> (<i>inheritance</i>) mientras simulaban sistemas con muchos actores. Se retoma en el capítulo 14.</p><p><b>ML</b> (<i>Meta Language</i>, desde 1973). Robin Milner lo diseñó en Edimburgo como metalenguaje del demostrador de teoremas LCF (<i>Logic for Computable Functions</i>). De ahí salen la <b>inferencia de tipos</b> (<i>type inference</i>: el verificador calcula los tipos sin que se escriban) y el <b>polimorfismo paramétrico</b> (<i>parametric polymorphism</i>: una función sirve para listas de cualquier tipo), que desarrollan los capítulos 10 y 11. La <b>coincidencia de patrones</b> (<i>pattern matching</i>) viene de NPL y Hope, lenguajes de Rod Burstall y su grupo en la misma Edimburgo (NPL, <i>New Programming Language</i>), y ML la adoptó. OCaml y F# son sus descendientes directos.</p><p><b>Smalltalk</b> (Smalltalk-72, 1972; Smalltalk-80, 1980). Alan Kay, Dan Ingalls y Adele Goldberg lo desarrollaron en el centro de investigación de Xerox en Palo Alto (PARC, <i>Palo Alto Research Center</i>). Su idea es radical: todo es un objeto, y todo se hace enviando mensajes, hasta los números y las estructuras de control.</p><p><b>Haskell</b> (comité formado en 1987; informe 1.0 en 1990). Un grupo de investigadores acordó un lenguaje funcional puro común, con <b>evaluación perezosa</b> (<i>lazy evaluation</i>: un argumento se evalúa solo si se necesita, tema del capítulo 8) y <b>clases de tipos</b> (<i>type classes</i>). Mostró que un lenguaje sin mutación libre es utilizable.</p><p><b>Rust</b> (Graydon Hoare lo inició en 2006; Mozilla lo adoptó en 2009; versión 1.0 en 2015). Su idea es una respuesta al problema más viejo de C: gestionar la memoria sin recolector y sin errores. Lo logra con un sistema de <b>propiedad y préstamos</b> (<i>ownership and borrowing</i>) que el verificador comprueba al compilar. Se verá en el capítulo 12 y a fondo en el curso <a href="https://aaramirez.github.io/rust/temario.html" target="_blank" rel="noopener">Rust</a>.</p></div><figure class="fig fig-esquema" id="01-diagrama-3"><div class="lienzo"><svg viewBox="0 0 1000 470" style="min-width:860px" role="img" aria-label="Línea de tiempo con ocho lenguajes y la idea que aportó cada uno. Fortran, 1957, IBM: un compilador que compite con el ensamblador. Lisp, 1958 a 1960, McCarthy: programas como datos, recursión, recolección de basura y funciones como valores, capítulos 5 y 6. ALGOL 60, 1960, un comité con Naur: la notación BNF, bloques y alcance léxico, capítulos 2 y 4. Simula 67, Dahl y Nygaard: clases, objetos y herencia, capítulo 14. ML, 1973, Milner: tipos inferidos, polimorfismo y patrones, capítulos 10 y 11. Smalltalk, 1972 a 1980, Kay, Ingalls y Goldberg: todo es un objeto que recibe mensajes, capítulo 14. Haskell, 1990, un comité: pereza, pureza y clases de tipos, capítulo 8. Rust, versión 1.0 en 2015, Hoare y Mozilla: propiedad y préstamos, capítulo 12."><defs><marker id="c1d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs><line x1="20" y1="235" x2="980" y2="235" class="ln"/><rect x="8" y="60" width="194" height="124" rx="10" class="c-fis"/><text x="20" y="84" class="t t-b k-fis">Fortran</text><text x="20" y="102" class="t t-s t-m">1957 · IBM, J. Backus</text><text x="20" y="126" class="t t-s">un compilador que compite</text><text x="20" y="141" class="t t-s">con el ensamblador</text><text x="20" y="168" class="t t-s t-b">→ Compiladores</text><line x1="70" y1="235" x2="70" y2="184" class="ln"/><circle cx="70" cy="235" r="6" class="c-fis"/><rect x="93.0" y="290" width="194" height="124" rx="10" class="c-apl"/><text x="105.0" y="314" class="t t-b k-apl">Lisp</text><text x="105.0" y="332" class="t t-s t-m">1958-60 · J. McCarthy</text><text x="105.0" y="356" class="t t-s">programas como datos, recur-</text><text x="105.0" y="371" class="t t-s">sión, recolector de basura</text><text x="105.0" y="398" class="t t-s t-b">→ caps. 5 y 6</text><line x1="190" y1="235" x2="190" y2="290" class="ln"/><circle cx="190" cy="235" r="6" class="c-apl"/><rect x="213.0" y="60" width="194" height="124" rx="10" class="c-red"/><text x="225.0" y="84" class="t t-b k-red">ALGOL 60</text><text x="225.0" y="102" class="t t-s t-m">1960 · comité, P. Naur</text><text x="225.0" y="126" class="t t-s">BNF, bloques y alcance</text><text x="225.0" y="141" class="t t-s">léxico, recursión</text><text x="225.0" y="168" class="t t-s t-b">→ caps. 2 y 4</text><line x1="310" y1="235" x2="310" y2="184" class="ln"/><circle cx="310" cy="235" r="6" class="c-red"/><rect x="333.0" y="290" width="194" height="124" rx="10" class="c-enl"/><text x="345.0" y="314" class="t t-b k-enl">Simula 67</text><text x="345.0" y="332" class="t t-s t-m">1967 · Dahl y Nygaard</text><text x="345.0" y="356" class="t t-s">clases, objetos y herencia</text><text x="345.0" y="371" class="t t-s">(Oslo)</text><text x="345.0" y="398" class="t t-s t-b">→ cap. 14</text><line x1="430" y1="235" x2="430" y2="290" class="ln"/><circle cx="430" cy="235" r="6" class="c-enl"/><rect x="453.0" y="60" width="194" height="124" rx="10" class="c-tra"/><text x="465.0" y="84" class="t t-b k-tra">ML</text><text x="465.0" y="102" class="t t-s t-m">1973 · R. Milner</text><text x="465.0" y="126" class="t t-s">tipos inferidos, polimorfis-</text><text x="465.0" y="141" class="t t-s">mo y patrones</text><text x="465.0" y="168" class="t t-s t-b">→ caps. 10 y 11</text><line x1="550" y1="235" x2="550" y2="184" class="ln"/><circle cx="550" cy="235" r="6" class="c-tra"/><rect x="573.0" y="290" width="194" height="124" rx="10" class="c-enl"/><text x="585.0" y="314" class="t t-b k-enl">Smalltalk</text><text x="585.0" y="332" class="t t-s t-m">1972-80 · Kay, Ingalls</text><text x="585.0" y="356" class="t t-s">todo es un objeto que</text><text x="585.0" y="371" class="t t-s">recibe mensajes</text><text x="585.0" y="398" class="t t-s t-b">→ cap. 14</text><line x1="670" y1="235" x2="670" y2="290" class="ln"/><circle cx="670" cy="235" r="6" class="c-enl"/><rect x="693.0" y="60" width="194" height="124" rx="10" class="c-tra"/><text x="705.0" y="84" class="t t-b k-tra">Haskell</text><text x="705.0" y="102" class="t t-s t-m">1990 · comité</text><text x="705.0" y="126" class="t t-s">pereza, pureza y clases</text><text x="705.0" y="141" class="t t-s">de tipos</text><text x="705.0" y="168" class="t t-s t-b">→ cap. 8</text><line x1="790" y1="235" x2="790" y2="184" class="ln"/><circle cx="790" cy="235" r="6" class="c-tra"/><rect x="798" y="290" width="194" height="124" rx="10" class="c-fis"/><text x="810" y="314" class="t t-b k-fis">Rust</text><text x="810" y="332" class="t t-s t-m">2015 (1.0) · G. Hoare</text><text x="810" y="356" class="t t-s">propiedad y préstamos: sin</text><text x="810" y="371" class="t t-s">recolector ni aliasing</text><text x="810" y="398" class="t t-s t-b">→ cap. 12 y Rust</text><line x1="910" y1="235" x2="910" y2="290" class="ln"/><circle cx="910" cy="235" r="6" class="c-fis"/><text x="20" y="456" class="t t-s t-m">El orden de las tarjetas sigue la lista del temario; las fechas son las de la primera versión pública de la idea.</text></svg></div><figcaption><b>Ocho lenguajes, ocho ideas.</b> La línea del tiempo sigue el orden del temario, alternando tarjetas arriba y abajo. Cada tarjeta lleva el nombre, el año y la gente, la idea que perdura y el capítulo del curso que la retoma: Fortran (compiladores que compiten con el ensamblador), Lisp (programas como datos, recursión, recolector de basura), ALGOL 60 (BNF, bloques y alcance léxico), Simula 67 (clases, objetos y herencia), ML (tipos inferidos, polimorfismo y patrones), Smalltalk (todo es un objeto que recibe mensajes), Haskell (pereza, pureza y clases de tipos) y Rust (propiedad y préstamos).</figcaption></figure><div class="prose"><p>Faltan C, Scheme y Prolog, que abrió la programación lógica de <a href="https://aaramirez.github.io/logica-simbolica/07-resolucion-y-unificacion.html" target="_blank" rel="noopener">Lógica simbólica</a>. La lista no es un ranking.</p></div></section>
+<section><h2>«The Next 700 Programming Languages» (Landin, 1966): pocas ideas, muchas combinaciones</h2><div class="prose"><p>En marzo de 1966, Peter Landin publicó en <i>Communications of the ACM</i> (la revista de la <i>Association for Computing Machinery</i>, la asociación profesional de computación) un artículo corto con un título provocador: «The Next 700 Programming Languages». Su tesis: casi todo lenguaje es, en parte, una forma de expresar unas cosas en términos de otras, y en parte un conjunto de cosas básicas dadas (números, caracteres, operaciones sobre ellos). Si se separan las dos partes, lo primero es una estructura común que sirve a todo el mundo y lo segundo es un parámetro.</p><p>Landin llamó a esa estructura común ISWIM (<i>If You See What I Mean</i>), «si ves lo que quiero decir»: no un lenguaje, sino una <b>familia</b> de lenguajes. Su núcleo consta de expresiones, funciones (de ahí el cálculo lambda, tema del capítulo 6), aplicación, y una forma cómoda de dar nombre a los valores: <code>let</code> y <code>where</code>. Cambiando el conjunto de datos primitivos, se obtiene un lenguaje distinto sin tocar el núcleo. El artículo trae la <b>regla del fuera de lado</b> (<i>off-side rule</i>: la sangría delimita los bloques, como en Python y Haskell), la insistencia en definir un lenguaje por su significado y no por su implementación (Landin había propuesto en 1964 la máquina SECD (<i>Stack, Environment, Control, Dump</i>: pila, entorno, control y volcado), antecesora de la CEK (<i>Control, Environment, Kontinuation</i>) del capítulo 7) y la expresión <b>azúcar sintáctica</b> (<i>syntactic sugar</i>), que él acuñó en 1964, para las formas de escribir que solo dan comodidad.</p><p>El diseño con núcleo más azúcar es exactamente el de Ceiba. El núcleo es pequeño; todo lo demás se traduce a él antes de interpretar. Algunos ejemplos que se verán en los capítulos 2 y 5:</p><div class="tbl"><table><thead><tr><th>Se escribe (con azúcar)</th><th>Se traduce a (núcleo)</th></tr></thead><tbody><tr><td><code>let f x y = e</code></td><td><code>let f = fun x -&gt; fun y -&gt; e</code></td></tr><tr><td><code>fun x y -&gt; e</code></td><td><code>fun x -&gt; fun y -&gt; e</code></td></tr><tr><td><code>[1, 2, 3]</code></td><td><code>1 :: 2 :: 3 :: []</code></td></tr><tr><td><code>if c then a else b</code> y <code>let</code></td><td>constructores del núcleo</td></tr></tbody></table></div><p>No todo signo es azúcar: el <code>;</code> de la versión 0.8 es un constructor propio del núcleo, <code>Seq</code>, y se estudia en el capítulo 12. La ganancia es que toda demostración sobre Ceiba se hace sobre el núcleo y vale para el azúcar. La lección de Landin: unas pocas ideas (expresiones, funciones, nombres) combinadas dan casi todos los lenguajes, y el trabajo está en elegir las combinaciones.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en un set de piezas de ensamblaje: con pocas formas de pieza se arman una casa, un barco o un robot. Los lenguajes son los modelos y el núcleo es el repertorio de piezas. Estudiar las piezas hace que un lenguaje nuevo se parezca más a uno viejo de lo que su sintaxis deja ver.</p></div></section>
+<section><h2>Panorama de paradigmas y tipado: qué resuelve cada uno, antes de definirlos con precisión</h2><div class="prose"><p>Antes de definir los conceptos con reglas, un mapa en lenguaje cotidiano. Un <b>paradigma</b> (<i>paradigm</i>) es un estilo de organizar los programas.</p><div class="tbl"><table><thead><tr><th>Paradigma</th><th>Un programa es…</th><th>Ejemplos</th><th>Qué resuelve</th></tr></thead><tbody><tr><td><b>Imperativo</b> (<i>imperative</i>)</td><td>una secuencia de órdenes que cambian un estado</td><td>Fortran, C, Go</td><td>control fino del hardware y de la memoria</td></tr><tr><td><b>Funcional</b> (<i>functional</i>)</td><td>un conjunto de funciones y expresiones que se componen</td><td>Lisp, ML, Haskell</td><td>razonar sobre el programa como matemática</td></tr><tr><td><b>Orientado a objetos</b> (<i>object-oriented</i>)</td><td>objetos que guardan estado y se envían mensajes</td><td>Simula, Smalltalk, Java</td><td>modelar entidades con estado y comportamiento</td></tr><tr><td><b>Lógico</b> (<i>logic</i>)</td><td>hechos y reglas sobre los que se hacen consultas</td><td>Prolog</td><td>buscar soluciones declarando restricciones</td></tr></tbody></table></div><p>Casi ningún lenguaje actual es de un solo paradigma: Python, JavaScript, Rust y Kotlin mezclan estilos. Lo que cambia es qué es fácil y qué es difícil.</p><p>El <b>tipado</b> (<i>typing</i>) es otro eje, independiente del paradigma. Un <b>tipo</b> (<i>type</i>) es una clasificación de los valores («entero», «lista de cadenas», «función de entero a booleano»), y un sistema de tipos impide combinarlos sin sentido. Las preguntas que un diseñador debe responder son estas:</p><ul><li><b>¿Cuándo se comprueban?</b> En <b>tipado estático</b> (<i>static typing</i>), antes de ejecutar, con un verificador (<i>type checker</i>): C, Java, Haskell, Rust. En <b>tipado dinámico</b> (<i>dynamic typing</i>), mientras corre: Python, JavaScript, Scheme. Hay un punto medio, el <b>tipado gradual</b> (<i>gradual typing</i>), donde se anota lo que se quiere comprobar (TypeScript, las pistas de tipo de Python).</li><li><b>¿Quién los escribe?</b> El programador los anota, o el verificador los <b>infiere</b> (<i>type inference</i>) del uso. Haskell y OCaml infieren casi todo; Java pide anotar, aunque hoy infiere variables locales con <code>var</code>.</li><li><b>¿Qué tan estricto es el lenguaje con las conversiones?</b> «Tipado fuerte» y «débil» no tienen una definición única: JavaScript acepta <code>"7" % 2</code> y da 1; Python rechaza <code>"7" + 2</code>. Conviene describir el comportamiento concreto.</li><li><b>¿Cuándo dos tipos son iguales?</b> Por nombre (<b>nominal</b>) o por forma (<b>estructural</b>). Es el tema del capítulo 11, y la práctica de TypeScript está en <a href="https://aaramirez.github.io/typescript/04-tipado-estructural.html" target="_blank" rel="noopener">su curso</a>.</li></ul></div><figure class="fig fig-comparacion" id="01-diagrama-4"><div class="lienzo"><svg viewBox="0 0 840 440" style="min-width:760px" role="img" aria-label="Tabla de lenguajes por estilo dominante y por tipado. Columnas: dinámico, estático con anotaciones y estático con inferencia. Filas: imperativo, funcional, orientado a objetos y lógico. Imperativo: Python y Bash dinámicos; C y Go con anotaciones; Rust con inferencia. Funcional: Scheme, Clojure y Elixir dinámicos; sin ejemplos comunes con anotaciones; Haskell, OCaml y Ceiba con inferencia. Orientado a objetos: Smalltalk, Ruby y JavaScript dinámicos; Java y C# con anotaciones; Kotlin, Scala y TypeScript con inferencia. Lógico: Prolog, dinámico. Casi todos los lenguajes mezclan paradigmas: la fila indica el estilo dominante."><defs><marker id="c1d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs><rect x="186" y="12" width="206" height="58" rx="8" class="c-fis"/><text x="289" y="36" class="t t-xs t-b k-fis" text-anchor="middle">DINÁMICO</text><text x="289" y="56" class="t t-s" text-anchor="middle">los tipos se miran al ejecutar</text><rect x="400" y="12" width="206" height="58" rx="8" class="c-tra"/><text x="503" y="36" class="t t-xs t-b k-tra" text-anchor="middle">ESTÁTICO, ANOTADO</text><text x="503" y="56" class="t t-s" text-anchor="middle">el programador escribe los tipos</text><rect x="614" y="12" width="206" height="58" rx="8" class="c-red"/><text x="717" y="36" class="t t-xs t-b k-red" text-anchor="middle">ESTÁTICO, INFERIDO</text><text x="717" y="56" class="t t-s" text-anchor="middle">el verificador los calcula</text><rect x="8" y="82" width="170" height="74" rx="8" class="caja"/><text x="20" y="112" class="t t-b">Imperativo</text><text x="20" y="132" class="t t-s t-m">órdenes que cambian estado</text><rect x="186" y="82" width="206" height="74" rx="8" class="caja"/><text x="289" y="112" class="t t-s t-b" text-anchor="middle">Python</text><text x="289" y="129" class="t t-s" text-anchor="middle">Bash</text><rect x="400" y="82" width="206" height="74" rx="8" class="caja"/><text x="503" y="112" class="t t-s t-b" text-anchor="middle">C</text><text x="503" y="129" class="t t-s" text-anchor="middle">Go</text><rect x="614" y="82" width="206" height="74" rx="8" class="caja"/><text x="717" y="112" class="t t-s t-b" text-anchor="middle">Rust</text><rect x="8" y="166" width="170" height="74" rx="8" class="caja"/><text x="20" y="196" class="t t-b">Funcional</text><text x="20" y="216" class="t t-s t-m">funciones y expresiones</text><rect x="186" y="166" width="206" height="74" rx="8" class="caja"/><text x="289" y="196" class="t t-s t-b" text-anchor="middle">Scheme</text><text x="289" y="213" class="t t-s" text-anchor="middle">Clojure, Elixir</text><rect x="400" y="166" width="206" height="74" rx="8" class="caja"/><text x="503" y="196" class="t t-s t-m" text-anchor="middle">(pocos ejemplos)</text><rect x="614" y="166" width="206" height="74" rx="8" class="caja"/><text x="717" y="196" class="t t-s t-b" text-anchor="middle">Haskell</text><text x="717" y="213" class="t t-s" text-anchor="middle">OCaml</text><text x="717" y="230" class="t t-s" text-anchor="middle">Ceiba</text><rect x="8" y="250" width="170" height="74" rx="8" class="caja"/><text x="20" y="280" class="t t-b">Objetos</text><text x="20" y="300" class="t t-s t-m">objetos que reciben mensajes</text><rect x="186" y="250" width="206" height="74" rx="8" class="caja"/><text x="289" y="280" class="t t-s t-b" text-anchor="middle">Smalltalk</text><text x="289" y="297" class="t t-s" text-anchor="middle">Ruby, JavaScript</text><rect x="400" y="250" width="206" height="74" rx="8" class="caja"/><text x="503" y="280" class="t t-s t-b" text-anchor="middle">Java</text><text x="503" y="297" class="t t-s" text-anchor="middle">C#</text><rect x="614" y="250" width="206" height="74" rx="8" class="caja"/><text x="717" y="280" class="t t-s t-b" text-anchor="middle">Kotlin, Scala</text><text x="717" y="297" class="t t-s" text-anchor="middle">TypeScript (gradual)</text><rect x="8" y="334" width="170" height="74" rx="8" class="caja"/><text x="20" y="364" class="t t-b">Lógico</text><text x="20" y="384" class="t t-s t-m">hechos y reglas</text><rect x="186" y="334" width="206" height="74" rx="8" class="caja"/><text x="289" y="364" class="t t-s t-b" text-anchor="middle">Prolog</text><rect x="400" y="334" width="206" height="74" rx="8" class="caja"/><rect x="614" y="334" width="206" height="74" rx="8" class="caja"/><text x="8" y="428" class="t t-s t-m">Cada fila es el estilo dominante, no una cárcel: casi todos los lenguajes actuales mezclan paradigmas.</text></svg></div><figcaption><b>Estilo y tipado, en una tabla.</b> Tres columnas por el tipado (dinámico, estático con anotaciones, estático con inferencia) y cuatro filas por el estilo dominante (imperativo, funcional, objetos, lógico). Cada celda lista lenguajes representativos: Python y Bash; C y Go; Rust, en lo imperativo. Scheme, Clojure y Elixir; Haskell, OCaml y Ceiba, en lo funcional. Smalltalk, Ruby y JavaScript; Java y C#; Kotlin, Scala y TypeScript, en lo de objetos. Prolog, en lo lógico. Las celdas son tendencias, no reglas.</figcaption></figure><div class="lab" id="01-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El mismo programa en cinco lenguajes y en Ceiba: marca qué decisión de diseño cambia en cada uno</h3></div><p class="hint">Elige un lenguaje (C, Python, JavaScript, Haskell, Rust o Ceiba) y una decisión de diseño (tipos, evaluación, memoria, mutación, abstracción o sintaxis). Las líneas del programa que muestran esa decisión se resaltan, la lectura explica qué se decidió y la tabla compara los seis lenguajes en la misma columna. Con «Ocultar la tabla y adivinar», las celdas quedan en blanco: mira el código, decide y toca la celda para comprobarlo.</p><style>
+[id="01-lab-2"]{font-variant-ligatures:none}
+[id="01-lab-2"] .c1l2-tabs{display:flex;flex-wrap:wrap;gap:6px}
+[id="01-lab-2"] .c1l2-tabs button{font:700 .86rem var(--f-display);padding:6px 12px;border:2px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);cursor:pointer}
+[id="01-lab-2"] .c1l2-tabs button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+[id="01-lab-2"] .c1l2-dims button{font:700 .8rem var(--f-display);padding:5px 11px;border:2px solid var(--line);border-radius:6px;background:var(--card);color:var(--muted);cursor:pointer}
+[id="01-lab-2"] .c1l2-dims button[aria-pressed="true"]{border-color:var(--warm);background:var(--warm-soft);color:var(--warm)}
+[id="01-lab-2"] .c1l2-cod{margin:0;padding:8px 0;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow-x:auto;font:500 .84rem/1.55 var(--f-mono)}
+[id="01-lab-2"] .c1l2-l{display:block;padding:0 12px 0 0;white-space:pre;min-width:max-content}
+[id="01-lab-2"] .c1l2-l b{display:inline-block;width:3.2ch;margin-right:1.2ch;text-align:right;color:var(--muted);font-weight:500;opacity:.7;user-select:none}
+[id="01-lab-2"] .c1l2-l.on{background:var(--mark);box-shadow:inset 3px 0 0 var(--warm)}
+[id="01-lab-2"] .c1l2-tbl{width:100%;border-collapse:collapse;font:500 .8rem var(--f-display);table-layout:fixed}
+[id="01-lab-2"] .c1l2-tbl th,[id="01-lab-2"] .c1l2-tbl td{border:1px solid var(--line);padding:5px 6px;vertical-align:top;overflow-wrap:anywhere;text-align:left}
+[id="01-lab-2"] .c1l2-tbl th{background:var(--paper);color:var(--muted);font-weight:700}
+[id="01-lab-2"] .c1l2-tbl td{background:var(--card);cursor:pointer}
+[id="01-lab-2"] .c1l2-tbl td.fila{background:var(--accent-soft)}
+[id="01-lab-2"] .c1l2-tbl td.col{background:var(--warm-soft)}
+[id="01-lab-2"] .c1l2-tbl td.sel{outline:3px solid var(--accent);outline-offset:-3px;font-weight:700}
+[id="01-lab-2"] .c1l2-tbl td.oculto{color:var(--muted);text-align:center}
+[id="01-lab-2"] .c1l2-tbl-w{overflow-x:auto}
+[id="01-lab-2"] .c1l2-tbl-w .c1l2-tbl{min-width:640px}
+[id="01-lab-2"] .c1l2-q{font:700 1rem var(--f-display);margin:0}
+</style>
+<div class="c1l2-tabs" id="c1l2-tabs" role="group" aria-label="Lenguaje"></div>
+<div class="c1l2-tabs c1l2-dims" id="c1l2-dims" role="group" aria-label="Decisión de diseño"></div>
+<p class="c1l2-q" id="c1l2-q"></p>
+<pre class="c1l2-cod" id="c1l2-cod" tabindex="0" aria-label="Código del programa en el lenguaje elegido; las líneas resaltadas muestran la decisión de diseño elegida"></pre>
+<div class="btns"><button type="button" id="c1l2-ocultar" aria-pressed="false">Ocultar la tabla y adivinar</button></div>
+<div class="c1l2-tbl-w"><table class="c1l2-tbl" id="c1l2-tbl"></table></div>
+<div class="readout texto" id="c1l2-out" aria-live="polite"></div>
+<p class="hint">Elige un lenguaje y una decisión de diseño: las líneas resaltadas son donde el código la muestra, y la lectura explica qué se decidió. La tabla compara los seis lenguajes en la misma decisión (columna en naranja). Con «Ocultar la tabla y adivinar» las celdas quedan en blanco: antes de tocar una, mira el código de ese lenguaje y adivina qué decisión tomó; al tocarla se revela. Fíjate en que ningún lenguaje cambia el resultado, y que cada uno cambia varias decisiones a la vez: eso es lo que un lenguaje es, un conjunto de decisiones.</p></div><div class="prose"><p>Las etiquetas de la tabla son tendencias con excepciones, y ningún paradigma ni sistema de tipos es «el correcto»: son compromisos. «¿Tipado estático o dinámico?» se vuelve concreta al preguntar qué errores se quieren atrapar, y cuándo.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Tipado dinámico y listas perezosas en Python</h3></div><p>Vas a ver dos decisiones de diseño de la tabla en un solo programa: que los tipos se comprueban al ejecutar y que <code>filter</code> es perezoso en Python 3. Necesitas Python 3.10 o más reciente.</p><ol class="steps"><li><span>Guarda este programa como <code>primos.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">def es_primo(n):</span>
+<span class="ln">    if n &lt; 2:</span>
+<span class="ln">        return False</span>
+<span class="ln">    d = 2</span>
+<span class="ln">    while d * d &lt;= n:</span>
+<span class="ln">        if n % d == 0:</span>
+<span class="ln">            return False</span>
+<span class="ln">        d += 1</span>
+<span class="ln">    return True</span>
+<span class="ln"></span>
+<span class="ln">print(filter(es_primo, range(1, 31)))</span>
+<span class="ln">print(list(filter(es_primo, range(1, 31))))</span>
+<span class="ln">print(es_primo("7"))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python primos.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 primos.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Quita la última línea. Después cambia <code>list(filter(...))</code> por <code>sum(filter(es_primo, range(1, 31)))</code>.</span></li></ol><p><b>Qué observar:</b> la primera línea imprime algo como <code>&lt;filter object at 0x…&gt;</code>: <code>filter</code> no calculó nada todavía, devolvió un iterador perezoso, y <code>list</code> es quien lo consume y da <code>[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]</code>. La tercera línea no falla al «compilar», porque en Python no hay verificación de tipos previa: falla al ejecutar, en la comparación <code>n &lt; 2</code>, con un <code>TypeError</code> que dice que no se puede comparar una cadena con un entero. Con <code>sum</code>, el resultado es 129, la suma de los diez primos. La misma decisión que hace cómodo escribir <code>es_primo</code> sin anotaciones deja pasar el error hasta ejecutar.</p></div></section>
+<section><h2>Ceiba: el lenguaje que se diseña en este curso y se compila en Compiladores</h2><div class="prose"><p><b>Ceiba</b> (por el árbol tropical de tronco amplio y copa abierta) es el lenguaje del curso. Es de la familia ML, la misma de OCaml, F# y Standard ML, por una razón pedagógica: es el que mejor se lleva con las reglas de inferencia, los tipos inferidos y los intérpretes pequeños. Sus principios son cinco.</p><ol class="steps"><li><span><b>Todo es una expresión.</b> No hay instrucciones: <code>let</code>, <code>if</code> y <code>match</code> producen un valor. Un programa es una expresión, y la ejecución es su evaluación.</span></li><li><span><b>Pequeño y por capas.</b> El lenguaje crece una pieza por capítulo (la tabla de abajo), y cada capítulo usa solo lo que ya existe en su versión.</span></li><li><span><b>Estricto por defecto.</b> Los argumentos se evalúan antes de la llamada, y de izquierda a derecha. En el capítulo 8 se agrega un modo perezoso.</span></li><li><span><b>Estáticamente tipado, con inferencia.</b> Desde la versión 0.6 (capítulo 10), el verificador de Hindley-Milner (<i>Hindley-Milner type inference</i>, el algoritmo de inferencia de Roger Hindley y Robin Milner) calcula los tipos sin anotaciones.</span></li><li><span><b>Inmutable salvo que se pida lo contrario.</b> La mutación existe, pero solo con <code>ref</code> (versión 0.8), de modo que se vea.</span></li></ol><p>Las palabras reservadas están en inglés, como en OCaml (<code>let</code>, <code>fun</code>, <code>if</code>, <code>match</code>), y los nombres de los programas del curso en español con guion bajo (<code>es_primo</code>, <code>sin_divisor</code>). Los comentarios empiezan con <code>--</code> y llegan hasta el final de la línea. Un archivo es una sucesión de declaraciones (<code>let</code>, <code>let rec</code>, <code>type</code>) seguida de una expresión final, que es el valor del programa. Tres líneas dan una idea de la forma:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let doble x = x * 2</span>
+<span class="ln">let cuadrado x = x * x</span>
+<span class="ln">cuadrado (doble 3)   -- 36</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Ceiba crece por versiones, una por capítulo. La tabla es el plan del curso, y la figura la dibuja.</p><div class="tbl"><table><thead><tr><th>Versión</th><th>Capítulo</th><th>Agrega</th></tr></thead><tbody><tr><td>0.1</td><td>3</td><td>enteros, <code>true</code>/<code>false</code>, <code>+ - * / %</code>, comparaciones, <code>&amp;&amp;</code>, `\</td><td>\</td><td><code>, </code>not<code>, </code>-<code> unario, </code>if … then … else …`</td></tr><tr><td>0.2</td><td>4</td><td><code>let x = e in e</code>, variables</td></tr><tr><td>0.3</td><td>5</td><td><code>fun x -&gt; e</code>, aplicación por yuxtaposición, <code>let rec</code>, listas, declaraciones de nivel superior</td></tr><tr><td>0.4</td><td>8</td><td>modo perezoso del intérprete</td></tr><tr><td>0.5</td><td>9</td><td>verificador de tipos simples con anotaciones</td></tr><tr><td>0.6</td><td>10</td><td>inferencia de Hindley-Milner</td></tr><tr><td>0.7</td><td>11</td><td><code>type</code>, constructores, tuplas, <code>match</code>, registros</td></tr><tr><td>0.8</td><td>12</td><td><code>unit</code>, <code>ref</code>, <code>!</code>, <code>:=</code>, <code>;</code>, cadenas, <code>effect</code>, <code>perform</code>, <code>handle</code></td></tr><tr><td>0.9</td><td>13</td><td><code>callcc</code>, generadores, <code>spawn</code>, canales</td></tr><tr><td>1.0</td><td>14</td><td>objetos como registros de clausuras, módulos, interfaces, macros</td></tr></tbody></table></div><p>Los capítulos 6 y 7 no agregan sintaxis: reescriben el núcleo de Ceiba como cálculo lambda y como máquina abstracta.</p></div><figure class="fig fig-esquema" id="01-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 456" style="min-width:820px" role="img" aria-label="Arriba, el recorrido de un programa de Ceiba: texto, analizador, árbol, verificador de tipos, tipo, evaluador y valor, con los capítulos donde se estudia cada pieza. Abajo, las diez versiones de Ceiba. 0.1 en el capítulo 3: enteros, booleanos, operadores e if. 0.2 en el capítulo 4: let y variables. 0.3 en el capítulo 5: funciones, let rec, listas y primitivas. 0.4 en el capítulo 8: modo perezoso. 0.5 en el 9: tipos simples con anotaciones. 0.6 en el 10: inferencia de Hindley-Milner. 0.7 en el 11: tipos algebraicos, tuplas, match y registros. 0.8 en el 12: referencias, cadenas, efectos y manejadores. 0.9 en el 13: callcc, generadores, procesos y canales. 1.0 en el 14: objetos, módulos y macros. Los capítulos 6 y 7 no agregan sintaxis."><defs><marker id="c1d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs><rect x="14" y="40" width="152" height="66" rx="10" class="caja"/><text x="90" y="66" class="t t-b" text-anchor="middle">Texto</text><text x="90" y="90" class="t t-s t-mono" text-anchor="middle">1 + 2 * 3</text><rect x="254" y="40" width="152" height="66" rx="10" class="caja"/><text x="330" y="66" class="t t-b" text-anchor="middle">Árbol (AST)</text><text x="330" y="90" class="t t-s t-mono" text-anchor="middle">Op + (Num 1, …)</text><rect x="494" y="40" width="152" height="66" rx="10" class="caja"/><text x="570" y="66" class="t t-b" text-anchor="middle">Tipo</text><text x="570" y="90" class="t t-s t-mono" text-anchor="middle">int</text><rect x="734" y="40" width="152" height="66" rx="10" class="caja"/><text x="810" y="66" class="t t-b" text-anchor="middle">Valor</text><text x="810" y="90" class="t t-s t-mono" text-anchor="middle">7</text><line x1="168" y1="73" x2="250" y2="73" class="ln" marker-end="url(#c1d5-m)"/><text x="209" y="30" class="t t-s t-b" text-anchor="middle">analizador</text><text x="209" y="44" class="t t-xs t-m" text-anchor="middle" style="letter-spacing:0">cap. 2</text><line x1="408" y1="73" x2="490" y2="73" class="ln" marker-end="url(#c1d5-m)"/><text x="449" y="30" class="t t-s t-b" text-anchor="middle">verificador</text><text x="449" y="44" class="t t-xs t-m" text-anchor="middle" style="letter-spacing:0">caps. 9 y 10</text><line x1="648" y1="73" x2="730" y2="73" class="ln" marker-end="url(#c1d5-m)"/><text x="689" y="30" class="t t-s t-b" text-anchor="middle">evaluador</text><text x="689" y="44" class="t t-xs t-m" text-anchor="middle" style="letter-spacing:0">caps. 3 y 7</text><path d="M 340 108 Q 340 138 450 138 L 640 138 Q 810 138 810 108" class="ln ln-d" marker-end="url(#c1d5-m)"/><text x="560" y="154" class="t t-s t-m" text-anchor="middle">el evaluador también recorre el árbol</text><rect x="12" y="186" width="170" height="108" rx="10" class="c-red"/><text x="24" y="212" class="t t-b k-red">Ceiba 0.1</text><text x="170" y="212" class="t t-s t-m" text-anchor="end">cap. 3</text><text x="24" y="240" class="t t-s">enteros, booleanos,</text><text x="24" y="257" class="t t-s">operadores e if</text><rect x="190" y="186" width="170" height="108" rx="10" class="c-red"/><text x="202" y="212" class="t t-b k-red">Ceiba 0.2</text><text x="348" y="212" class="t t-s t-m" text-anchor="end">cap. 4</text><text x="202" y="240" class="t t-s">let y variables</text><text x="202" y="257" class="t t-s">(alcance)</text><rect x="368" y="186" width="170" height="108" rx="10" class="c-red"/><text x="380" y="212" class="t t-b k-red">Ceiba 0.3</text><text x="526" y="212" class="t t-s t-m" text-anchor="end">cap. 5</text><text x="380" y="240" class="t t-s">fun, let rec, listas</text><text x="380" y="257" class="t t-s">y primitivas</text><rect x="546" y="186" width="170" height="108" rx="10" class="c-tra"/><text x="558" y="212" class="t t-b k-tra">Ceiba 0.4</text><text x="704" y="212" class="t t-s t-m" text-anchor="end">cap. 8</text><text x="558" y="240" class="t t-s">modo perezoso</text><text x="558" y="257" class="t t-s">(interruptor)</text><rect x="724" y="186" width="170" height="108" rx="10" class="c-enl"/><text x="736" y="212" class="t t-b k-enl">Ceiba 0.5</text><text x="882" y="212" class="t t-s t-m" text-anchor="end">cap. 9</text><text x="736" y="240" class="t t-s">tipos simples con</text><text x="736" y="257" class="t t-s">anotaciones</text><rect x="12" y="308" width="170" height="108" rx="10" class="c-enl"/><text x="24" y="334" class="t t-b k-enl">Ceiba 0.6</text><text x="170" y="334" class="t t-s t-m" text-anchor="end">cap. 10</text><text x="24" y="362" class="t t-s">inferencia de</text><text x="24" y="379" class="t t-s">Hindley-Milner</text><rect x="190" y="308" width="170" height="108" rx="10" class="c-enl"/><text x="202" y="334" class="t t-b k-enl">Ceiba 0.7</text><text x="348" y="334" class="t t-s t-m" text-anchor="end">cap. 11</text><text x="202" y="362" class="t t-s">type, match, tuplas</text><text x="202" y="379" class="t t-s">y registros</text><rect x="368" y="308" width="170" height="108" rx="10" class="c-apl"/><text x="380" y="334" class="t t-b k-apl">Ceiba 0.8</text><text x="526" y="334" class="t t-s t-m" text-anchor="end">cap. 12</text><text x="380" y="362" class="t t-s">ref, :=, cadenas,</text><text x="380" y="379" class="t t-s">effect y handle</text><rect x="546" y="308" width="170" height="108" rx="10" class="c-apl"/><text x="558" y="334" class="t t-b k-apl">Ceiba 0.9</text><text x="704" y="334" class="t t-s t-m" text-anchor="end">cap. 13</text><text x="558" y="362" class="t t-s">callcc, generadores,</text><text x="558" y="379" class="t t-s">spawn y canales</text><rect x="724" y="308" width="170" height="108" rx="10" class="c-apl"/><text x="736" y="334" class="t t-b k-apl">Ceiba 1.0</text><text x="882" y="334" class="t t-s t-m" text-anchor="end">cap. 14</text><text x="736" y="362" class="t t-s">objetos, módulos</text><text x="736" y="379" class="t t-s">y macros</text><text x="12" y="444" class="t t-s t-m">Los capítulos 6 y 7 no agregan sintaxis: reescriben el núcleo de Ceiba como cálculo lambda y como máquina CEK.</text></svg></div><figcaption><b>El recorrido de un programa y las diez versiones de Ceiba.</b> Arriba, un programa pasa por el analizador (capítulo 2), que construye el árbol; el verificador de tipos (capítulos 9 y 10), que calcula el tipo; y el evaluador (capítulos 3 y 7), que recorre el árbol y da el valor. Abajo, las versiones 0.1 a 1.0, cada una con el capítulo que la agrega y las piezas nuevas, coloreadas por parte del curso: el núcleo en azul, la evaluación en morado, los tipos en verde y los efectos, el control y la estructura en rosa.</figcaption></figure><div class="prose"><p>El sentido de Ceiba es doble. Para este curso es el sujeto de estudio: cada propiedad que se demuestra (que la evaluación es determinista, que lo bien tipado no se atasca) se demuestra de un lenguaje real. Para el curso <a href="https://aaramirez.github.io/compiladores/temario.html" target="_blank" rel="noopener">Compiladores</a>, es la especificación que se compila: allí se escribirán el analizador léxico y sintáctico, la inferencia eficiente, la conversión de clausuras y el recolector de basura de Ceiba. El capítulo 14 cierra con la especificación completa de la versión 1.0, para que esa tarea parta de un documento.</p></div></section>
+<section><h2><code>primos.ceiba</code>: el programa que acompaña al curso</h2><div class="prose"><p>Un lenguaje se entiende con un programa. El de este curso filtra los números primos de una lista, y se usará en cada capítulo para estrenar una pieza nueva. Esta es la versión 0.3 (capítulos 5 a 10), la primera con funciones y listas:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- primos.ceiba, versión 0.3</span>
+<span class="ln">let rec filter p xs =</span>
+<span class="ln">  if es_vacia xs then []</span>
+<span class="ln">  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)</span>
+<span class="ln">  else filter p (cola xs)</span>
+<span class="ln"></span>
+<span class="ln">let rec rango a b =</span>
+<span class="ln">  if a &gt; b then [] else a :: rango (a + 1) b</span>
+<span class="ln"></span>
+<span class="ln">let es_primo n =</span>
+<span class="ln">  let rec sin_divisor d =</span>
+<span class="ln">    if d * d &gt; n then true</span>
+<span class="ln">    else if n % d == 0 then false</span>
+<span class="ln">    else sin_divisor (d + 1)</span>
+<span class="ln">  in n &gt;= 2 &amp;&amp; sin_divisor 2</span>
+<span class="ln"></span>
+<span class="ln">filter es_primo (rango 1 30)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada pieza responde a una pregunta de diseño que el curso retoma. <code>filter</code> recibe una <b>función como argumento</b>: es una función de orden superior (<i>higher-order function</i>), y exige que las funciones sean valores (capítulo 5). <code>rango a b</code> construye una lista por recursión. <code>es_primo</code> define una función auxiliar con <code>let rec</code> dentro de otra, que usa el <code>n</code> de la exterior: eso es una <b>clausura</b> (<i>closure</i>), un código que se lleva consigo el entorno donde nació (capítulos 4 y 5). Y <code>n &gt;= 2 &amp;&amp; sin_divisor 2</code> usa <code>&amp;&amp;</code> en <b>cortocircuito</b> (<i>short-circuit evaluation</i>): si <code>n &gt;= 2</code> es falso, <code>sin_divisor</code> ni se llama. La última línea es el valor del programa.</p><p>A partir del capítulo 11, el mismo programa se escribe con <code>match</code>, que reemplaza las tres preguntas de <code>es_vacia</code>, <code>cabeza</code> y <code>cola</code> por un patrón:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- primos.ceiba, versión 1.0</span>
+<span class="ln">let rec filter p xs =</span>
+<span class="ln">  match xs with</span>
+<span class="ln">  | [] -&gt; []</span>
+<span class="ln">  | x :: resto -&gt; if p x then x :: filter p resto else filter p resto</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resto del programa no cambia. El resultado es <code>[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]</code>: diez primos. Contar el trabajo da cifras que el curso usará para comprobar que dos implementaciones coinciden. Con <code>&amp;&amp;</code> en cortocircuito, la ejecución hace 31 llamadas a <code>filter</code> (una por cada elemento de una lista de 30, más la de la lista vacía), 31 a <code>rango</code>, 30 a <code>es_primo</code> y <b>55</b> a <code>sin_divisor</code>. Esa cifra sale de que <code>sin_divisor</code> no se llama con <span class="math">n = 1</span>, se llama una vez con los pares y varias con los primos: el 29 la llama cinco veces, con <span class="math">d</span> de 2 a 6. El verificador del capítulo 10 infiere sin una anotación: <code>filter : ('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code>, <code>rango : int -&gt; int -&gt; int list</code>, <code>es_primo : int -&gt; bool</code>, y el programa entero, <code>int list</code>.</p><div class="tbl"><table><thead><tr><th>Capítulo</th><th>Qué se hace con <code>primos.ceiba</code></th></tr></thead><tbody><tr><td>2</td><td>se dibuja su árbol sintáctico</td></tr><tr><td>3 y 4</td><td>se evalúan por separado sus piezas (<code>n % d == 0</code> y el <code>if</code> en el 3, los <code>let</code> y el entorno en el 4); el laboratorio del 4 la deja correr como anticipo</td></tr><tr><td>5</td><td>se evalúa completa, siguiendo cada llamada a <code>filter</code> y la clausura que recibe</td></tr><tr><td>6 y 7</td><td>se traduce a cálculo lambda y se ejecuta en la máquina CEK</td></tr><tr><td>8</td><td>se pide la lista de <i>todos</i> los primos en modo perezoso</td></tr><tr><td>9 y 10</td><td>se verifican los tipos y se infieren sin anotaciones</td></tr><tr><td>11 en adelante</td><td>se reescribe con <code>match</code>; cada efecto o control nuevo se prueba sobre él</td></tr></tbody></table></div></div><div class="lab" id="01-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El REPL de Ceiba terminado: escribe expresiones y mira el árbol, el tipo y el valor, para ver a dónde se llega</h3></div><p class="hint">Un <b>REPL</b> (<i>read-eval-print loop</i>: leer, evaluar, imprimir) es un intérprete interactivo. El de abajo es el de Ceiba 1.0, el lenguaje completo, que no vas a entender entero todavía: sirve para ver a dónde se llega. Empieza con <code>primos.ceiba</code> y mira el árbol de 80 nodos y el tipo <code>int list</code>. Después prueba <code>1 - 2 - 3</code> y <code>1 - 2 * 3 - 4</code>, y pregunta por qué el árbol tiene esa forma. Escribe <code>if 1 then 2 else 3</code> y mira qué etapa lo rechaza.</p><style>
+[id="01-lab-1"]{font-variant-ligatures:none}
+[id="01-lab-1"] .c1l1-ed{width:100%;box-sizing:border-box;min-height:11em;font:500 .9rem/1.5 var(--f-mono);padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;tab-size:2;white-space:pre;overflow:auto}
+[id="01-lab-1"] .c1l1-etapas{display:flex;flex-wrap:wrap;gap:6px}
+[id="01-lab-1"] .c1l1-et{font:700 .78rem var(--f-display);padding:4px 11px;border-radius:999px;border:2px solid var(--line);background:var(--card);color:var(--muted)}
+[id="01-lab-1"] .c1l1-et.si{border-color:var(--good);background:var(--good-soft);color:var(--good)}
+[id="01-lab-1"] .c1l1-et.no{border-color:var(--warm);background:var(--warm-soft);color:var(--warm)}
+[id="01-lab-1"] .c1l1-panel{background:var(--paper);border-radius:8px;padding:10px 12px;display:grid;gap:6px;min-width:0}
+[id="01-lab-1"] .c1l1-panel h4{margin:0;font:700 .78rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="01-lab-1"] .c1l1-caja{overflow:auto;max-height:340px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px}
+[id="01-lab-1"] .c1l1-caja svg{display:block;max-width:none}
+[id="01-lab-1"] .c1l1-mono{font:600 .95rem var(--f-mono);overflow-wrap:anywhere;white-space:pre-wrap;margin:0}
+[id="01-lab-1"] .c1l1-tbl{width:100%;border-collapse:collapse;font:500 .84rem var(--f-mono)}
+[id="01-lab-1"] .c1l1-tbl td{padding:3px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+[id="01-lab-1"] .c1l1-tbl td:first-child{font-weight:700;white-space:nowrap}
+[id="01-lab-1"] .c1l1-tbl td.t{color:var(--c-tra)}
+[id="01-lab-1"] .c1l1-err{color:var(--warm);font-weight:700}
+[id="01-lab-1"] .c1l1-ar{stroke:var(--muted);stroke-width:1.3;fill:none}
+[id="01-lab-1"] .c1l1-n rect{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+[id="01-lab-1"] .c1l1-n text{font:600 12px var(--f-mono);fill:var(--ink)}
+[id="01-lab-1"] .c1l1-n .c1l1-mas{fill:var(--muted);font-weight:500}
+[id="01-lab-1"] .c1l1-k-lit rect{fill:var(--good-soft);stroke:var(--good)}
+[id="01-lab-1"] .c1l1-k-var rect{fill:var(--accent-soft);stroke:var(--accent)}
+[id="01-lab-1"] .c1l1-k-op rect{fill:var(--paper);stroke:var(--muted)}
+[id="01-lab-1"] .c1l1-k-ctrl rect{fill:var(--warm-soft);stroke:var(--warm)}
+[id="01-lab-1"] .c1l1-k-lig rect{fill:var(--card);stroke:var(--accent);stroke-width:2}
+[id="01-lab-1"] .c1l1-k-app rect{fill:var(--card);stroke:var(--ink);stroke-width:1.6}
+[id="01-lab-1"] .c1l1-k-ef rect{fill:var(--warm-soft);stroke:var(--warm);stroke-dasharray:4 3}
+[id="01-lab-1"] .c1l1-k-decl rect{fill:var(--accent-soft);stroke:var(--accent);stroke-dasharray:4 3}
+[id="01-lab-1"] .c1l1-pl rect{stroke-width:2.4}
+[id="01-lab-1"] .c1l1-leyenda{display:flex;flex-wrap:wrap;gap:4px 12px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="01-lab-1"] .c1l1-leyenda i{display:inline-block;width:11px;height:11px;border-radius:3px;border:2px solid;margin-right:4px;vertical-align:-1px}
+[id="01-lab-1"] .c1l1-exp{margin:0;padding-left:1.2em;font:500 .84rem var(--f-mono)}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="c1l1-ej"></select>
+  </label>
+  <label>Profundidad del árbol: <b id="c1l1-pv">7</b>
+    <input type="range" id="c1l1-prof" min="1" max="16" step="1" value="7" aria-label="Profundidad del árbol que se muestra">
+  </label>
+  
+</div>
+<textarea class="c1l1-ed" id="c1l1-src" spellcheck="false" autocomplete="off" aria-label="Programa de Ceiba"></textarea>
+<div class="btns"><button type="button" id="c1l1-run">Evaluar</button><button type="button" id="c1l1-lim">Limpiar</button></div>
+<div class="c1l1-etapas" id="c1l1-et" aria-label="Etapas del intérprete"></div>
+<div class="c1l1-panel"><h4 id="c1l1-h-arbol">Árbol de sintaxis abstracta</h4>
+  <div class="c1l1-caja" id="c1l1-arbol" tabindex="0" aria-label="Árbol sintáctico, se desplaza dentro de su caja"></div>
+  <div class="c1l1-leyenda"><span><i style="border-color:var(--good);background:var(--good-soft)"></i>literal</span><span><i style="border-color:var(--accent);background:var(--accent-soft)"></i>variable</span><span><i style="border-color:var(--muted)"></i>operación</span><span><i style="border-color:var(--warm);background:var(--warm-soft)"></i>control o efecto</span><span><i style="border-color:var(--accent);background:var(--card)"></i>ligadura</span></div>
+</div>
+<div class="c1l1-panel"><h4>Tipo inferido</h4><p class="c1l1-mono" id="c1l1-tipo"></p></div>
+<div class="c1l1-panel"><h4>Valor</h4><p class="c1l1-mono" id="c1l1-valor"></p><div id="c1l1-salida"></div></div>
+<div class="c1l1-panel" id="c1l1-pdecl"><h4>Definiciones</h4><div class="c1l1-caja" style="max-height:220px"><table class="c1l1-tbl" id="c1l1-decl"></table></div></div>
+<div class="c1l1-panel" id="c1l1-pexp" hidden><h4>Macros expandidas antes de tipar</h4><ol class="c1l1-exp" id="c1l1-exps"></ol></div>
+<div class="readout texto" id="c1l1-out" aria-live="polite"></div>
+<p class="hint">Cambia el programa y mira las tres etapas: sintaxis, tipos y evaluación. Prueba «1 - 2 - 3» y «1 - 2 * 3 - 4» y cuenta cómo cambia el árbol; escribe «if 1 then 2 else 3» y mira que el verificador lo rechaza antes de ejecutar nada; sube y baja la profundidad para plegar un árbol grande. Este intérprete es el de Ceiba 1.0, el que se construye capítulo a capítulo: lo que aún no entiendas (tipos, efectos, módulos) lo harás en los capítulos que siguen. Sus límites: no tiene el modo perezoso del capítulo 8, la concurrencia es cooperativa (un proceso corre hasta que espera en un canal) y los procesos que quedan pendientes cuando termina el programa no llegan a correr.</p></div><div class="caso"><b>Un caso real</b><p><b>Un lenguaje para cada trabajo.</b> Un banco mediano de la región tiene programas en varios lenguajes a la vez: scripts de Python que concilian archivos de pagos, un servicio en Go que atiende la banca en línea y páginas en TypeScript para la gestión de clientes. El equipo no discute cuál es «el mejor»: elige según qué errores le cuesta más cometer. Donde un error de tipo en producción significa un cobro duplicado, prefiere lenguajes de tipado estático; donde importa escribir y cambiar rápido, prefiere los dinámicos. Es la tabla de este capítulo aplicada a un presupuesto.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>El mismo <code>primos.ceiba</code> en OCaml, un pariente cercano de Ceiba</h3></div><p>Vas a ejecutar el programa de este capítulo en el <i>playground</i> público de OCaml y comparar los tipos que infiere con los de Ceiba. No hace falta registrarse.</p><ol class="steps"><li><span>Abre <a href="https://ocaml.org/play" target="_blank" rel="noopener">ocaml.org/play</a>.</span></li><li><span>Borra el contenido y pega este programa:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let rec filter p xs =</span>
+<span class="ln">  match xs with</span>
+<span class="ln">  | [] -&gt; []</span>
+<span class="ln">  | x :: resto -&gt; if p x then x :: filter p resto else filter p resto</span>
+<span class="ln"></span>
+<span class="ln">let rec rango a b =</span>
+<span class="ln">  if a &gt; b then [] else a :: rango (a + 1) b</span>
+<span class="ln"></span>
+<span class="ln">let es_primo n =</span>
+<span class="ln">  let rec sin_divisor d =</span>
+<span class="ln">    if d * d &gt; n then true</span>
+<span class="ln">    else if n mod d = 0 then false</span>
+<span class="ln">    else sin_divisor (d + 1)</span>
+<span class="ln">  in n &gt;= 2 &amp;&amp; sin_divisor 2</span>
+<span class="ln"></span>
+<span class="ln">let () = List.iter (Printf.printf "%d ") (filter es_primo (rango 1 30))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ejecútalo con el botón de correr y mira la salida. Si el panel muestra además las firmas (<code>val filter : …</code>), compáralas con las de abajo; si no, escribe después del programa <code>let _ = filter</code> y busca el tipo en el mensaje.</span></li><li><span>Cambia <code>d * d &gt; n</code> por <code>d &gt;= n</code> y vuelve a ejecutar: el resultado debe ser el mismo, pero hay más trabajo.</span></li></ol><p><b>Qué observar:</b> la salida es <code>2 3 5 7 11 13 17 19 23 29</code>. Los tipos que OCaml infiere, <code>('a -&gt; bool) -&gt; 'a list -&gt; 'a list</code> para <code>filter</code>, <code>int -&gt; int -&gt; int list</code> para <code>rango</code> y <code>int -&gt; bool</code> para <code>es_primo</code>, son los mismos que el capítulo 10 calculará para Ceiba, sin una sola anotación en el código. Solo cambia la escritura: <code>mod</code> en vez de <code>%</code> y <code>=</code> en vez de <code>==</code>. El cambio del paso 4 mantiene el resultado, porque <code>d * d &gt; n</code> es solo una cota para parar antes y <code>d &gt;= n</code> también para: la semántica, lo que el programa significa, no cambia, y sí cambia el costo. Con <code>d &gt; n</code> el resultado sería otro: como <code>n mod n</code> vale 0, todo <code>n &gt;= 2</code> parecería compuesto y la lista saldría vacía.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c1-ejr-1"><p class="enunciado-t"><b>Ejercicio 1.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Clasifica cada error de Ceiba según la etapa que lo detecta (sintaxis, semántica estática o ejecución): (a) <code>1 +</code>, (b) <code>1 + true</code>, (c) <code>1 / 0</code>, (d) <code>let x = 1 in y</code>, (e) <code>if true then 1</code>.</p></div><details class="pista"><summary>Pista</summary><p>Pregunta, para cada texto: ¿llega a ser un árbol? Si llega, ¿se puede decidir mirando solo el árbol, sin calcular? Si no, ¿qué hace falta calcular?</p></details><details class="solucion"><summary>Solución</summary><p>(a) sintaxis: falta el segundo operando y no hay árbol. (b) semántica estática: el árbol existe, pero el verificador de tipos ve que <code>+</code> pide enteros y <code>true</code> es booleano. (c) ejecución: el árbol y los tipos están bien, y el error aparece al evaluar la división, porque el divisor vale 0. (d) semántica estática: el árbol existe pero la variable <code>y</code> no está ligada; el REPL lo detecta antes de ejecutar. (e) sintaxis: en Ceiba un <code>if</code> siempre lleva <code>else</code>, así que el texto no es un programa válido.</p></details><div class="ejercicio" id="c1-ejr-2"><p class="enunciado-t"><b>Ejercicio 1.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Con la gramática <span class="math">e ::= n \mid e + e \mid e * e</span>, define <span class="math">\mathsf{hojas}(e)</span>, el número de números que aparecen en <span class="math">e</span>, por recursión estructural, y calcúlalo para <code>1 + 2 * 3</code>.</p></div><details class="pista"><summary>Pista</summary><p>Una expresión formada con un número tiene una hoja. Una formada con dos subexpresiones tiene las hojas de las dos.</p></details><details class="solucion"><summary>Solución</summary><p><span class="math">\mathsf{hojas}(n) = 1</span> y <span class="math">\mathsf{hojas}(e_1 \circ e_2) = \mathsf{hojas}(e_1) + \mathsf{hojas}(e_2)</span> para <span class="math">\circ \in \{+, *\}</span>. Para <code>1 + 2 * 3</code>: <span class="math">\mathsf{hojas} = 1 + (1 + 1) = 3</span>.</p></details><div class="ejercicio" id="c1-ejr-3"><p class="enunciado-t"><b>Ejercicio 1.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra por inducción estructural que <span class="math">\mathsf{tam}(e) = 2\,\mathsf{hojas}(e) - 1</span> para toda expresión <span class="math">e</span>.</p></div><details class="pista"><summary>Pista</summary><p>El caso base es un número. En el paso inductivo, suma las hipótesis de las dos subexpresiones y suma 1 por el nodo nuevo.</p></details><details class="solucion"><summary>Solución</summary><p>Si <span class="math">e = n</span>: <span class="math">\mathsf{tam}(e) = 1</span> y <span class="math">2 \cdot 1 - 1 = 1</span>. Si <span class="math">e = e_1 \circ e_2</span> y vale la hipótesis para <span class="math">e_1</span> y <span class="math">e_2</span>: <span class="math">\mathsf{tam}(e) = \mathsf{tam}(e_1) + \mathsf{tam}(e_2) + 1 = (2h_1 - 1) + (2h_2 - 1) + 1 = 2(h_1 + h_2) - 1 = 2\,\mathsf{hojas}(e) - 1</span>. Con <code>1 + 2 * 3</code> se comprueba: <span class="math">\mathsf{tam} = 5 = 2 \cdot 3 - 1</span>. De paso, esto da otra demostración de la proposición <a class="ref" href="#c1-tam-impar">Proposición 1.3</a>: <span class="math">2h - 1</span> es impar.</p></details><div class="ejercicio" id="c1-ejr-4"><p class="enunciado-t"><b>Ejercicio 1.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Un estudiante dice: «mi programa en C hace <code>x + 1 &gt; x</code> con un <code>int x</code> y, compilado con optimización, el compilador decide que siempre es verdadero; con <code>x = INT_MAX</code> yo esperaba falso, así que el compilador tiene un error». ¿Tiene razón? Responde con la definición de implementación correcta.</p></div><details class="pista"><summary>Pista</summary><p>¿Está definido el significado de <code>INT_MAX + 1</code> en el estándar?</p></details><details class="solucion"><summary>Solución</summary><p>No tiene razón. El estándar de C declara indefinido el desbordamiento de un <code>int</code> con signo, de modo que <span class="math">\mathsf{Sem}(p)</span> no está definido para ese programa con <span class="math">x = \mathtt{INT\_MAX}</span>. Por la definición <a class="ref" href="#c1-def-correcta">Definición 1.4</a>, cuando el significado no está definido la implementación puede hacer cualquier cosa, incluida la de suponer que <code>x + 1 &gt; x</code>. El error está en el programa, que dejó el acuerdo, no en el compilador.</p></details><div class="ejercicio" id="c1-ejr-5"><p class="enunciado-t"><b>Ejercicio 1.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Traduce al núcleo de Ceiba (solo <code>fun</code>, <code>let … in</code> y aplicación de un argumento) el programa <code>let suma x y = x + y in suma 1 2</code> y la función <code>fun x y z -&gt; e</code>. Después, aplica la traducción a <code>[1, 2]</code>.</p></div><details class="pista"><summary>Pista</summary><p><code>let f x y = e</code> equivale a <code>let f = fun x -&gt; fun y -&gt; e</code>, y una función de tres parámetros es una <code>Fun</code> dentro de otra dentro de otra.</p></details><details class="solucion"><summary>Solución</summary><p><code>let suma = fun x -&gt; fun y -&gt; x + y in (suma 1) 2</code>, donde la aplicación <code>suma 1 2</code> se lee <code>(suma 1) 2</code>. La función <code>fun x y z -&gt; e</code> se traduce a <code>fun x -&gt; fun y -&gt; fun z -&gt; e</code>. Y <code>[1, 2]</code> se traduce a <code>1 :: 2 :: []</code>, es decir, <code>Cons(1, Cons(2, Nil))</code> en la sintaxis abstracta. Cada forma con azúcar se reduce al núcleo, y por eso las demostraciones se hacen solo sobre él. El <code>;</code> de la versión 0.8 no entra en esta cuenta: no es azúcar, sino un constructor propio, <code>Seq</code>.</p></details><div class="ejercicio" id="c1-ejr-6"><p class="enunciado-t"><b>Ejercicio 1.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Considera dos implementaciones del lenguaje de expresiones aritméticas, <span class="math">I_1</span> que evalúa los operandos de izquierda a derecha y <span class="math">I_2</span> de derecha a izquierda. (a) Demuestra que dan el mismo valor para toda expresión de la gramática del capítulo. (b) Agrega una expresión <code>escribir(n)</code> que imprime <span class="math">n</span> y vale <span class="math">n</span>: muestra un programa donde <span class="math">I_1</span> e <span class="math">I_2</span> se distinguen y di qué debe hacer la especificación.</p></div><details class="pista"><summary>Pista</summary><p>Para (a), demuestra por inducción que ambas calculan <span class="math">\mathsf{val}(e)</span>. Para (b), mira el orden de las impresiones.</p></details><details class="solucion"><summary>Solución</summary><p>(a) Sea <span class="math">I_k(e)</span> el resultado. Por inducción estructural: <span class="math">I_k(n) = n = \mathsf{val}(n)</span>. Si <span class="math">e = e_1 + e_2</span>, las dos implementaciones evalúan <span class="math">e_1</span> y <span class="math">e_2</span>, cada una en su orden, y por hipótesis inductiva obtienen <span class="math">\mathsf{val}(e_1)</span> y <span class="math">\mathsf{val}(e_2)</span> sin importar el orden, porque evaluar una subexpresión no modifica nada que la otra lea. Suman: <span class="math">\mathsf{val}(e_1) + \mathsf{val}(e_2) = \mathsf{val}(e)</span>. El caso del producto es igual. (b) La expresión <code>escribir(1) + escribir(2)</code> vale 3 en ambas, pero <span class="math">I_1</span> imprime <code>1</code> y luego <code>2</code>, e <span class="math">I_2</span> imprime <code>2</code> y luego <code>1</code>. Con efectos, el orden de evaluación pasa a ser parte del significado y la especificación tiene que fijarlo (como hace Ceiba: de izquierda a derecha) o declararlo <b>no especificado</b> (<i>unspecified</i>: cada implementación elige un orden, como hace C con los argumentos de una llamada; no es comportamiento indefinido, porque el programa sigue teniendo significado).</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Un lenguaje de programación es un acuerdo con tres planos: la sintaxis dice qué se puede escribir, la semántica qué significa y la pragmática cómo se usa bien. El lenguaje es su especificación, no su intérprete: puede haber muchas implementaciones, cada una correcta si da el significado que la especificación define, y lo que la especificación calla es comportamiento indefinido. Landin propuso entender los lenguajes como una familia: un núcleo pequeño más azúcar sintáctica. Los paradigmas y los sistemas de tipos son ejes independientes de decisión. Ceiba, el lenguaje de este curso, es un núcleo de la familia ML que crece una pieza por capítulo hasta la versión 1.0, y <code>primos.ceiba</code> es el programa que lo acompaña.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué estudian la sintaxis, la semántica y la pragmática?</summary><p>La sintaxis, qué textos son programas válidos; la semántica, qué significa cada programa válido; la pragmática, cómo se usa el lenguaje en la práctica (estilo, convenciones, herramientas).</p></details><details><summary>¿Por qué <code>1 + true</code> está «bien escrito» pero no es un programa válido en Ceiba?</summary><p>Tiene un árbol sintáctico correcto, pero el verificador de tipos lo rechaza porque <code>+</code> pide enteros: es un error de semántica estática, que se detecta antes de ejecutar.</p></details><details><summary>¿Qué diferencia hay entre una especificación y una implementación?</summary><p>La especificación define qué debe hacer cualquier implementación y puede ser un documento o reglas formales; una implementación es un programa concreto (un intérprete o un compilador) que intenta cumplirla.</p></details><details><summary>¿Qué significa que el desbordamiento de un <code>int</code> con signo sea comportamiento indefinido en C?</summary><p>Que el estándar no promete ningún resultado: el compilador puede suponer que no ocurre y optimizar.</p></details><details><summary>¿Qué aportó Landin con ISWIM?</summary><p>La idea de una familia de lenguajes: un núcleo común (expresiones, funciones, <code>let</code>) parametrizado por los datos primitivos, más azúcar sintáctica.</p></details><details><summary>¿Cuántas llamadas a <code>sin_divisor</code> hace <code>primos.ceiba</code> con el rango de 1 a 30?</summary><p>55, con <code>&amp;&amp;</code> en cortocircuito; el 29 la llama cinco veces y el 1 ninguna.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué dice el estándar de C sobre el orden de evaluación de los argumentos de una función, y qué es un «punto de secuencia»?<small>Pista: busca «C sequence points unspecified order of evaluation».</small></li><li>¿Cómo y por qué se creó el lenguaje Rust dentro de Mozilla, y qué problema de Firefox buscaba resolver?<small>Pista: busca «Rust Graydon Hoare Mozilla Servo history».</small></li><li>¿Qué es test262 y cómo se usa para comprobar que un motor de JavaScript cumple el estándar ECMA-262?<small>Pista: busca «test262 ECMAScript conformance tests».</small></li><li>¿Qué es el tipado gradual y qué garantías da un lenguaje como TypeScript sobre las partes sin anotar?<small>Pista: busca «gradual typing Siek Taha».</small></li><li>¿Qué diferencia hay entre un lenguaje compilado, uno interpretado y uno que usa una máquina virtual con compilación justo a tiempo (JIT, <i>just-in-time</i>)?<small>Pista: busca «JIT compilation virtual machine bytecode interpreter».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.cs.cmu.edu/~crary/819-f09/Landin66.pdf" target="_blank" rel="noopener">The Next 700 Programming Languages <small>el artículo de Landin (1966), en inglés</small></a><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation <small>el libro libre de Krishnamurthi, en inglés</small></a><a class="vid" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Types and Programming Languages <small>la ficha del libro de Pierce, con material de apoyo, en inglés</small></a><a class="vid" href="https://www.cs.cmu.edu/~rwh/pfpl/" target="_blank" rel="noopener">Practical Foundations for Programming Languages <small>el libro de Harper, con borradores, en inglés</small></a><a class="vid" href="https://eopl3.com/" target="_blank" rel="noopener">Essentials of Programming Languages <small>el libro de Friedman y Wand, en inglés</small></a><a class="vid" href="https://mitp-content-server.mit.edu/books/content/sectbyfn/books_pres_0/6515/sicp.zip/index.html" target="_blank" rel="noopener">Structure and Interpretation of Computer Programs <small>el libro de Abelson y Sussman, en línea, en inglés</small></a><a class="vid" href="https://es.wikipedia.org/wiki/Lenguaje_de_programaci%C3%B3n" target="_blank" rel="noopener">Lenguaje de programación <small>la entrada en castellano</small></a><a class="vid" href="https://webassembly.github.io/spec/" target="_blank" rel="noopener">Especificación de WebAssembly <small>un lenguaje real con reglas formales de tipado y reducción, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const D={"dims": [["tip", "Tipos"], ["eva", "Evaluación"], ["mem", "Memoria"], ["mut", "Mutación"], ["abs", "Abstracción"], ["sin", "Sintaxis"]], "preguntas": {"tip": "¿Cuándo se comprueban los tipos?", "eva": "¿Cuándo se evalúa un argumento?", "mem": "¿Quién libera la memoria?", "mut": "¿Se puede reasignar una variable?", "abs": "¿Cómo se pasa comportamiento a otra función?", "sin": "¿Cómo se delimita un bloque y qué produce valor?"}, "langs": [{"id": "C", "nombre": "C", "codigo": "#include <stdbool.h>\n#include <stdio.h>\n\nbool es_primo(int n) {\n    if (n < 2) return false;\n    for (int d = 2; d * d <= n; d++)\n        if (n % d == 0) return false;\n    return true;\n}\n\nint filter(bool (*p)(int), const int *xs, int n, int *out) {\n    int k = 0;\n    for (int i = 0; i < n; i++)\n        if (p(xs[i])) out[k++] = xs[i];\n    return k;\n}\n\nint main(void) {\n    int xs[30], out[30];\n    for (int i = 0; i < 30; i++) xs[i] = i + 1;\n    int k = filter(es_primo, xs, 30, out);\n    for (int i = 0; i < k; i++) printf(\"%d \", out[i]);\n    return 0;\n}", "tags": {"tip": [3, 10, 18], "eva": [20], "mem": [18, 13], "mut": [5, 11, 13, 19], "abs": [10], "sin": [3, 4, 7]}, "c": {"tip": "estático, anotado", "eva": "estricta, orden libre", "mem": "manual", "mut": "mutable", "abs": "puntero a función", "sin": "instrucciones y llaves"}, "t": {"tip": "C comprueba los tipos al compilar, pero hay que anotarlos todos (bool, int) y el lenguaje permite conversiones implícitas y punteros que los esquivan.", "eva": "Los argumentos de una llamada se evalúan antes de entrar en la función, pero la especificación de C no fija en qué orden se evalúan entre sí: es una decisión que deja abierta.", "mem": "El programador gestiona la memoria: aquí los arreglos viven en la pila con tamaño fijo, y nada comprueba que out[k++] se quede dentro del arreglo.", "mut": "Todo es mutable por defecto: d++ y out[k++] cambian variables y memoria en el sitio.", "abs": "La única forma de pasar comportamiento es un puntero a función, bool (*p)(int), y no lleva consigo variables de su entorno: no es una clausura.", "sin": "Hay instrucciones separadas por «;» y bloques entre llaves; if y for no producen valor."}}, {"id": "Python", "nombre": "Python", "codigo": "def es_primo(n):\n    if n < 2:\n        return False\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            return False\n        d += 1\n    return True\n\nprint(list(filter(es_primo, range(1, 31))))", "tags": {"tip": [0], "eva": [10], "mem": [3], "mut": [3, 7], "abs": [10], "sin": [0, 1, 4]}, "c": {"tip": "dinámico", "eva": "estricta; iteradores perezosos", "mem": "recolector (CPython cuenta referencias)", "mut": "mutable", "abs": "funciones de primera clase", "sin": "sangría"}, "t": {"tip": "Los tipos se comprueban al ejecutar: es_primo acepta cualquier cosa, y un argumento de tipo equivocado falla recién cuando una operación no tiene sentido.", "eva": "Los argumentos se evalúan antes de llamar (estricto), pero range y filter devuelven iteradores perezosos, y list los consume.", "mem": "Un recolector de basura (en CPython, conteo de referencias más detección de ciclos) libera la memoria sin que el programador lo pida.", "mut": "Las variables se reasignan libremente: d += 1.", "abs": "Las funciones son valores: filter recibe es_primo como un argumento más.", "sin": "La sangría delimita los bloques; no hay llaves."}}, {"id": "JavaScript", "nombre": "JavaScript", "codigo": "const es_primo = (n) => {\n  if (n < 2) return false;\n  for (let d = 2; d * d <= n; d++) if (n % d === 0) return false;\n  return true;\n};\nconst xs = Array.from({ length: 30 }, (_, i) => i + 1);\nconsole.log(xs.filter(es_primo));", "tags": {"tip": [0], "eva": [5, 6], "mem": [5], "mut": [2], "abs": [6], "sin": [0, 2]}, "c": {"tip": "dinámico, con coerciones", "eva": "estricta", "mem": "recolector", "mut": "mutable (let)", "abs": "métodos y clausuras", "sin": "llaves, «;» opcional"}, "t": {"tip": "Dinámico y con coerciones implícitas: \"7\" % 2 da 1 sin protestar. Los errores de tipo aparecen en ejecución o no aparecen.", "eva": "Estricta: cada argumento se evalúa, de izquierda a derecha, antes de la llamada, y Array.from construye los 30 números enseguida.", "mem": "El recolector de basura del motor (por ejemplo V8) libera lo que ya no se alcanza.", "mut": "let permite reasignar (d++); const solo impide reasignar el nombre, no cambiar el objeto al que apunta.", "abs": "es_primo es un valor que filter recibe; el método vive en el arreglo (xs.filter), el estilo de los objetos.", "sin": "Llaves y «;» opcional (la inserción automática de punto y coma); las funciones flecha son expresiones."}}, {"id": "Haskell", "nombre": "Haskell", "codigo": "es_primo :: Int -> Bool\nes_primo n = n >= 2 && sin_divisor 2\n  where\n    sin_divisor d\n      | d * d > n = True\n      | n `mod` d == 0 = False\n      | otherwise = sin_divisor (d + 1)\n\nmain :: IO ()\nmain = print (filter es_primo [1 .. 30])", "tags": {"tip": [0, 8], "eva": [1, 9], "mem": [9], "mut": [3, 6], "abs": [9], "sin": [2, 4, 5, 6]}, "c": {"tip": "estático, inferido", "eva": "perezosa", "mem": "recolector", "mut": "inmutable", "abs": "funciones de orden superior", "sin": "sangría, guardas y where"}, "t": {"tip": "Estático con inferencia de Hindley-Milner: la firma Int -> Bool es opcional, el verificador la deduce (capítulo 10).", "eva": "Perezosa: [1 .. 30] se produce a medida que filter la consume, y «&&» no evalúa su segundo argumento si el primero es falso.", "mem": "Un recolector de basura libera la memoria; el programador no libera nada.", "mut": "No hay variables mutables en el código puro: la llamada sin_divisor (d + 1) reemplaza a d += 1.", "abs": "Las funciones son valores y filter es una función de orden superior de la biblioteca estándar.", "sin": "La sangría estructura el código (regla de layout); las guardas «|» reemplazan a if y where agrupa las definiciones locales."}}, {"id": "Rust", "nombre": "Rust", "codigo": "fn es_primo(n: u32) -> bool {\n    if n < 2 {\n        return false;\n    }\n    let mut d = 2;\n    while d * d <= n {\n        if n % d == 0 {\n            return false;\n        }\n        d += 1;\n    }\n    true\n}\n\nfn main() {\n    let primos: Vec<u32> = (1..=30).filter(|&n| es_primo(n)).collect();\n    println!(\"{:?}\", primos);\n}", "tags": {"tip": [0, 4], "eva": [15], "mem": [15], "mut": [4, 9], "abs": [15], "sin": [11]}, "c": {"tip": "estático, inferencia local", "eva": "estricta; iteradores perezosos", "mem": "propiedad y préstamos", "mut": "inmutable salvo mut", "abs": "iteradores y clausuras", "sin": "todo bloque es expresión"}, "t": {"tip": "Estático: las firmas de las funciones llevan tipos, pero dentro de ellas let mut d = 2 se infiere como u32 por cómo se usa.", "eva": "Estricta; los iteradores como (1..=30).filter(...) son perezosos hasta que collect los consume.", "mem": "No hay recolector: primos es el dueño del vector y la memoria se libera al terminar su ámbito; el verificador de préstamos lo comprueba al compilar.", "mut": "Inmutable por defecto: hay que escribir let mut para poder hacer d += 1.", "abs": "Los iteradores traen filter, que recibe una clausura |&n| … capaz de capturar variables de su entorno.", "sin": "Todo bloque es una expresión: true, en la última línea y sin «;», es el valor de la función."}}, {"id": "Ceiba", "nombre": "Ceiba", "codigo": "let rec filter p xs =\n  match xs with\n  | [] -> []\n  | x :: resto -> if p x then x :: filter p resto else filter p resto\n\nlet rec rango a b =\n  if a > b then [] else a :: rango (a + 1) b\n\nlet es_primo n =\n  let rec sin_divisor d =\n    if d * d > n then true\n    else if n % d == 0 then false\n    else sin_divisor (d + 1)\n  in n >= 2 && sin_divisor 2\n\nfilter es_primo (rango 1 30)", "tags": {"tip": [0, 5, 8], "eva": [15], "mem": [15], "mut": [9, 10, 11, 12], "abs": [0], "sin": [8, 13]}, "c": {"tip": "estático, inferencia total", "eva": "estricta (perezosa opcional)", "mem": "recolector", "mut": "inmutable salvo ref", "abs": "recursión y orden superior", "sin": "todo es expresión"}, "t": {"tip": "Estático con inferencia total: no hay una sola anotación y el verificador calcula filter : ('a -> bool) -> 'a list -> 'a list.", "eva": "Estricta por defecto; el capítulo 8 le agrega un modo perezoso que se activa con un interruptor.", "mem": "Con recolector de basura: es lo que el curso Compiladores le implementa cuando compila Ceiba.", "mut": "Aquí no hay mutación: sin_divisor (d + 1) hace de contador. La mutación existe, pero solo con ref (capítulo 12).", "abs": "filter no viene dado: se escribe en el propio programa, con recursión y match, y recibe es_primo como un valor.", "sin": "Todo es expresión: let … in, if y match devuelven valor, y no hay instrucciones."}}]};
+  const $=s=>document.querySelector('[id="01-lab-2"] '+s);
+  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  let li=0, di=0, oculto=false; const revelado=new Set();
+  function pintar(){
+    const L=D.langs[li], dim=D.dims[di][0];
+    $('#c1l2-tabs').innerHTML=D.langs.map((l,i)=>'<button type="button" data-l="'+i+'" aria-pressed="'+(i===li)+'">'+esc(l.nombre)+'</button>').join('');
+    $('#c1l2-dims').innerHTML=D.dims.map((x,i)=>'<button type="button" data-d="'+i+'" aria-pressed="'+(i===di)+'">'+esc(x[1])+'</button>').join('');
+    $('#c1l2-q').textContent=D.dims[di][1]+': '+D.preguntas[dim];
+    const on=new Set(L.tags[dim]);
+    $('#c1l2-cod').innerHTML=L.codigo.split('\n').map((t,i)=>'<span class="c1l2-l'+(on.has(i)?' on':'')+'"><b>'+(i+1)+'</b>'+esc(t)+'</span>').join('');
+    let h='<tr><th scope="col">Lenguaje</th>'+D.dims.map((x,j)=>'<th scope="col">'+esc(x[1])+'</th>').join('')+'</tr>';
+    D.langs.forEach((l,i)=>{
+      h+='<tr><th scope="row">'+esc(l.nombre)+'</th>'+D.dims.map((x,j)=>{
+        const k=i+'-'+j, oc=oculto&&!revelado.has(k);
+        const cls=[i===li?'fila':'',j===di?'col':'',(i===li&&j===di)?'sel':'',oc?'oculto':''].join(' ').trim();
+        return '<td data-i="'+i+'" data-j="'+j+'" class="'+cls+'" tabindex="0">'+(oc?'?':esc(l.c[x[0]]))+'</td>';
+      }).join('')+'</tr>';
+    });
+    $('#c1l2-tbl').innerHTML=h;
+    const k=li+'-'+di, oc=oculto&&!revelado.has(k);
+    $('#c1l2-out').innerHTML='<span>'+(oc?'<b>'+esc(L.nombre)+', '+esc(D.dims[di][1].toLowerCase())+':</b> la celda está oculta. Mira las líneas resaltadas del código, decide qué se eligió y toca la celda de la tabla para comprobarlo.':'<b>'+esc(L.nombre)+', '+esc(D.dims[di][1].toLowerCase())+':</b> '+esc(L.t[dim]))+'</span>';
+  }
+  $('#c1l2-tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;li=+b.dataset.l;pintar();});
+  $('#c1l2-dims').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;di=+b.dataset.d;pintar();});
+  function tocar(td){if(!td||!td.dataset.i)return;li=+td.dataset.i;di=+td.dataset.j;revelado.add(li+'-'+di);pintar();}
+  $('#c1l2-tbl').addEventListener('click',e=>tocar(e.target.closest('td')));
+  $('#c1l2-tbl').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tocar(e.target.closest('td'));}});
+  $('#c1l2-ocultar').addEventListener('click',e=>{oculto=!oculto;revelado.clear();e.target.setAttribute('aria-pressed',oculto);e.target.textContent=oculto?'Mostrar la tabla':'Ocultar la tabla y adivinar';pintar();});
+  pintar();
+})();
+</script>
+<script>
+(function(){
+const Ceiba = (function () {
+'use strict';
+/* ===== Ceiba 1.0: analizador léxico y sintáctico ===== */
+class CeibaError extends Error { constructor(msg, fase) { super(msg); this.fase = fase || 'ejecucion'; } }
+const fallo = (m, fase) => { throw new CeibaError(m, fase); };
+const KW = new Set(['let', 'rec', 'in', 'fun', 'if', 'then', 'else', 'match', 'with', 'type', 'of', 'true', 'false', 'not', 'ref', 'effect', 'perform', 'handle', 'return', 'module', 'struct', 'end', 'sig', 'val', 'macro']);
+const OPS2 = ['->', '::', ':=', '==', '!=', '<=', '>=', '&&', '||'];
+const OPS1 = '+-*/%<>^!;,.()[]{}=|:';
+
+function lexico(src) {
+  const toks = []; let i = 0, linea = 1, ini = 0;
+  const push = (t, v, extra) => toks.push(Object.assign({ t, v, linea, col: i - ini, sp: i > 0 && /\s/.test(src[i - 1]) }, extra || {}));
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\n') { linea++; i++; ini = i; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    const inicio = i, col = i - ini, sp = i > 0 && /\s/.test(src[i - 1]);
+    const emit = (t, v) => toks.push({ t, v, linea, col, sp, fin: i });
+    if (/[0-9]/.test(c)) { let j = i; while (j < src.length && /[0-9]/.test(src[j])) j++; const v = Number(src.slice(i, j)); i = j; emit('int', v); continue; }
+    if (c === '"') {
+      let j = i + 1, s = '';
+      while (j < src.length && src[j] !== '"') {
+        if (src[j] === '\\') { j++; const e = src[j]; s += e === 'n' ? '\n' : e === 't' ? '\t' : e; } else { if (src[j] === '\n') linea++; s += src[j]; }
+        j++;
+      }
+      if (j >= src.length) fallo('Error de sintaxis: cadena sin cerrar (línea ' + linea + ')', 'sintaxis');
+      i = j + 1; emit('str', s); continue;
+    }
+    if (/[\p{L}_]/u.test(c)) {
+      let j = i; while (j < src.length && /[\p{L}\p{N}_']/u.test(src[j])) j++;
+      const w = src.slice(i, j); i = j;
+      if (KW.has(w)) emit('kw', w); else if (/^\p{Lu}/u.test(w)) emit('Id', w); else emit('id', w);
+      continue;
+    }
+    if (c === "'" && /\p{L}/u.test(src[i + 1] || '')) {
+      let j = i + 1; while (j < src.length && /[\p{L}\p{N}_]/u.test(src[j])) j++;
+      const w = src.slice(i + 1, j); i = j; emit('tv', w); continue;
+    }
+    const d = src.slice(i, i + 2);
+    if (OPS2.includes(d)) { i += 2; emit('op', d); continue; }
+    if (OPS1.includes(c)) { i++; emit('op', c); continue; }
+    fallo('Error de sintaxis: carácter inesperado «' + c + '» (línea ' + linea + ')', 'sintaxis');
+  }
+  toks.push({ t: 'eof', v: '<fin>', linea, col: 0, sp: true });
+  return toks;
+}
+
+/* ---- Parser ---- */
+let contFresco = 0;
+const fresco = (base) => (base || '$') + '#' + (++contFresco);
+
+function mapHijos(e, f) {
+  const g = (x) => (x ? f(x) : x);
+  switch (e.nodo) {
+    case 'Op': return { ...e, izq: f(e.izq), der: f(e.der) };
+    case 'Not': case 'Neg': case 'Ref': case 'Deref': case 'Campo': case 'Anot': return { ...e, e: f(e.e) };
+    case 'If': return { ...e, cond: f(e.cond), entonces: f(e.entonces), sino: f(e.sino) };
+    case 'Let': case 'LetRec': return { ...e, valor: f(e.valor), cuerpo: f(e.cuerpo) };
+    case 'Fun': return { ...e, cuerpo: f(e.cuerpo) };
+    case 'App': return { ...e, fn: f(e.fn), arg: f(e.arg) };
+    case 'Cons': return { ...e, cabeza: f(e.cabeza), cola: f(e.cola) };
+    case 'Tupla': return { ...e, items: e.items.map(f) };
+    case 'Match': return { ...e, e: f(e.e), casos: e.casos.map(c => ({ pat: c.pat, cuerpo: f(c.cuerpo) })) };
+    case 'Asig': return { ...e, izq: f(e.izq), der: f(e.der) };
+    case 'Seq': return { ...e, izq: f(e.izq), der: f(e.der) };
+    case 'Con': return { ...e, arg: g(e.arg) };
+    case 'Rec': return { ...e, campos: e.campos.map(c => ({ n: c.n, e: f(c.e) })) };
+    case 'Perform': return { ...e, arg: f(e.arg) };
+    case 'Handle': return { ...e, e: f(e.e), ret: e.ret ? { param: e.ret.param, cuerpo: f(e.ret.cuerpo) } : null, ops: e.ops.map(o => ({ ...o, cuerpo: f(o.cuerpo) })) };
+    default: return e;
+  }
+}
+function varsPat(p, acc) {
+  acc = acc || [];
+  switch (p.p) {
+    case 'var': acc.push(p.n); break;
+    case 'cons': varsPat(p.h, acc); varsPat(p.t, acc); break;
+    case 'tup': p.items.forEach(x => varsPat(x, acc)); break;
+    case 'con': if (p.arg) varsPat(p.arg, acc); break;
+    case 'anot': varsPat(p.pat, acc); break;
+  }
+  return acc;
+}
+function renombrarPat(p, ren) {
+  switch (p.p) {
+    case 'var': return { ...p, n: ren.get(p.n) || p.n };
+    case 'cons': return { ...p, h: renombrarPat(p.h, ren), t: renombrarPat(p.t, ren) };
+    case 'tup': return { ...p, items: p.items.map(x => renombrarPat(x, ren)) };
+    case 'con': return { ...p, arg: p.arg ? renombrarPat(p.arg, ren) : null };
+    case 'anot': return { ...p, pat: renombrarPat(p.pat, ren) };
+    default: return p;
+  }
+}
+
+/* Expansión de macros: sustituye los parámetros por los argumentos; con higiene renombra
+   lo que la plantilla liga (let, fun, patrones), de modo que no capture nombres del uso. */
+function expandirMacro(m, args, higiene) {
+  const params = new Map(m.params.map((p, i) => [p, args[i]]));
+  const sub = (e, ren) => {
+    switch (e.nodo) {
+      case 'Var': if (ren.has(e.nombre)) return { ...e, nombre: ren.get(e.nombre) }; if (params.has(e.nombre)) return params.get(e.nombre); return e;
+      case 'Let': {
+        const nuevo = higiene ? fresco(e.nombre) : e.nombre;
+        const r2 = new Map(ren); r2.set(e.nombre, nuevo);
+        return { ...e, nombre: nuevo, valor: sub(e.valor, ren), cuerpo: sub(e.cuerpo, r2) };
+      }
+      case 'LetRec': {
+        const nuevo = higiene ? fresco(e.nombre) : e.nombre;
+        const r2 = new Map(ren); r2.set(e.nombre, nuevo);
+        return { ...e, nombre: nuevo, valor: sub(e.valor, r2), cuerpo: sub(e.cuerpo, r2) };
+      }
+      case 'Fun': {
+        const nuevo = higiene ? fresco(e.param) : e.param;
+        const r2 = new Map(ren); r2.set(e.param, nuevo);
+        return { ...e, param: nuevo, cuerpo: sub(e.cuerpo, r2) };
+      }
+      case 'Match': {
+        return { ...e, e: sub(e.e, ren), casos: e.casos.map(c => {
+          const r2 = new Map(ren);
+          for (const v of varsPat(c.pat)) r2.set(v, higiene ? fresco(v) : v);
+          return { pat: renombrarPat(c.pat, r2), cuerpo: sub(c.cuerpo, r2) };
+        }) };
+      }
+      default: return mapHijos(e, x => sub(x, ren));
+    }
+  };
+  return sub(m.cuerpo, new Map());
+}
+
+function analizar(src, opts) {
+  opts = opts || {};
+  contFresco = 0;
+  const higiene = opts.higiene !== false;
+  const toks = lexico(src);
+  let p = 0;
+  let iniExpr = -1; // posición de la ficha con que empieza la expresión en curso: let, fun, if, match y handle solo valen ahí
+  const macros = opts.macros || new Map();
+  const modulos = new Set();
+  const expansiones = [];
+  const tok = () => toks[p];
+  const sig = (n) => toks[Math.min(p + (n || 1), toks.length - 1)];
+  const es = (t, v) => toks[p].t === t && (v === undefined || toks[p].v === v);
+  const esOp = (v) => es('op', v);
+  const esKw = (v) => es('kw', v);
+  const desc = (t) => t.t === 'eof' ? 'el fin del programa' : t.t === 'str' ? 'una cadena' : '«' + t.v + '»';
+  const errSint = (esperaba) => fallo('Error de sintaxis: se esperaba ' + esperaba + ' y llegó ' + desc(tok()) + ' (línea ' + tok().linea + ')', 'sintaxis');
+  const avanza = () => toks[p++];
+  const espera = (t, v) => { if (!es(t, v)) errSint(v !== undefined ? '«' + v + '»' : t === 'id' ? 'un nombre' : t); return avanza(); };
+  const aceptaOp = (v) => { if (esOp(v)) { p++; return true; } return false; };
+  const aceptaKw = (v) => { if (esKw(v)) { p++; return true; } return false; };
+
+  /* --- tipos --- */
+  function parseTipo() {
+    const t = parseTipoTupla();
+    if (aceptaOp('->')) return { k: 'fun', a: t, b: parseTipo() };
+    return t;
+  }
+  function parseTipoTupla() {
+    const items = [parseTipoPost()];
+    while (esOp('*')) { p++; items.push(parseTipoPost()); }
+    return items.length === 1 ? items[0] : { k: 'tup', items };
+  }
+  function nombreTipo() {
+    if (es('Id') && sig().t === 'op' && sig().v === '.' && !sig().sp) { const m = avanza().v; p++; return m + '.' + espera('id').v; }
+    if (es('id') || esKw('ref')) return avanza().v;
+    return errSint('un tipo');
+  }
+  function parseTipoPost() {
+    let args;
+    if (es('tv')) args = [{ k: 'var', n: avanza().v }];
+    else if (esOp('(')) {
+      p++; const lst = [parseTipo()];
+      while (aceptaOp(',')) lst.push(parseTipo());
+      espera('op', ')');
+      if (lst.length > 1) { const n = nombreTipo(); args = null; var t0 = { k: 'con', n, args: lst }; }
+      else args = lst;
+    } else { args = [{ k: 'con', n: nombreTipo(), args: [] }]; }
+    if (args === null) { args = [t0]; }
+    let t = args[0];
+    while ((es('id') || esKw('ref')) && !tok().bol0) t = { k: 'con', n: nombreTipo(), args: [t] };
+    return t;
+  }
+
+  /* --- patrones --- */
+  const iniciaPatAtomo = () => es('int') || es('str') || es('id') || es('Id') || esKw('true') || esKw('false') || esOp('(') || esOp('[') || (esOp('-') && sig().t === 'int');
+  function parsePat() {
+    const h = parsePatApp();
+    if (aceptaOp('::')) return { p: 'cons', h, t: parsePat() };
+    return h;
+  }
+  function parsePatApp() {
+    if (es('Id')) {
+      const nombre = avanza().v; let arg = null;
+      if (iniciaPatAtomo() && !tok().bol0) arg = parsePatAtomo();
+      return { p: 'con', nombre, arg };
+    }
+    return parsePatAtomo();
+  }
+  function parsePatAtomo() {
+    if (es('int')) return { p: 'num', n: avanza().v };
+    if (esOp('-') && sig().t === 'int') { p++; return { p: 'num', n: -avanza().v }; }
+    if (es('str')) return { p: 'str', s: avanza().v };
+    if (esKw('true')) { p++; return { p: 'bool', b: true }; }
+    if (esKw('false')) { p++; return { p: 'bool', b: false }; }
+    if (es('id')) { const n = avanza().v; return n === '_' ? { p: 'wild' } : { p: 'var', n }; }
+    if (es('Id')) { return { p: 'con', nombre: avanza().v, arg: null }; }
+    if (esOp('[')) {
+      p++; if (aceptaOp(']')) return { p: 'nil' };
+      const xs = [parsePat()]; while (aceptaOp(',')) xs.push(parsePat());
+      espera('op', ']');
+      return xs.reduceRight((t, h) => ({ p: 'cons', h, t }), { p: 'nil' });
+    }
+    if (esOp('(')) {
+      p++; if (aceptaOp(')')) return { p: 'unit' };
+      const xs = [parsePat()];
+      if (aceptaOp(':')) { const tipo = parseTipo(); espera('op', ')'); return { p: 'anot', pat: xs[0], tipo }; }
+      while (aceptaOp(',')) xs.push(parsePat());
+      espera('op', ')');
+      return xs.length === 1 ? xs[0] : { p: 'tup', items: xs };
+    }
+    return errSint('un patrón');
+  }
+
+  /* --- expresiones --- */
+  const iniciaAtomo = () => {
+    const t = tok();
+    if (t.bol0) return false;
+    return t.t === 'int' || t.t === 'str' || t.t === 'id' || t.t === 'Id' || (t.t === 'kw' && (t.v === 'true' || t.v === 'false'))
+      || (t.t === 'op' && (t.v === '(' || t.v === '[' || t.v === '{' || t.v === '!'));
+  };
+
+  function parseParams() {
+    const ps = [];
+    for (;;) {
+      if (tok().bol0 && ps.length) break;
+      if (es('id')) { ps.push({ nombre: avanza().v }); continue; }
+      if (esOp('(')) {
+        if (sig().t === 'op' && sig().v === ')') { p += 2; ps.push({ nombre: '_', anot: { k: 'con', n: 'unit', args: [] } }); continue; }
+        if (sig().t === 'id' && sig(2).t === 'op' && sig(2).v === ':') {
+          p++; const nombre = avanza().v; p++; const anot = parseTipo(); espera('op', ')'); ps.push({ nombre, anot }); continue;
+        }
+        const pat = parsePatAtomo(); ps.push({ pat }); continue;
+      }
+      break;
+    }
+    return ps;
+  }
+  function armaFun(ps, cuerpo) {
+    return ps.reduceRight((acc, q) => {
+      if (q.pat) { const n = fresco('$p'); return { nodo: 'Fun', param: n, cuerpo: { nodo: 'Match', e: { nodo: 'Var', nombre: n }, casos: [{ pat: q.pat, cuerpo: acc }] } }; }
+      return { nodo: 'Fun', param: q.nombre, anot: q.anot, cuerpo: acc };
+    }, cuerpo);
+  }
+  /* let [rec] cabecera = valor  (devuelve la parte antes de «in») */
+  function parseLigadura(esRec) {
+    if (es('id') && !(sig().t === 'op' && sig().v === ':' && false)) {
+      const nombre = avanza().v; const ps = parseParams();
+      let ret = null; if (aceptaOp(':')) ret = parseTipo();
+      espera('op', '=');
+      let valor = parseExpr();
+      if (ret) valor = { nodo: 'Anot', e: valor, tipo: ret };
+      return { rec: esRec, nombre, valor: armaFun(ps, valor) };
+    }
+    const pat = parsePat(); espera('op', '=');
+    return { rec: false, pat, valor: parseExpr() };
+  }
+  function ligaConCuerpo(b, cuerpo) {
+    if (b.pat) return { nodo: 'Match', e: b.valor, casos: [{ pat: b.pat, cuerpo }] };
+    return { nodo: b.rec ? 'LetRec' : 'Let', nombre: b.nombre, valor: b.valor, cuerpo };
+  }
+
+  function parseExpr() { return parseSeq(); }
+  function parseSeq() {
+    iniExpr = p;
+    const izq = parseAsig();
+    if (esOp(';')) {
+      p++;
+      if (es('eof') || esKw('end') || esOp(')') || esOp('|') || esKw('in') || esKw('else') || (es('kw') && ['type', 'effect', 'module', 'macro'].includes(tok().v))) return izq;
+      return { nodo: 'Seq', izq, der: parseSeq() };
+    }
+    return izq;
+  }
+  function parseAsig() {
+    const izq = parseOr();
+    if (aceptaOp(':=')) {
+      const der = parseOr();
+      if (esOp(':=')) fallo('Error de sintaxis: «:=» no es asociativo: «a := b := c» no se puede leer sin paréntesis', 'sintaxis');
+      return { nodo: 'Asig', izq, der };
+    }
+    return izq;
+  }
+  function parseOr() { const izq = parseAnd(); if (aceptaOp('||')) return { nodo: 'Op', op: '||', izq, der: parseOr() }; return izq; }
+  function parseAnd() { const izq = parseCmp(); if (aceptaOp('&&')) return { nodo: 'Op', op: '&&', izq, der: parseAnd() }; return izq; }
+  const CMP = ['==', '!=', '<', '<=', '>', '>='];
+  function parseCmp() {
+    const izq = parseCons();
+    if (es('op') && CMP.includes(tok().v)) {
+      const op = avanza().v; const der = parseCons();
+      if (es('op') && CMP.includes(tok().v)) fallo('Error de sintaxis: «' + op + '» no es asociativo: «a ' + op + ' b ' + tok().v + ' c» no se puede leer sin paréntesis', 'sintaxis');
+      return { nodo: 'Op', op, izq, der };
+    }
+    return izq;
+  }
+  function parseCons() { const cabeza = parseAdd(); if (aceptaOp('::')) return { nodo: 'Cons', cabeza, cola: parseCons() }; return cabeza; }
+  function parseAdd() {
+    let izq = parseMul();
+    while (es('op') && (tok().v === '+' || tok().v === '-' || tok().v === '^') && !(tok().bol0)) { const op = avanza().v; izq = { nodo: 'Op', op, izq, der: parseMul() }; }
+    return izq;
+  }
+  function parseMul() {
+    let izq = parseUnario();
+    while (es('op') && (tok().v === '*' || tok().v === '/' || tok().v === '%')) { const op = avanza().v; izq = { nodo: 'Op', op, izq, der: parseUnario() }; }
+    return izq;
+  }
+  function parseUnario() {
+    if (p !== iniExpr && (esKw('let') || esKw('fun') || esKw('if') || esKw('match') || esKw('handle'))) fallo('Error de sintaxis: «' + tok().v + '» no puede ser un operando suelto: ponlo entre paréntesis, «(' + tok().v + ' …)»', 'sintaxis');
+    if (esKw('not')) { p++; return { nodo: 'Not', e: parseUnario() }; }
+    if (esOp('-')) { p++; return { nodo: 'Neg', e: parseUnario() }; }
+    if (esKw('let')) {
+      p++; const esRec = aceptaKw('rec'); const b = parseLigadura(esRec); espera('kw', 'in');
+      return ligaConCuerpo(b, parseExpr());
+    }
+    if (esKw('fun')) {
+      p++; const ps = parseParams(); if (!ps.length) errSint('un parámetro'); espera('op', '->');
+      return armaFun(ps, parseExpr());
+    }
+    if (esKw('if')) {
+      p++; const cond = parseExpr(); espera('kw', 'then'); const entonces = parseExpr();
+      if (!esKw('else')) fallo('Error de sintaxis: en Ceiba el «if» siempre lleva «else» (línea ' + tok().linea + ')', 'sintaxis');
+      p++; return { nodo: 'If', cond, entonces, sino: parseExpr() };
+    }
+    if (esKw('match')) {
+      p++; const e = parseExpr(); espera('kw', 'with'); aceptaOp('|');
+      const casos = [];
+      do { const pat = parsePat(); espera('op', '->'); casos.push({ pat, cuerpo: parseExpr() }); } while (aceptaOp('|'));
+      return { nodo: 'Match', e, casos };
+    }
+    if (esKw('handle')) {
+      p++; const e = parseExpr(); espera('kw', 'with'); aceptaOp('|');
+      let ret = null; const ops = [];
+      do {
+        if (aceptaKw('return')) { const param = espera('id').v; espera('op', '->'); ret = { param, cuerpo: parseExpr() }; }
+        else {
+          const eff = espera('Id').v; let param;
+          if (aceptaOp('(')) { espera('op', ')'); param = '_'; } else param = espera('id').v;
+          const k = espera('id').v; espera('op', '->'); ops.push({ eff, param, k, cuerpo: parseExpr() });
+        }
+      } while (aceptaOp('|'));
+      return { nodo: 'Handle', e, ret, ops };
+    }
+    return parseApp();
+  }
+  function parseApp() {
+    let cab;
+    if (esKw('ref')) { p++; cab = { nodo: 'Ref', e: parsePost() }; }
+    else if (esKw('perform')) {
+      p++; const eff = espera('Id').v; const arg = iniciaAtomo() ? parsePost() : { nodo: 'Unit' };
+      cab = { nodo: 'Perform', eff, arg };
+    } else cab = parsePost();
+    for (;;) {
+      if (cab.nodo === 'Con' && !cab.arg && iniciaAtomo()) { cab = { ...cab, arg: parsePost() }; continue; }
+      if (cab.nodo === 'Var' && macros.has(cab.nombre) && !cab.interno) {
+        const m = macros.get(cab.nombre); const args = [];
+        for (let i = 0; i < m.params.length; i++) {
+          if (!iniciaAtomo()) fallo('Error de sintaxis: la macro ' + m.nombre + ' espera ' + m.params.length + ' argumentos (línea ' + tok().linea + ')', 'sintaxis');
+          args.push(parsePost());
+        }
+        const res = expandirMacro(m, args, higiene);
+        expansiones.push({ macro: m.nombre, uso: m.nombre + ' ' + args.map(a => mostrarExpr(a, 11)).join(' '), resultado: mostrarExpr(res, 0), arbol: res });
+        cab = { ...res, expandidoDe: m.nombre };
+        continue;
+      }
+      if (!iniciaAtomo()) break;
+      cab = { nodo: 'App', fn: cab, arg: parsePost() };
+    }
+    return cab;
+  }
+  function parsePost() {
+    let a = parseAtomo();
+    while (esOp('.') && sig().t === 'id' && !sig().sp && !tok().sp) { p++; a = { nodo: 'Campo', e: a, campo: avanza().v }; }
+    return a;
+  }
+  function parseAtomo() {
+    const t = tok();
+    if (t.t === 'int') { p++; return { nodo: 'Num', n: t.v }; }
+    if (t.t === 'str') { p++; return { nodo: 'Str', s: t.v }; }
+    if (t.t === 'kw' && (t.v === 'true' || t.v === 'false')) { p++; return { nodo: 'Bool', b: t.v === 'true' }; }
+    if (t.t === 'id') { p++; return { nodo: 'Var', nombre: t.v }; }
+    if (t.t === 'Id') {
+      p++;
+      if (esOp('.') && !tok().sp && modulos.has(t.v) && (sig().t === 'id' || sig().t === 'Id')) {
+        const ruta = [t.v]; let nombre;
+        for (;;) {
+          p++; // el punto
+          const n = avanza();
+          if (n.t === 'Id' && esOp('.') && modulos.has(n.v)) { ruta.push(n.v); continue; }
+          nombre = n; break;
+        }
+        if (nombre.t === 'Id') return { nodo: 'Con', nombre: nombre.v, arg: null };
+        return { nodo: 'Path', ruta, nombre: nombre.v };
+      }
+      return { nodo: 'Con', nombre: t.v, arg: null };
+    }
+    if (t.t === 'op') {
+      if (t.v === '!') { p++; return { nodo: 'Deref', e: parsePost() }; }
+      if (t.v === '(') {
+        p++;
+        if (aceptaOp(')')) return { nodo: 'Unit' };
+        const e = parseExpr();
+        if (aceptaOp(':')) { const tipo = parseTipo(); espera('op', ')'); return { nodo: 'Anot', e, tipo }; }
+        if (esOp(',')) { const items = [e]; while (aceptaOp(',')) items.push(parseExpr()); espera('op', ')'); return { nodo: 'Tupla', items }; }
+        espera('op', ')'); return e.nodo === 'Fun' || e.nodo === 'Let' ? e : e;
+      }
+      if (t.v === '[') {
+        p++; if (aceptaOp(']')) return { nodo: 'Nil' };
+        const xs = [parseExpr()]; while (aceptaOp(',')) xs.push(parseExpr());
+        espera('op', ']');
+        return xs.reduceRight((cola, cabeza) => ({ nodo: 'Cons', cabeza, cola }), { nodo: 'Nil' });
+      }
+      if (t.v === '{') {
+        p++; const campos = [];
+        do { const n = espera('id').v; espera('op', '='); campos.push({ n, e: parseExpr() }); } while (aceptaOp(','));
+        espera('op', '}'); return { nodo: 'Rec', campos };
+      }
+    }
+    return errSint('una expresión');
+  }
+
+  /* --- declaraciones --- */
+  const esInicioDecl = () => es('kw') && ['let', 'type', 'effect', 'module', 'macro'].includes(tok().v);
+  function parseParamsTipo() {
+    const ps = [];
+    if (es('tv')) ps.push(avanza().v);
+    else if (esOp('(') && sig().t === 'tv') { p++; ps.push(espera('tv').v); while (aceptaOp(',')) ps.push(espera('tv').v); espera('op', ')'); }
+    return ps;
+  }
+  function parseDecl(enStruct) {
+    const t0 = tok();
+    if (aceptaKw('let')) {
+      const esRec = aceptaKw('rec'); const b = parseLigadura(esRec);
+      if (esKw('in')) { p++; return { expr: ligaConCuerpo(b, parseExpr()) }; }
+      return { d: 'let', ...b, linea: t0.linea };
+    }
+    if (aceptaKw('type')) {
+      const params = parseParamsTipo(); const nombre = espera('id').v;
+      if (!aceptaOp('=')) return { d: 'type', nombre, params, def: null };
+      if (esOp('{')) {
+        p++; const campos = [];
+        do { const n = espera('id').v; espera('op', ':'); campos.push({ n, tipo: parseTipo() }); } while (aceptaOp(','));
+        espera('op', '}'); return { d: 'type', nombre, params, def: { rec: campos } };
+      }
+      if (es('Id') || (esOp('|') && sig().t === 'Id')) {
+        aceptaOp('|'); const cons = [];
+        do { const n = espera('Id').v; let arg = null; if (aceptaKw('of')) arg = parseTipo(); cons.push({ n, arg }); } while (aceptaOp('|'));
+        return { d: 'type', nombre, params, def: { cons } };
+      }
+      return { d: 'type', nombre, params, def: { alias: parseTipo() } };
+    }
+    if (aceptaKw('effect')) {
+      const nombre = espera('Id').v; espera('op', ':'); const a = parseTipoTupla(); espera('op', '->'); const b = parseTipo();
+      return { d: 'effect', nombre, arg: a, res: b };
+    }
+    if (aceptaKw('macro')) {
+      const nombre = espera('id').v; const params = [];
+      while (es('id')) params.push(avanza().v);
+      espera('op', '=');
+      const cuerpo = parseExpr();
+      macros.set(nombre, { nombre, params, cuerpo });
+      return { d: 'macro', nombre, params, cuerpo };
+    }
+    if (aceptaKw('module')) {
+      if (aceptaKw('type')) {
+        const nombre = espera('Id').v; espera('op', '='); espera('kw', 'sig');
+        const specs = [];
+        while (!esKw('end')) {
+          if (aceptaKw('type')) { const params = parseParamsTipo(); specs.push({ k: 'type', nombre: espera('id').v, params }); }
+          else if (aceptaKw('val')) { const n = espera('id').v; espera('op', ':'); specs.push({ k: 'val', nombre: n, tipo: parseTipo() }); }
+          else errSint('«type», «val» o «end»');
+        }
+        p++; return { d: 'modtype', nombre, specs };
+      }
+      const nombre = espera('Id').v; let sigNombre = null;
+      if (aceptaOp(':')) sigNombre = espera('Id').v;
+      espera('op', '='); espera('kw', 'struct');
+      modulos.add(nombre);
+      const decls = [];
+      while (!esKw('end')) {
+        if (!esInicioDecl()) errSint('una declaración o «end»');
+        const d = parseDecl(true); if (d.expr) fallo('Error de sintaxis: dentro de un módulo solo hay declaraciones (línea ' + tok().linea + ')', 'sintaxis'); decls.push(d);
+      }
+      p++; return { d: 'module', nombre, sig: sigNombre, decls };
+    }
+    return errSint('una declaración');
+  }
+
+  // marca los tokens en columna 0 (límite de una declaración de nivel superior)
+  toks.forEach((t, i) => { t.bol0 = t.col === 0 && (i === 0 || toks[i - 1].linea !== t.linea); });
+  const decls = []; let final = null;
+  while (!es('eof')) {
+    if (esInicioDecl()) {
+      const d = parseDecl(false);
+      if (d.expr) { final = d.expr; break; }
+      decls.push(d);
+    } else { final = parseExpr(); break; }
+  }
+  if (!es('eof')) errSint('el fin del programa');
+  return { decls, final, expansiones, macros };
+}
+
+/* ===== Ceiba 1.0: tipos, unificación e inferencia de Hindley-Milner ===== */
+let contVar = 0;
+const T = {
+  v: (nivel) => ({ k: 'v', id: ++contVar, nivel, enlace: null }),
+  c: (n, a) => ({ k: 'c', n, a: a || [] }),
+};
+const tInt = T.c('int'), tBool = T.c('bool'), tUnit = T.c('unit'), tStr = T.c('string');
+const tFun = (a, b) => T.c('->', [a, b]);
+const tLista = (a) => T.c('list', [a]);
+const tRef = (a) => T.c('ref', [a]);
+const tTup = (xs) => T.c('*', xs);
+function poda(t) { while (t.k === 'v' && t.enlace) t = t.enlace; return t; }
+
+/* --- impresión de tipos --- */
+function nombresVar() { return { mapa: new Map(), n: 0 }; }
+function nombreVar(ctx, v, debil) {
+  if (!ctx.mapa.has(v.id)) {
+    const i = ctx.n++; const letra = String.fromCharCode(97 + (i % 26)); const sufijo = i >= 26 ? String(Math.floor(i / 26)) : '';
+    ctx.mapa.set(v.id, letra + sufijo);
+  }
+  return "'" + (debil ? '_' : '') + ctx.mapa.get(v.id);
+}
+function tipoStr(t, ctx, prec, gen) {
+  ctx = ctx || nombresVar(); prec = prec || 0; t = poda(t);
+  if (t.k === 'v') return nombreVar(ctx, t, gen ? !gen.has(t.id) : false);
+  const par = (s, p) => (prec > p ? '(' + s + ')' : s);
+  if (t.n === '->') return par(tipoStr(t.a[0], ctx, 1, gen) + ' -> ' + tipoStr(t.a[1], ctx, 0, gen), 0);
+  if (t.n === '*') return par(t.a.map(x => tipoStr(x, ctx, 2, gen)).join(' * '), 1);
+  if (t.a.length === 0) return t.n;
+  if (t.a.length === 1) return tipoStr(t.a[0], ctx, 3, gen) + ' ' + t.n;
+  return '(' + t.a.map(x => tipoStr(x, ctx, 0, gen)).join(', ') + ') ' + t.n;
+}
+
+/* --- unificación --- */
+function ocurre(v, t) {
+  t = poda(t);
+  if (t.k === 'v') { if (t === v) return true; if (t.nivel > v.nivel) t.nivel = v.nivel; return false; }
+  return t.a.some(x => ocurre(v, x));
+}
+function unificar(a, b) {
+  a = poda(a); b = poda(b);
+  if (a === b) return;
+  if (a.k === 'v') {
+    if (ocurre(a, b)) { const c = nombresVar(); nombreVar(c, a); fallo("Error de tipo: tipo infinito " + nombreVar(c, a) + ' = ' + tipoStr(b, c), 'tipo'); }
+    a.enlace = b; return;
+  }
+  if (b.k === 'v') { unificar(b, a); return; }
+  if (a.n !== b.n || a.a.length !== b.a.length) {
+    const c = nombresVar();
+    fallo('Error de tipo: no se puede unificar ' + tipoStr(a, c) + ' con ' + tipoStr(b, c), 'tipo');
+  }
+  for (let i = 0; i < a.a.length; i++) unificar(a.a[i], b.a[i]);
+}
+function esperaBase(t, nombre) {
+  t = poda(t);
+  if (t.k === 'v') { unificar(t, T.c(nombre)); return; }
+  if (t.n !== nombre || t.a.length) fallo('Error de tipo: se esperaba ' + nombre + ' y llegó ' + tipoStr(t), 'tipo');
+}
+function ajustaNivel(t, nivel) {
+  t = poda(t);
+  if (t.k === 'v') { if (t.nivel > nivel) t.nivel = nivel; return; }
+  t.a.forEach(x => ajustaNivel(x, nivel));
+}
+function generaliza(t, nivel) {
+  const vs = []; const vistos = new Set();
+  (function rec(x) {
+    x = poda(x);
+    if (x.k === 'v') { if (x.nivel > nivel && !vistos.has(x.id)) { vistos.add(x.id); vs.push(x); } return; }
+    x.a.forEach(rec);
+  })(t);
+  return { vars: vs, tipo: t };
+}
+function copia(t, mapa) {
+  t = poda(t);
+  if (t.k === 'v') return mapa.get(t.id) || t;
+  if (!t.a.length) return t;
+  return T.c(t.n, t.a.map(x => copia(x, mapa)));
+}
+function instancia(esq, nivel) {
+  if (!esq.vars.length) return esq.tipo;
+  const m = new Map(); esq.vars.forEach(v => m.set(v.id, T.v(nivel)));
+  return copia(esq.tipo, m);
+}
+function esquemaStr(esq) {
+  return tipoStr(esq.tipo, nombresVar(), 0, new Set(esq.vars.map(v => v.id)));
+}
+const expansivo = (e) => {
+  switch (e.nodo) {
+    case 'Num': case 'Bool': case 'Str': case 'Unit': case 'Var': case 'Path': case 'Fun': case 'Nil': return false;
+    case 'Con': return e.arg ? expansivo(e.arg) : false;
+    case 'Cons': return expansivo(e.cabeza) || expansivo(e.cola);
+    case 'Tupla': return e.items.some(expansivo);
+    case 'Rec': return e.campos.some(c => expansivo(c.e));
+    case 'Anot': return expansivo(e.e);
+    case 'Let': case 'LetRec': return expansivo(e.valor) || expansivo(e.cuerpo);
+    default: return true;
+  }
+};
+
+/* --- entornos de tipos --- */
+// G: lista enlazada {n, esq, mod, p}
+const extiende = (G, n, esq) => ({ n, esq, p: G });
+const extiendeMod = (G, n, mod) => ({ n, mod, p: G });
+function buscaG(G, n) { for (let g = G; g; g = g.p) if (g.n === n) return g; return null; }
+
+function nuevoCtx() {
+  return {
+    nivel: 0,
+    tipos: new Map([['int', { kind: 'base', nparams: 0 }], ['bool', { kind: 'base', nparams: 0 }], ['unit', { kind: 'base', nparams: 0 }], ['string', { kind: 'base', nparams: 0 }], ['list', { kind: 'base', nparams: 1 }], ['ref', { kind: 'base', nparams: 1 }], ['canal', { kind: 'base', nparams: 1 }]]),
+    cons: new Map(), campos: new Map(), efectos: new Map(), sigs: new Map(),
+    alcances: [], prefijo: '',
+  };
+}
+
+function inferirPrograma(prog, base) {
+  const ctx = base ? base.ctx : nuevoCtx();
+  let G = base ? base.G : null;
+  const salida = [];
+  const tvs = () => new Map();
+
+  /* tipo sintáctico -> tipo interno */
+  function aTipo(te, tv, modo) {
+    switch (te.k) {
+      case 'var': {
+        if (!tv.has(te.n)) tv.set(te.n, modo && modo.rigido ? T.c('$' + te.n + (modo.id || '')) : T.v(ctx.nivel + 1));
+        return tv.get(te.n);
+      }
+      case 'fun': return tFun(aTipo(te.a, tv, modo), aTipo(te.b, tv, modo));
+      case 'tup': return tTup(te.items.map(x => aTipo(x, tv, modo)));
+      case 'con': {
+        const args = te.args.map(x => aTipo(x, tv, modo));
+        let nombre = te.n;
+        for (let i = ctx.alcances.length - 1; i >= 0; i--) if (ctx.alcances[i].has(nombre)) { nombre = ctx.alcances[i].get(nombre); break; }
+        const d = ctx.tipos.get(nombre);
+        if (!d) fallo('Error de tipo: tipo desconocido: ' + te.n, 'tipo');
+        if (d.nparams !== undefined && d.nparams !== args.length) fallo('Error de tipo: el tipo ' + te.n + ' espera ' + d.nparams + ' argumento(s) y recibió ' + args.length, 'tipo');
+        if (d.kind === 'alias') { const m = new Map(); d.params.forEach((v, i) => m.set(v.id, args[i])); return copia(d.tipo, m); }
+        return T.c(nombre, args);
+      }
+    }
+  }
+  const instanciaDecl = (params, tipo) => {
+    const m = new Map(); const nuevos = params.map(v => { const x = T.v(ctx.nivel); m.set(v.id, x); return x; });
+    return { nuevos, t: tipo ? copia(tipo, m) : null };
+  };
+
+  function inferPat(p, binds) {
+    switch (p.p) {
+      case 'var': { const t = T.v(ctx.nivel); binds.push([p.n, t]); return t; }
+      case 'wild': return T.v(ctx.nivel);
+      case 'num': return tInt;
+      case 'bool': return tBool;
+      case 'str': return tStr;
+      case 'unit': return tUnit;
+      case 'nil': return tLista(T.v(ctx.nivel));
+      case 'cons': { const h = inferPat(p.h, binds), t = inferPat(p.t, binds); unificar(tLista(h), t); return t; }
+      case 'tup': return tTup(p.items.map(x => inferPat(x, binds)));
+      case 'anot': { const t = inferPat(p.pat, binds); unificar(t, aTipo(p.tipo, tvs())); return t; }
+      case 'con': {
+        const c = ctx.cons.get(p.nombre); if (!c) fallo('Error de tipo: constructor desconocido: ' + p.nombre, 'tipo');
+        const { nuevos, t: arg } = instanciaDecl(c.params, c.arg);
+        if (p.arg) { if (!c.arg) fallo('Error de tipo: el constructor ' + p.nombre + ' no lleva argumento', 'tipo'); unificar(arg, inferPat(p.arg, binds)); }
+        else if (c.arg) fallo('Error de tipo: el constructor ' + p.nombre + ' espera un argumento', 'tipo');
+        return T.c(c.tipo, nuevos);
+      }
+    }
+  }
+  const bindsA = (G, binds) => binds.reduce((g, [n, t]) => extiende(g, n, { vars: [], tipo: t }), G);
+
+  function buscaPath(G, ruta, nombre) {
+    let g = buscaG(G, ruta[0]);
+    if (!g || !g.mod) fallo('Error: módulo no ligado: ' + ruta[0], 'tipo');
+    let m = g.mod;
+    for (let i = 1; i < ruta.length; i++) { m = m.mods.get(ruta[i]); if (!m) fallo('Error: módulo no ligado: ' + ruta.slice(0, i + 1).join('.'), 'tipo'); }
+    const esq = m.vals.get(nombre);
+    if (!esq) fallo('Error: ' + ruta.join('.') + ' no define ' + nombre, 'tipo');
+    return esq;
+  }
+
+  function infer(e, G) {
+    switch (e.nodo) {
+      case 'Num': return tInt;
+      case 'Bool': return tBool;
+      case 'Str': return tStr;
+      case 'Unit': return tUnit;
+      case 'Var': {
+        const g = buscaG(G, e.nombre);
+        if (!g || !g.esq) fallo('Error: variable no ligada: ' + e.nombre, 'tipo');
+        return instancia(g.esq, ctx.nivel);
+      }
+      case 'Path': return instancia(buscaPath(G, e.ruta, e.nombre), ctx.nivel);
+      case 'Op': {
+        const a = infer(e.izq, G), b = infer(e.der, G);
+        switch (e.op) {
+          case '+': case '-': case '*': case '/': case '%': esperaBase(a, 'int'); esperaBase(b, 'int'); return tInt;
+          case '^': esperaBase(a, 'string'); esperaBase(b, 'string'); return tStr;
+          case '<': case '<=': case '>': case '>=': esperaBase(a, 'int'); esperaBase(b, 'int'); return tBool;
+          case '&&': case '||': esperaBase(a, 'bool'); esperaBase(b, 'bool'); return tBool;
+          case '==': case '!=': unificar(a, b); return tBool;
+        }
+        fallo('operador desconocido ' + e.op, 'tipo');
+      }
+      case 'Not': esperaBase(infer(e.e, G), 'bool'); return tBool;
+      case 'Neg': esperaBase(infer(e.e, G), 'int'); return tInt;
+      case 'If': {
+        esperaBase(infer(e.cond, G), 'bool');
+        const a = infer(e.entonces, G), b = infer(e.sino, G); unificar(a, b); return a;
+      }
+      case 'Let': {
+        ctx.nivel++; const t = infer(e.valor, G); ctx.nivel--;
+        let esq;
+        if (expansivo(e.valor)) { ajustaNivel(t, ctx.nivel); esq = { vars: [], tipo: t }; } else esq = generaliza(t, ctx.nivel);
+        return infer(e.cuerpo, extiende(G, e.nombre, esq));
+      }
+      case 'LetRec': {
+        ctx.nivel++; const a = T.v(ctx.nivel);
+        const t = infer(e.valor, extiende(G, e.nombre, { vars: [], tipo: a })); unificar(a, t); ctx.nivel--;
+        let esq;
+        if (expansivo(e.valor)) { ajustaNivel(t, ctx.nivel); esq = { vars: [], tipo: t }; } else esq = generaliza(t, ctx.nivel);
+        return infer(e.cuerpo, extiende(G, e.nombre, esq));
+      }
+      case 'Fun': {
+        const a = e.anot ? aTipo(e.anot, tvs()) : T.v(ctx.nivel);
+        const r = infer(e.cuerpo, extiende(G, e.param, { vars: [], tipo: a }));
+        return tFun(a, r);
+      }
+      case 'App': {
+        const f = poda(infer(e.fn, G)); const a = infer(e.arg, G);
+        if (f.k === 'c' && f.n === '->') { unificar(f.a[0], a); return f.a[1]; }
+        const r = T.v(ctx.nivel); unificar(f, tFun(a, r)); return r;
+      }
+      case 'Nil': return tLista(T.v(ctx.nivel));
+      case 'Cons': { const h = infer(e.cabeza, G), t = infer(e.cola, G); unificar(tLista(h), t); return t; }
+      case 'Tupla': return tTup(e.items.map(x => infer(x, G)));
+      case 'Match': {
+        const s = infer(e.e, G); const r = T.v(ctx.nivel);
+        for (const c of e.casos) {
+          const binds = []; const pt = inferPat(c.pat, binds); unificar(s, pt);
+          unificar(r, infer(c.cuerpo, bindsA(G, binds)));
+        }
+        return r;
+      }
+      case 'Con': {
+        const c = ctx.cons.get(e.nombre); if (!c) fallo('Error de tipo: constructor desconocido: ' + e.nombre, 'tipo');
+        const { nuevos, t: arg } = instanciaDecl(c.params, c.arg);
+        if (e.arg) { if (!c.arg) fallo('Error de tipo: el constructor ' + e.nombre + ' no lleva argumento', 'tipo'); unificar(arg, infer(e.arg, G)); }
+        else if (c.arg) fallo('Error de tipo: el constructor ' + e.nombre + ' espera un argumento', 'tipo');
+        return T.c(c.tipo, nuevos);
+      }
+      case 'Rec': {
+        const c0 = ctx.campos.get(e.campos[0].n); if (!c0) fallo('Error de tipo: campo desconocido: ' + e.campos[0].n, 'tipo');
+        const d = ctx.tipos.get(c0.tipo);
+        const nombres = e.campos.map(c => c.n);
+        for (const f of d.campos) if (!nombres.includes(f.n)) fallo('Error de tipo: al registro de tipo ' + c0.tipo + ' le falta el campo ' + f.n, 'tipo');
+        const m = new Map(); const nuevos = d.params.map(v => { const x = T.v(ctx.nivel); m.set(v.id, x); return x; });
+        for (const c of e.campos) {
+          const f = d.campos.find(x => x.n === c.n); if (!f) fallo('Error de tipo: el tipo ' + c0.tipo + ' no tiene el campo ' + c.n, 'tipo');
+          unificar(copia(f.tipo, m), infer(c.e, G));
+        }
+        return T.c(c0.tipo, nuevos);
+      }
+      case 'Campo': {
+        const c = ctx.campos.get(e.campo); if (!c) fallo('Error de tipo: campo desconocido: ' + e.campo, 'tipo');
+        const d = ctx.tipos.get(c.tipo); const te = infer(e.e, G);
+        const m = new Map(); const nuevos = d.params.map(v => { const x = T.v(ctx.nivel); m.set(v.id, x); return x; });
+        unificar(te, T.c(c.tipo, nuevos));
+        return copia(d.campos.find(f => f.n === e.campo).tipo, m);
+      }
+      case 'Ref': return tRef(infer(e.e, G));
+      case 'Deref': { const t = infer(e.e, G); const r = T.v(ctx.nivel); unificar(t, tRef(r)); return r; }
+      case 'Asig': { const r = T.v(ctx.nivel); unificar(infer(e.izq, G), tRef(r)); unificar(r, infer(e.der, G)); return tUnit; }
+      case 'Seq': infer(e.izq, G); return infer(e.der, G);
+      case 'Anot': { const t = infer(e.e, G); unificar(aTipo(e.tipo, tvs()), t); return t; }
+      case 'Perform': {
+        const ef = ctx.efectos.get(e.eff); if (!ef) fallo('Error de tipo: efecto desconocido: ' + e.eff, 'tipo');
+        unificar(ef.arg, infer(e.arg, G)); return ef.res;
+      }
+      case 'Handle': {
+        const tb = infer(e.e, G); const r = T.v(ctx.nivel);
+        if (e.ret) unificar(r, infer(e.ret.cuerpo, extiende(G, e.ret.param, { vars: [], tipo: tb }))); else unificar(r, tb);
+        for (const o of e.ops) {
+          const ef = ctx.efectos.get(o.eff); if (!ef) fallo('Error de tipo: efecto desconocido: ' + o.eff, 'tipo');
+          const G1 = extiende(extiende(G, o.param, { vars: [], tipo: ef.arg }), o.k, { vars: [], tipo: tFun(ef.res, r) });
+          unificar(r, infer(o.cuerpo, G1));
+        }
+        return r;
+      }
+    }
+    fallo('Error de tipo: expresión desconocida ' + e.nodo, 'tipo');
+  }
+
+  /* --- declaraciones --- */
+  function declaraTipo(d) {
+    const nombre = ctx.prefijo + d.nombre;
+    if (ctx.alcances.length) ctx.alcances[ctx.alcances.length - 1].set(d.nombre, nombre);
+    const params = d.params.map(n => T.v(1000)); const tv = new Map(d.params.map((n, i) => [n, params[i]]));
+    const trad = (te) => { const t = aTipo(te, tv); return t; };
+    if (!d.def) { ctx.tipos.set(nombre, { kind: 'abs', nparams: d.params.length, params }); return; }
+    if (d.def.alias) { const t = aTipo(d.def.alias, tv); ctx.tipos.set(nombre, { kind: 'alias', nparams: d.params.length, params, tipo: t }); return; }
+    if (d.def.rec) {
+      const info = { kind: 'rec', nparams: d.params.length, params, campos: [] };
+      ctx.tipos.set(nombre, info);
+      for (const c of d.def.rec) { info.campos.push({ n: c.n, tipo: trad(c.tipo) }); ctx.campos.set(c.n, { tipo: nombre }); }
+      return;
+    }
+    ctx.tipos.set(nombre, { kind: 'data', nparams: d.params.length, params, cons: d.def.cons.map(c => c.n) });
+    for (const c of d.def.cons) ctx.cons.set(c.n, { tipo: nombre, params, arg: c.arg ? trad(c.arg) : null });
+  }
+
+  function declaraLet(d, G) {
+    ctx.nivel++;
+    let t, nombre = d.nombre;
+    if (d.pat) {
+      const binds = []; const pt = inferPat(d.pat, binds); t = infer(d.valor, G); unificar(pt, t); ctx.nivel--;
+      const exp = expansivo(d.valor);
+      for (const [n, bt] of binds) {
+        let esq; if (exp) { ajustaNivel(bt, ctx.nivel); esq = { vars: [], tipo: bt }; } else esq = generaliza(bt, ctx.nivel);
+        G = extiende(G, n, esq); salida.push({ nombre: n, esq });
+      }
+      return G;
+    }
+    let G1 = G;
+    if (d.rec) { const a = T.v(ctx.nivel); G1 = extiende(G, nombre, { vars: [], tipo: a }); t = infer(d.valor, G1); unificar(a, t); } else t = infer(d.valor, G);
+    ctx.nivel--;
+    let esq; if (expansivo(d.valor)) { ajustaNivel(t, ctx.nivel); esq = { vars: [], tipo: t }; } else esq = generaliza(t, ctx.nivel);
+    salida.push({ nombre, esq });
+    return extiende(G, nombre, esq);
+  }
+
+  function elabDecls(decls, G, estructural) {
+    for (const d of decls) {
+      if (d.d === 'let') G = declaraLet(d, G);
+      else if (d.d === 'type') declaraTipo(d);
+      else if (d.d === 'effect') {
+        const tv = tvs(); ctx.efectos.set(d.nombre, { arg: aTipo(d.arg, tv), res: aTipo(d.res, tv) });
+      } else if (d.d === 'modtype') ctx.sigs.set(d.nombre, d);
+      else if (d.d === 'module') G = declaraModulo(d, G);
+    }
+    return G;
+  }
+
+  function declaraModulo(d, G) {
+    const prefijoAnt = ctx.prefijo; ctx.prefijo = prefijoAnt + d.nombre + '.';
+    ctx.alcances.push(new Map());
+    const nSalida = salida.length;
+    const tiposAntes = new Set(ctx.tipos.keys());
+    const G2 = elabDecls(d.decls, G, true);
+    const locales = salida.splice(nSalida);
+    const mod = { nombre: d.nombre, vals: new Map(), mods: new Map(), tipos: [] };
+    // valores definidos por el módulo, en orden; los últimos con el mismo nombre ganan
+    for (const s of locales) mod.vals.set(s.nombre, s.esq);
+    for (let g = G2; g && g !== G; g = g.p) if (g.mod && !mod.mods.has(g.n)) mod.mods.set(g.n, g.mod);
+    const alc = ctx.alcances[ctx.alcances.length - 1];
+    for (const k of ctx.tipos.keys()) if (!tiposAntes.has(k)) mod.tipos.push(k);
+    if (d.sig) {
+      const sg = ctx.sigs.get(d.sig); if (!sg) fallo('Error: interfaz no ligada: ' + d.sig, 'tipo');
+      // 1. comprobación: cada val de la interfaz debe ser un caso particular del tipo del módulo
+      for (const s of sg.specs) if (s.k === 'type' && !alc.has(s.nombre)) fallo('Error de tipo: el módulo ' + d.nombre + ' no define el tipo ' + s.nombre + ' que pide ' + d.sig, 'tipo');
+      const nuevaVals = new Map(); let idSk = 0;
+      const check = [];
+      for (const s of sg.specs) if (s.k === 'val') {
+        const actual = mod.vals.get(s.nombre);
+        if (!actual) fallo('Error de tipo: el módulo ' + d.nombre + ' no define ' + s.nombre + ' que pide ' + d.sig, 'tipo');
+        ctx.nivel++;
+        const rig = aTipo(s.tipo, new Map(), { rigido: true, id: ++idSk });
+        const inst = instancia(actual, ctx.nivel);
+        ctx.nivel--;
+        try { unificar(inst, rig); } catch (err) {
+          fallo('Error de tipo: ' + d.nombre + '.' + s.nombre + ' no cumple la interfaz ' + d.sig + ': tiene tipo ' + esquemaStr(actual) + ' y la interfaz pide ' + tipoStr(rig).replace(/\$/g, "'"), 'tipo');
+        }
+        check.push(s);
+      }
+      // 2. exportación: los tipos abstractos pasan a ser opacos y se ocultan sus constructores
+      for (const s of sg.specs) if (s.k === 'type') {
+        const full = alc.get(s.nombre); const info = ctx.tipos.get(full);
+        if (info.nparams !== s.params.length) fallo('Error de tipo: el tipo ' + s.nombre + ' tiene distinto número de parámetros en la interfaz', 'tipo');
+        ctx.tipos.set(full, { kind: 'abs', nparams: info.nparams, params: info.params });
+        for (const [cn, c] of [...ctx.cons]) if (c.tipo === full) ctx.cons.delete(cn);
+        for (const [fn, c] of [...ctx.campos]) if (c.tipo === full) ctx.campos.delete(fn);
+      }
+      for (const s of check) {
+        ctx.nivel++; const tv = new Map(); const t = aTipo(s.tipo, tv); ctx.nivel--;
+        nuevaVals.set(s.nombre, generaliza(t, ctx.nivel));
+      }
+      mod.vals = nuevaVals; mod.sigNombre = d.sig;
+    }
+    ctx.alcances.pop(); ctx.prefijo = prefijoAnt;
+    salida.push({ modulo: d.nombre, mod });
+    return extiendeMod(G, d.nombre, mod);
+  }
+
+  G = elabDecls(prog.decls, G);
+  let tipoFinal = null;
+  if (prog.final) {
+    ctx.nivel = 0;
+    ctx.nivel++; const t = infer(prog.final, G); ctx.nivel--;
+    tipoFinal = t;
+  }
+  return { G, ctx, decls: salida, tipoFinal };
+}
+
+/* ===== Ceiba 1.0: evaluador (máquina de continuaciones explícitas) ===== */
+const UNIT = { tag: 'unit' }, NIL = { tag: 'nil' };
+const LIMITE_PASOS = 4000000;
+
+function buscaEnv(env, n) {
+  for (let f = env; f; f = f.p) if (f.n === n) {
+    if (f.v === undefined) fallo('Error: «' + n + '» se usó antes de terminar de definirse');
+    return f.v;
+  }
+  fallo('Error: variable no ligada: ' + n);
+}
+function igual(a, b) {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (a.tag !== b.tag) return false;
+  switch (a.tag) {
+    case 'unit': case 'nil': return true;
+    case 'cons': return igual(a.h, b.h) && igual(a.t, b.t);
+    case 'tup': return a.items.every((x, i) => igual(x, b.items[i]));
+    case 'con': return a.name === b.name && (a.arg === null ? b.arg === null : igual(a.arg, b.arg));
+    case 'rec': return Object.keys(a.campos).every(k => igual(a.campos[k], b.campos[k]));
+    case 'fun': case 'prim': case 'kont': case 'resume': fallo('Error: no se pueden comparar funciones');
+  }
+  return false;
+}
+function fmtValor(v, prec) {
+  prec = prec || 0;
+  if (typeof v === 'number') return v < 0 && prec > 0 ? '(' + v + ')' : String(v);
+  if (typeof v === 'boolean') return String(v);
+  if (typeof v === 'string') return JSON.stringify(v);
+  if (v === undefined) return '<sin definir>';
+  switch (v.tag) {
+    case 'unit': return '()';
+    case 'nil': return '[]';
+    case 'cons': { const xs = []; let c = v; while (c.tag === 'cons') { xs.push(fmtValor(c.h)); c = c.t; } return '[' + xs.join(', ') + ']'; }
+    case 'tup': return '(' + v.items.map(x => fmtValor(x)).join(', ') + ')';
+    case 'con': { if (v.arg === null) return v.name; const s = v.name + ' ' + (v.arg.tag === 'tup' ? fmtValor(v.arg) : fmtValor(v.arg, 2)); return prec > 0 ? '(' + s + ')' : s; }
+    case 'rec': return '{ ' + Object.keys(v.campos).map(k => k + ' = ' + fmtValor(v.campos[k])).join(', ') + ' }';
+    case 'ref': { const s = 'ref ' + fmtValor(v.v, 2); return prec > 0 ? '(' + s + ')' : s; }
+    case 'fun': case 'prim': return '<fun>';
+    case 'kont': case 'resume': return '<continuación>';
+    case 'canal': return '<canal>';
+    case 'mod': return '<módulo>';
+  }
+  return '?';
+}
+
+const HALT = { f: 'halt' };
+function matchPat(p, v, env) {
+  switch (p.p) {
+    case 'var': return { n: p.n, v, p: env };
+    case 'wild': return env;
+    case 'num': return v === p.n ? env : null;
+    case 'bool': return v === p.b ? env : null;
+    case 'str': return v === p.s ? env : null;
+    case 'unit': return env;
+    case 'nil': return v.tag === 'nil' ? env : null;
+    case 'cons': { if (v.tag !== 'cons') return null; const e1 = matchPat(p.h, v.h, env); return e1 === null ? null : matchPat(p.t, v.t, e1); }
+    case 'tup': { let e = env; for (let i = 0; i < p.items.length; i++) { e = matchPat(p.items[i], v.items[i], e); if (e === null) return null; } return e; }
+    case 'con': { if (v.tag !== 'con' || v.name !== p.nombre) return null; return p.arg ? matchPat(p.arg, v.arg, env) : env; }
+    case 'anot': return matchPat(p.pat, v, env);
+  }
+  return null;
+}
+function aplicaOp(op, a, b) {
+  switch (op) {
+    case '+': return a + b; case '-': return a - b; case '*': return a * b;
+    case '/': if (b === 0) fallo('Error: división por cero'); return Math.trunc(a / b);
+    case '%': if (b === 0) fallo('Error: división por cero'); return a % b;
+    case '<': return a < b; case '<=': return a <= b; case '>': return a > b; case '>=': return a >= b;
+    case '==': return igual(a, b); case '!=': return !igual(a, b);
+    case '^': return a + b;
+  }
+  fallo('operador desconocido ' + op);
+}
+
+function crearPrims(salida) {
+  const P = {};
+  const def = (n, aridad, tipo, fn) => { P[n] = { tag: 'prim', name: n, n: aridad, args: [], fn, tipo }; };
+  def('cabeza', 1, "'a list -> 'a", ([l]) => { if (l.tag !== 'cons') fallo('Error: cabeza de la lista vacía'); return l.h; });
+  def('cola', 1, "'a list -> 'a list", ([l]) => { if (l.tag !== 'cons') fallo('Error: cola de la lista vacía'); return l.t; });
+  def('es_vacia', 1, "'a list -> bool", ([l]) => l.tag === 'nil');
+  def('imprimir', 1, 'string -> unit', ([s]) => { salida.push(s); return UNIT; });
+  def('cadena_de_int', 1, 'int -> string', ([n]) => String(n));
+  def('callcc', 1, "(('a -> 'b) -> 'a) -> 'a", null);
+  def('spawn', 1, '(unit -> unit) -> unit', null);
+  def('canal', 1, "unit -> 'a canal", () => ({ tag: 'canal', sendq: [], recvq: [] }));
+  def('enviar', 2, "'a canal -> 'a -> unit", null);
+  def('recibir', 1, "'a canal -> 'a", null);
+  return P;
+}
+
+function ejecutarExpr(expr0, env0, estado) {
+  const ready = estado.ready || (estado.ready = []);
+  const main = { id: 0, mode: 'E', expr: expr0, env: env0, k: HALT, val: null };
+  let cur = main; let nHilos = 0;
+
+  function avanzar(th) {
+    let { mode, expr, env, val, k } = th;
+    const guarda = () => { th.mode = mode; th.expr = expr; th.env = env; th.val = val; th.k = k; };
+    function aplicar(f, a) {
+      switch (f.tag) {
+        case 'fun': env = { n: f.param, v: a, p: f.env }; expr = f.cuerpo; mode = 'E'; return;
+        case 'kont': k = f.k; val = a; mode = 'V'; return;
+        case 'resume': {
+          let nk = { ...f.h, next: k };
+          for (let i = f.frames.length - 1; i >= 0; i--) nk = { ...f.frames[i], next: nk };
+          k = nk; val = a; mode = 'V'; return;
+        }
+        case 'prim': {
+          const args = f.args.concat([a]);
+          if (args.length < f.n) { val = { ...f, args }; mode = 'V'; return; }
+          switch (f.name) {
+            case 'callcc': aplicar(args[0], { tag: 'kont', k }); return;
+            case 'spawn': {
+              const h = { id: ++nHilos, mode: 'E', expr: { nodo: 'App', fn: { nodo: 'Var', nombre: '$f' }, arg: { nodo: 'Unit' } }, env: { n: '$f', v: args[0], p: null }, k: HALT, val: null };
+              ready.push(h); val = UNIT; mode = 'V'; return;
+            }
+            case 'enviar': {
+              const c = args[0], v = args[1];
+              if (c.recvq.length) { const r = c.recvq.shift(); r.mode = 'V'; r.val = v; ready.push(r); val = UNIT; mode = 'V'; return; }
+              c.sendq.push({ th, v }); th.bloq = true; mode = 'V'; val = UNIT; return;
+            }
+            case 'recibir': {
+              const c = args[0];
+              if (c.sendq.length) { const s = c.sendq.shift(); s.th.mode = 'V'; s.th.val = UNIT; ready.push(s.th); val = s.v; mode = 'V'; return; }
+              c.recvq.push(th); th.bloq = true; mode = 'V'; return;
+            }
+            default: val = f.fn(args); mode = 'V'; return;
+          }
+        }
+      }
+      fallo('Error: se aplicó algo que no es una función: ' + fmtValor(f));
+    }
+    for (;;) {
+      if (th.bloq) { guarda(); th.bloq = 'esperando'; return { bloq: true }; }
+      if (++estado.pasos > LIMITE_PASOS) fallo('Error: el programa no termina (límite de ' + LIMITE_PASOS.toLocaleString('es') + ' pasos)');
+      if (mode === 'E') {
+        switch (expr.nodo) {
+          case 'Num': val = expr.n; mode = 'V'; break;
+          case 'Bool': val = expr.b; mode = 'V'; break;
+          case 'Str': val = expr.s; mode = 'V'; break;
+          case 'Unit': val = UNIT; mode = 'V'; break;
+          case 'Nil': val = NIL; mode = 'V'; break;
+          case 'Var': val = buscaEnv(env, expr.nombre); mode = 'V'; break;
+          case 'Path': {
+            let m = buscaEnv(env, expr.ruta[0]);
+            for (let i = 1; i < expr.ruta.length; i++) m = m.campos.get(expr.ruta[i]);
+            if (!m.campos.has(expr.nombre)) fallo('Error: ' + expr.ruta.join('.') + ' no define ' + expr.nombre);
+            val = m.campos.get(expr.nombre); mode = 'V'; break;
+          }
+          case 'Op':
+            if (expr.op === '&&') k = { f: 'and', der: expr.der, env, next: k };
+            else if (expr.op === '||') k = { f: 'or', der: expr.der, env, next: k };
+            else k = { f: 'opL', op: expr.op, der: expr.der, env, next: k };
+            expr = expr.izq; break;
+          case 'Not': k = { f: 'not', next: k }; expr = expr.e; break;
+          case 'Neg': k = { f: 'neg', next: k }; expr = expr.e; break;
+          case 'If': k = { f: 'if', a: expr.entonces, b: expr.sino, env, next: k }; expr = expr.cond; break;
+          case 'Let': k = { f: 'let', nombre: expr.nombre, cuerpo: expr.cuerpo, env, next: k }; expr = expr.valor; break;
+          case 'LetRec': { const fr = { n: expr.nombre, v: undefined, p: env }; k = { f: 'letrec', fr, cuerpo: expr.cuerpo, next: k }; env = fr; expr = expr.valor; break; }
+          case 'Fun': val = { tag: 'fun', param: expr.param, cuerpo: expr.cuerpo, env }; mode = 'V'; break;
+          case 'App': k = { f: 'appF', arg: expr.arg, env, next: k }; expr = expr.fn; break;
+          case 'Cons': k = { f: 'consH', t: expr.cola, env, next: k }; expr = expr.cabeza; break;
+          case 'Tupla': k = { f: 'tup', done: [], rest: expr.items.slice(1), env, next: k }; expr = expr.items[0]; break;
+          case 'Match': k = { f: 'match', casos: expr.casos, env, next: k }; expr = expr.e; break;
+          case 'Con':
+            if (expr.arg) { k = { f: 'con', name: expr.nombre, next: k }; expr = expr.arg; } else { val = { tag: 'con', name: expr.nombre, arg: null }; mode = 'V'; }
+            break;
+          case 'Rec': k = { f: 'rec', nombres: expr.campos.map(c => c.n), done: [], rest: expr.campos.slice(1).map(c => c.e), env, next: k }; expr = expr.campos[0].e; break;
+          case 'Campo': k = { f: 'campo', campo: expr.campo, next: k }; expr = expr.e; break;
+          case 'Ref': k = { f: 'ref', next: k }; expr = expr.e; break;
+          case 'Deref': k = { f: 'deref', next: k }; expr = expr.e; break;
+          case 'Asig': k = { f: 'asigL', der: expr.der, env, next: k }; expr = expr.izq; break;
+          case 'Seq': k = { f: 'seq', der: expr.der, env, next: k }; expr = expr.izq; break;
+          case 'Anot': expr = expr.e; break;
+          case 'Perform': k = { f: 'perform', eff: expr.eff, next: k }; expr = expr.arg; break;
+          case 'Handle': k = { f: 'handle', ret: expr.ret, ops: expr.ops, env, next: k }; expr = expr.e; break;
+          default: fallo('Error: expresión desconocida ' + expr.nodo);
+        }
+      } else {
+        const fr = k;
+        switch (fr.f) {
+          case 'halt': th.fin = true; th.val = val; return { fin: true, val };
+          case 'opL': k = { f: 'opR', op: fr.op, izq: val, next: fr.next }; expr = fr.der; env = fr.env; mode = 'E'; break;
+          case 'opR': k = fr.next; val = aplicaOp(fr.op, fr.izq, val); break;
+          case 'and': k = fr.next; if (val) { expr = fr.der; env = fr.env; mode = 'E'; } break;
+          case 'or': k = fr.next; if (!val) { expr = fr.der; env = fr.env; mode = 'E'; } break;
+          case 'not': k = fr.next; val = !val; break;
+          case 'neg': k = fr.next; val = -val; break;
+          case 'if': k = fr.next; expr = val ? fr.a : fr.b; env = fr.env; mode = 'E'; break;
+          case 'let': k = fr.next; env = { n: fr.nombre, v: val, p: fr.env }; expr = fr.cuerpo; mode = 'E'; break;
+          case 'letrec': k = fr.next; fr.fr.v = val; env = fr.fr; expr = fr.cuerpo; mode = 'E'; break;
+          case 'appF': k = { f: 'appA', fn: val, next: fr.next }; expr = fr.arg; env = fr.env; mode = 'E'; break;
+          case 'appA': k = fr.next; aplicar(fr.fn, val); break;
+          case 'consH': k = { f: 'consT', h: val, next: fr.next }; expr = fr.t; env = fr.env; mode = 'E'; break;
+          case 'consT': k = fr.next; val = { tag: 'cons', h: fr.h, t: val }; break;
+          case 'tup': {
+            const done = fr.done.concat([val]);
+            if (fr.rest.length) { k = { f: 'tup', done, rest: fr.rest.slice(1), env: fr.env, next: fr.next }; expr = fr.rest[0]; env = fr.env; mode = 'E'; }
+            else { k = fr.next; val = { tag: 'tup', items: done }; }
+            break;
+          }
+          case 'rec': {
+            const done = fr.done.concat([val]);
+            if (fr.rest.length) { k = { f: 'rec', nombres: fr.nombres, done, rest: fr.rest.slice(1), env: fr.env, next: fr.next }; expr = fr.rest[0]; env = fr.env; mode = 'E'; }
+            else { k = fr.next; const campos = {}; fr.nombres.forEach((n, i) => { campos[n] = done[i]; }); val = { tag: 'rec', campos }; }
+            break;
+          }
+          case 'seq': k = fr.next; expr = fr.der; env = fr.env; mode = 'E'; break;
+          case 'match': {
+            k = fr.next; let e2 = null, cuerpo = null;
+            for (const c of fr.casos) { e2 = matchPat(c.pat, val, fr.env); if (e2 !== null) { cuerpo = c.cuerpo; break; } }
+            if (e2 === null) fallo('Error: ningún caso del match acepta el valor ' + fmtValor(val));
+            env = e2; expr = cuerpo; mode = 'E'; break;
+          }
+          case 'con': k = fr.next; val = { tag: 'con', name: fr.name, arg: val }; break;
+          case 'campo': k = fr.next; val = val.campos[fr.campo]; break;
+          case 'ref': k = fr.next; val = { tag: 'ref', v: val }; break;
+          case 'deref': k = fr.next; val = val.v; break;
+          case 'asigL': k = { f: 'asigR', r: val, next: fr.next }; expr = fr.der; env = fr.env; mode = 'E'; break;
+          case 'asigR': k = fr.next; fr.r.v = val; val = UNIT; break;
+          case 'perform': {
+            k = fr.next; const frames = []; let c = k;
+            while (c.f !== 'halt' && !(c.f === 'handle' && c.ops.some(o => o.eff === fr.eff))) { frames.push(c); c = c.next; }
+            if (c.f === 'halt') fallo('Error: efecto sin manejador: ' + fr.eff);
+            const op = c.ops.find(o => o.eff === fr.eff);
+            env = { n: op.k, v: { tag: 'resume', frames, h: c }, p: { n: op.param, v: val, p: c.env } };
+            expr = op.cuerpo; k = c.next; mode = 'E'; break;
+          }
+          case 'handle':
+            k = fr.next;
+            if (fr.ret) { env = { n: fr.ret.param, v: val, p: fr.env }; expr = fr.ret.cuerpo; mode = 'E'; }
+            break;
+          default: fallo('Error: marco desconocido ' + fr.f);
+        }
+      }
+    }
+  }
+
+  for (;;) {
+    const r = avanzar(cur);
+    if (r.fin && cur === main) return r.val;
+    if (r.bloq) { cur.bloq = false; }
+    const sig = ready.shift();
+    if (!sig) fallo('Error: interbloqueo: todos los procesos esperan un mensaje');
+    cur = sig;
+  }
+}
+
+/* ===== Ceiba 1.0: vista (texto, árbol) y API ===== */
+function mostrarPat(p, prec) {
+  prec = prec || 0;
+  switch (p.p) {
+    case 'var': return p.n;
+    case 'wild': return '_';
+    case 'num': return String(p.n);
+    case 'bool': return String(p.b);
+    case 'str': return JSON.stringify(p.s);
+    case 'unit': return '()';
+    case 'nil': return '[]';
+    case 'cons': { const s = mostrarPat(p.h, 1) + ' :: ' + mostrarPat(p.t, 0); return prec > 0 ? '(' + s + ')' : s; }
+    case 'tup': return '(' + p.items.map(x => mostrarPat(x, 0)).join(', ') + ')';
+    case 'con': { if (!p.arg) return p.nombre; const s = p.nombre + ' ' + mostrarPat(p.arg, 2); return prec > 1 ? '(' + s + ')' : s; }
+    case 'anot': return '(' + mostrarPat(p.pat) + ' : …)';
+  }
+  return '?';
+}
+const PREC_OP = { '||': 3, '&&': 4, '==': 5, '!=': 5, '<': 5, '<=': 5, '>': 5, '>=': 5, '+': 7, '-': 7, '^': 7, '*': 8, '/': 8, '%': 8 };
+function mostrarExpr(e, min) {
+  min = min || 0;
+  const par = (s, p) => (p < min ? '(' + s + ')' : s);
+  switch (e.nodo) {
+    case 'Num': return e.n < 0 ? par(String(e.n), 9) : String(e.n);
+    case 'Bool': return String(e.b);
+    case 'Str': return JSON.stringify(e.s);
+    case 'Unit': return '()';
+    case 'Nil': return '[]';
+    case 'Var': return e.nombre;
+    case 'Path': return e.ruta.join('.') + '.' + e.nombre;
+    case 'Not': return par('not ' + mostrarExpr(e.e, 9), 9);
+    case 'Neg': return par('-' + mostrarExpr(e.e, 9), 9);
+    case 'Op': {
+      const p = PREC_OP[e.op];
+      const der = e.op === '||' || e.op === '&&';
+      const nc = p === 5;
+      return par(mostrarExpr(e.izq, der || nc ? p + 1 : p) + ' ' + e.op + ' ' + mostrarExpr(e.der, der ? p : p + 1), p);
+    }
+    case 'Cons': {
+      // lista literal si termina en []
+      const xs = []; let c = e;
+      while (c.nodo === 'Cons') { xs.push(c.cabeza); c = c.cola; }
+      if (c.nodo === 'Nil' && xs.length > 1) return '[' + xs.map(x => mostrarExpr(x, 0)).join(', ') + ']';
+      return par(mostrarExpr(e.cabeza, 7) + ' :: ' + mostrarExpr(e.cola, 6), 6);
+    }
+    case 'App': return par(mostrarExpr(e.fn, 10) + ' ' + mostrarExpr(e.arg, 11), 10);
+    case 'If': return par('if ' + mostrarExpr(e.cond, 0) + ' then ' + mostrarExpr(e.entonces, 0) + ' else ' + mostrarExpr(e.sino, 0), 0);
+    case 'Let': return par('let ' + e.nombre + ' = ' + mostrarExpr(e.valor, 0) + ' in ' + mostrarExpr(e.cuerpo, 0), 0);
+    case 'LetRec': return par('let rec ' + e.nombre + ' = ' + mostrarExpr(e.valor, 0) + ' in ' + mostrarExpr(e.cuerpo, 0), 0);
+    case 'Fun': return par('fun ' + e.param + ' -> ' + mostrarExpr(e.cuerpo, 0), 0);
+    case 'Tupla': return '(' + e.items.map(x => mostrarExpr(x, 0)).join(', ') + ')';
+    case 'Match': return par('match ' + mostrarExpr(e.e, 0) + ' with ' + e.casos.map(c => '| ' + mostrarPat(c.pat) + ' -> ' + mostrarExpr(c.cuerpo, 0)).join(' '), 0);
+    case 'Con': return e.arg ? par(e.nombre + ' ' + mostrarExpr(e.arg, 11), 10) : e.nombre;
+    case 'Rec': return '{ ' + e.campos.map(c => c.n + ' = ' + mostrarExpr(c.e, 0)).join(', ') + ' }';
+    case 'Campo': return mostrarExpr(e.e, 11) + '.' + e.campo;
+    case 'Ref': return par('ref ' + mostrarExpr(e.e, 11), 10);
+    case 'Deref': return '!' + mostrarExpr(e.e, 11);
+    case 'Asig': return par(mostrarExpr(e.izq, 3) + ' := ' + mostrarExpr(e.der, 3), 2);
+    case 'Seq': return par(mostrarExpr(e.izq, 2) + '; ' + mostrarExpr(e.der, 1), 1);
+    case 'Anot': return '(' + mostrarExpr(e.e, 0) + ' : …)';
+    case 'Perform': return par('perform ' + e.eff + ' ' + mostrarExpr(e.arg, 11), 10);
+    case 'Handle': return par('handle ' + mostrarExpr(e.e, 0) + ' with ' + (e.ret ? '| return ' + e.ret.param + ' -> ' + mostrarExpr(e.ret.cuerpo, 0) + ' ' : '') + e.ops.map(o => '| ' + o.eff + ' ' + o.param + ' ' + o.k + ' -> ' + mostrarExpr(o.cuerpo, 0)).join(' '), 0);
+  }
+  return '?';
+}
+
+/* programa -> expresión encadenada (let … in …) para dibujar el árbol */
+function cadena(decls, final) {
+  let e = final || { nodo: 'Unit' };
+  for (let i = decls.length - 1; i >= 0; i--) {
+    const d = decls[i];
+    if (d.d === 'let') e = d.pat ? { nodo: 'Match', e: d.valor, casos: [{ pat: d.pat, cuerpo: e }] } : { nodo: d.rec ? 'LetRec' : 'Let', nombre: d.nombre, valor: d.valor, cuerpo: e };
+    else if (d.d === 'type') e = { nodo: 'DeclTipo', nombre: d.nombre, cuerpo: e };
+    else if (d.d === 'effect') e = { nodo: 'DeclEfecto', nombre: d.nombre, cuerpo: e };
+    else if (d.d === 'modtype') e = { nodo: 'DeclInterfaz', nombre: d.nombre, cuerpo: e };
+    else if (d.d === 'module') e = { nodo: 'Modulo', nombre: d.nombre, interno: cadena(d.decls, { nodo: 'Fin' }), cuerpo: e };
+  }
+  return e;
+}
+function aNodo(e) {
+  const n = (l, k, c) => ({ l, k, c: c || [] });
+  switch (e.nodo) {
+    case 'Num': return n('Num ' + e.n, 'lit');
+    case 'Bool': return n('Bool ' + e.b, 'lit');
+    case 'Str': return n('Str ' + JSON.stringify(e.s), 'lit');
+    case 'Unit': return n('Unit', 'lit');
+    case 'Nil': return n('Nil', 'lit');
+    case 'Fin': return n('fin', 'lit');
+    case 'Var': return n('Var ' + e.nombre, 'var');
+    case 'Path': return n('Var ' + e.ruta.join('.') + '.' + e.nombre, 'var');
+    case 'Op': return n('Op ' + e.op, 'op', [aNodo(e.izq), aNodo(e.der)]);
+    case 'Not': return n('Not', 'op', [aNodo(e.e)]);
+    case 'Neg': return n('Neg', 'op', [aNodo(e.e)]);
+    case 'If': return n('If', 'ctrl', [aNodo(e.cond), aNodo(e.entonces), aNodo(e.sino)]);
+    case 'Let': return n('Let ' + e.nombre, 'lig', [aNodo(e.valor), aNodo(e.cuerpo)]);
+    case 'LetRec': return n('LetRec ' + e.nombre, 'lig', [aNodo(e.valor), aNodo(e.cuerpo)]);
+    case 'Fun': return n('Fun ' + e.param, 'lig', [aNodo(e.cuerpo)]);
+    case 'App': return n('App', 'app', [aNodo(e.fn), aNodo(e.arg)]);
+    case 'Cons': return n('Cons', 'op', [aNodo(e.cabeza), aNodo(e.cola)]);
+    case 'Tupla': return n('Tupla', 'op', e.items.map(aNodo));
+    case 'Match': return n('Match', 'ctrl', [aNodo(e.e)].concat(e.casos.map(c => n('caso ' + mostrarPat(c.pat), 'ctrl', [aNodo(c.cuerpo)]))));
+    case 'Con': return n('Con ' + e.nombre, 'op', e.arg ? [aNodo(e.arg)] : []);
+    case 'Rec': return n('Rec', 'op', e.campos.map(c => n(c.n + ' =', 'op', [aNodo(c.e)])));
+    case 'Campo': return n('Campo .' + e.campo, 'op', [aNodo(e.e)]);
+    case 'Ref': return n('Ref', 'ef', [aNodo(e.e)]);
+    case 'Deref': return n('Deref', 'ef', [aNodo(e.e)]);
+    case 'Asig': return n('Asig', 'ef', [aNodo(e.izq), aNodo(e.der)]);
+    case 'Seq': return n('Seq', 'ef', [aNodo(e.izq), aNodo(e.der)]);
+    case 'Anot': return n('Anot', 'op', [aNodo(e.e)]);
+    case 'Perform': return n('Perform ' + e.eff, 'ef', [aNodo(e.arg)]);
+    case 'Handle': return n('Handle', 'ef', [aNodo(e.e)].concat(e.ret ? [n('return ' + e.ret.param, 'ef', [aNodo(e.ret.cuerpo)])] : [], e.ops.map(o => n(o.eff + ' ' + o.param + ' ' + o.k, 'ef', [aNodo(o.cuerpo)]))));
+    case 'DeclTipo': return n('Type ' + e.nombre, 'decl', [aNodo(e.cuerpo)]);
+    case 'DeclEfecto': return n('Effect ' + e.nombre, 'decl', [aNodo(e.cuerpo)]);
+    case 'DeclInterfaz': return n('ModType ' + e.nombre, 'decl', [aNodo(e.cuerpo)]);
+    case 'Modulo': return n('Module ' + e.nombre, 'decl', [aNodo(e.interno), aNodo(e.cuerpo)]);
+  }
+  return n(e.nodo, 'op');
+}
+function contarNodos(n) { return 1 + n.c.reduce((a, x) => a + contarNodos(x), 0); }
+function profundidad(n) { return 1 + n.c.reduce((a, x) => Math.max(a, profundidad(x)), 0); }
+const escSvg = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/* SVG del árbol: prof = nivel máximo a mostrar (los nodos plegados llevan «⊞» y la cantidad que esconden) */
+function arbolSVG(ast, prof, pref) {
+  pref = pref || 'ar-';
+  const raiz = aNodo(ast);
+  const ancho = (n) => Math.max(34, n.l.length * 7.4 + 16);
+  function medir(n, d) {
+    n.plegado = d >= prof && n.c.length > 0;
+    n.oculto = n.plegado ? contarNodos(n) - 1 : 0;
+    const hijos = n.plegado ? [] : n.c;
+    hijos.forEach(h => medir(h, d + 1));
+    n.vis = hijos;
+    n.w0 = ancho(n) + (n.plegado ? 34 : 0);
+    n.w = Math.max(n.w0, hijos.reduce((a, h) => a + h.w, 0) + 10 * Math.max(0, hijos.length - 1));
+  }
+  medir(raiz, 0);
+  const NIV = 46; let maxY = 0; const nodos = []; const aristas = [];
+  function ubicar(n, x0, d) {
+    n.y = 18 + d * NIV; maxY = Math.max(maxY, n.y);
+    let x = x0 + (n.w - n.vis.reduce((a, h) => a + h.w, 0) - 10 * Math.max(0, n.vis.length - 1)) / 2;
+    n.vis.forEach(h => { ubicar(h, x, d + 1); x += h.w + 10; });
+    n.x = n.vis.length ? (n.vis[0].x + n.vis[n.vis.length - 1].x) / 2 : x0 + n.w / 2;
+    nodos.push(n); n.vis.forEach(h => aristas.push([n, h]));
+  }
+  ubicar(raiz, 0, 0);
+  const W = Math.ceil(raiz.w) + 8, H = maxY + 30;
+  let s = '<svg viewBox="-4 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Árbol de sintaxis abstracta del programa, con ' + contarNodos(raiz) + ' nodos" xmlns="http://www.w3.org/2000/svg">';
+  for (const [a, b] of aristas) s += '<path class="' + pref + 'ar" d="M' + a.x.toFixed(1) + ' ' + (a.y + 12) + ' L' + b.x.toFixed(1) + ' ' + (b.y - 12) + '"/>';
+  for (const n of nodos) {
+    const w = ancho(n);
+    s += '<g class="' + pref + 'n ' + pref + 'k-' + n.k + (n.plegado ? ' ' + pref + 'pl' : '') + '"><rect x="' + (n.x - w / 2).toFixed(1) + '" y="' + (n.y - 12) + '" width="' + w.toFixed(1) + '" height="24" rx="6"/><text x="' + n.x.toFixed(1) + '" y="' + (n.y + 4) + '" text-anchor="middle">' + escSvg(n.l) + '</text>';
+    if (n.plegado) s += '<text class="' + pref + 'mas" x="' + (n.x + w / 2 + 17).toFixed(1) + '" y="' + (n.y + 4) + '" text-anchor="middle">+' + n.oculto + '</text>';
+    s += '</g>';
+  }
+  return s + '</svg>';
+}
+
+/* ---- Programa completo ---- */
+const PRELUDIO = `let rec map f xs =
+  match xs with
+  | [] -> []
+  | x :: resto -> f x :: map f resto
+
+let rec filter p xs =
+  match xs with
+  | [] -> []
+  | x :: resto -> if p x then x :: filter p resto else filter p resto
+
+let rec fold f acc xs =
+  match xs with
+  | [] -> acc
+  | x :: resto -> fold f (f acc x) resto
+
+let rec tomar k xs =
+  if k <= 0 then [] else
+  match xs with
+  | [] -> []
+  | x :: resto -> x :: tomar (k - 1) resto
+`;
+
+function tipoDePrim(txt) {
+  // analiza una cadena de tipo con el mismo analizador, vía un programa mínimo
+  const ctx = nuevoCtx();
+  const r = analizar('let _x : ' + txt + ' = _x', {});
+  return r.decls[0].valor.tipo; // el tipo sintáctico de la anotación
+}
+
+function preparar(salida, estado) {
+  const prims = crearPrims(salida);
+  // tipos de las primitivas: se elaboran con un contexto compartido
+  const ctx = nuevoCtx(); let G = null; let env = null;
+  for (const nombre of Object.keys(prims)) {
+    const p = prims[nombre];
+    const te = tipoDePrim(p.tipo);
+    // elabora el tipo sintáctico a un esquema
+    const tv = new Map();
+    const conv = (x) => {
+      switch (x.k) {
+        case 'var': if (!tv.has(x.n)) tv.set(x.n, T.v(1)); return tv.get(x.n);
+        case 'fun': return tFun(conv(x.a), conv(x.b));
+        case 'tup': return tTup(x.items.map(conv));
+        case 'con': return T.c(x.n, x.args.map(conv));
+      }
+    };
+    const t = conv(te);
+    G = extiende(G, nombre, generaliza(t, 0));
+    env = { n: nombre, v: p, p: env, base: true };
+  }
+  const base = { ctx, G };
+  // preludio escrito en Ceiba
+  const pr = analizar(PRELUDIO, {});
+  const inf = inferirPrograma({ decls: pr.decls, final: null }, base);
+  let envP = env;
+  for (const d of pr.decls) {
+    const v = ejecutarExpr({ nodo: 'LetRec', nombre: d.nombre, valor: d.valor, cuerpo: { nodo: 'Var', nombre: d.nombre } }, envP, estado);
+    envP = { n: d.nombre, v, p: envP, base: true };
+  }
+  return { G: inf.G, ctx: inf.ctx, env: envP };
+}
+
+function evalDecls(decls, env, estado, registro) {
+  for (const d of decls) {
+    const envAntes = env;
+    if (d.d === 'let') {
+      if (d.pat) {
+        const v = ejecutarExpr(d.valor, env, estado);
+        const e2 = matchPat(d.pat, v, env);
+        if (e2 === null) fallo('Error: el patrón de «let» no acepta el valor ' + fmtValor(v));
+        for (const nm of varsPat(d.pat)) { const val = buscaEnv(e2, nm); env = { n: nm, v: val, p: env }; if (registro) registro.push({ nombre: nm, valor: val }); }
+      } else {
+        const expr = d.rec ? { nodo: 'LetRec', nombre: d.nombre, valor: d.valor, cuerpo: { nodo: 'Var', nombre: d.nombre } } : d.valor;
+        const v = ejecutarExpr(expr, env, estado);
+        env = { n: d.nombre, v, p: env };
+        if (registro) registro.push({ nombre: d.nombre, valor: v, antes: envAntes });
+      }
+    } else if (d.d === 'module') {
+      const interno = evalDecls(d.decls, env, estado, null);
+      const campos = new Map(); const vistos = new Set();
+      for (let f = interno; f && f !== env; f = f.p) if (!vistos.has(f.n)) { vistos.add(f.n); campos.set(f.n, f.v); }
+      let final = campos;
+      if (d.sig) {
+        const sg = estado.sigs.get(d.sig); final = new Map();
+        for (const s of sg.specs) if (s.k === 'val') final.set(s.nombre, campos.get(s.nombre));
+      }
+      env = { n: d.nombre, v: { tag: 'mod', campos: final }, p: env };
+      if (registro) registro.push({ nombre: d.nombre, modulo: true, valor: env.v });
+    } else if (d.d === 'modtype') estado.sigs.set(d.nombre, d);
+  }
+  return env;
+}
+
+/* Ejecuta un programa de Ceiba. opciones: { higiene: true|false } */
+function ejecutar(src, opciones) {
+  opciones = opciones || {};
+  const salida = []; const estado = { pasos: 0, sigs: new Map() };
+  const r = { ok: false, salida, expansiones: [], pasos: 0 };
+  let prog;
+  try {
+    prog = analizar(src, { higiene: opciones.higiene !== false });
+  } catch (e) { if (e instanceof CeibaError) { r.error = e.message; r.fase = 'sintaxis'; return r; } throw e; }
+  r.expansiones = prog.expansiones;
+  r.ast = cadena(prog.decls, prog.final);
+  r.nodos = contarNodos(aNodo(r.ast));
+  let base;
+  try {
+    base = preparar(salida, estado); salida.length = 0; estado.pasos = 0;
+    const inf = inferirPrograma(prog, base);
+    r.tipos = inf.decls.map(d => d.modulo ? { nombre: d.modulo, modulo: true, mod: d.mod } : { nombre: d.nombre, tipo: esquemaStr(d.esq) });
+    if (inf.tipoFinal) { const esq = expansivo(prog.final) ? { vars: [], tipo: inf.tipoFinal } : generaliza(inf.tipoFinal, 0); r.tipo = esquemaStr(esq); } else r.tipo = null;
+  } catch (e) { if (e instanceof CeibaError) { r.error = e.message; r.fase = e.fase === 'tipo' ? 'tipo' : 'ejecucion'; return r; } throw e; }
+  try {
+    const registro = [];
+    const env = evalDecls(prog.decls, base.env, estado, registro);
+    r.decls = registro.map((d, i) => {
+      const t = r.tipos.filter(x => x.nombre === d.nombre);
+      const ti = t.length ? t[0] : null;
+      return { nombre: d.nombre, modulo: !!d.modulo, tipo: ti ? (ti.modulo ? 'módulo' : ti.tipo) : '', valor: fmtValor(d.valor), raw: d.valor, antes: d.antes };
+    });
+    // tipos por orden de declaración (por si un nombre se redefine)
+    const lets = r.tipos.filter(x => !x.modulo);
+    let j = 0; r.decls.forEach(d => { if (!d.modulo) { const t = lets[j++]; if (t && t.nombre === d.nombre) d.tipo = t.tipo; } });
+    if (prog.final) { r.raw = ejecutarExpr(prog.final, env, estado); r.valor = fmtValor(r.raw); }
+    else { r.valor = null; }
+    r.ok = true;
+  } catch (e) { if (e instanceof CeibaError) { r.error = e.message; r.fase = 'ejecucion'; } else throw e; }
+  r.pasos = estado.pasos;
+  return r;
+}
+
+/* Marcos del entorno de una clausura (sin los nombres del sistema), de dentro hacia fuera */
+function marcosDe(v, antes) {
+  const out = [];
+  if (!v || v.tag !== 'fun') return out;
+  const parar = new Set(); for (let f = antes; f; f = f.p) parar.add(f);
+  for (let f = v.env; f; f = f.p) { if (f.base || parar.has(f)) break; out.push({ nombre: f.n, valor: fmtValor(f.v), raw: f.v, marco: f }); }
+  return out;
+}
+
+return { ejecutar, arbolSVG, mostrarExpr, fmtValor, marcosDe, analizar, expandirMacro, CeibaError, aNodo, contarNodos, profundidad, cadena };
+
+})();
+
+  const $=s=>document.querySelector('[id="01-lab-1"] '+s);
+  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const EJ=[{"n": "primos.ceiba (con match)", "s": "-- primos.ceiba, versión 1.0\nlet rec filter p xs =\n  match xs with\n  | [] -> []\n  | x :: resto -> if p x then x :: filter p resto else filter p resto\n\nlet rec rango a b =\n  if a > b then [] else a :: rango (a + 1) b\n\nlet es_primo n =\n  let rec sin_divisor d =\n    if d * d > n then true\n    else if n % d == 0 then false\n    else sin_divisor (d + 1)\n  in n >= 2 && sin_divisor 2\n\nfilter es_primo (rango 1 30)\n"}, {"n": "Precedencia: 1 - 2 * 3 - 4", "s": "1 - 2 * 3 - 4\n"}, {"n": "Asociatividad: 1 - 2 - 3", "s": "1 - 2 - 3\n"}, {"n": "Inferencia: componer", "s": "let componer f g x = f (g x)\n\ncomponer\n"}, {"n": "Polimorfismo de let: id en dos tipos", "s": "let id x = x\n\n(id 3, id true)\n"}, {"n": "Error de tipo: un entero como condición", "s": "let n = 5\n\nif n then 1 else 2\n"}, {"n": "Error de tipo: x x", "s": "fun x -> x x\n"}, {"n": "Alcance estático: el 11 del capítulo 4", "s": "let x = 1 in\nlet f = fun y -> x + y in\nlet x = 100 in\nf 10\n"}, {"n": "Contador con ref y clausura", "s": "let crear_contador () =\n  let c = ref 0 in\n  fun () -> c := !c + 1; !c\n\nlet contar = crear_contador ()\nlet a = contar ()\nlet b = contar ()\n\n(a, b, contar ())\n"}, {"n": "Tipos algebraicos y match", "s": "type forma = Circulo of int | Rect of int * int\n\nlet area f =\n  match f with\n  | Circulo r -> 3 * r * r\n  | Rect (a, b) -> a * b\n\nmap area [Circulo 2, Rect (3, 4)]\n"}, {"n": "Objeto: registro de clausuras", "s": "type contador = { subir : unit -> unit, leer : unit -> int }\n\nlet crear () =\n  let n = ref 0 in\n  { subir = fun () -> n := !n + 1,\n    leer = fun () -> !n }\n\nlet a = crear ()\nlet b = crear ()\nlet _ = a.subir ()\nlet _ = a.subir ()\nlet _ = b.subir ()\n\n(a.leer (), b.leer ())\n"}, {"n": "Efectos: un generador con handle", "s": "effect Yield : int -> unit\n\nlet rec contar_hasta n i =\n  if i > n then () else (perform Yield i; contar_hasta n (i + 1))\n\nhandle contar_hasta 5 1 with\n| return _ -> []\n| Yield x k -> x :: k ()\n"}, {"n": "callcc: salida anticipada", "s": "let primer_negativo xs =\n  callcc (fun salir ->\n    let rec ir ys =\n      match ys with\n      | [] -> 0\n      | y :: resto -> if y < 0 then salir y else ir resto\n    in ir xs)\n\nprimer_negativo [3, 5, -2, 7]\n"}, {"n": "Dos procesos y un canal", "s": "let c = canal ()\n\nlet productor () =\n  let rec ir n = if n > 3 then () else (enviar c n; ir (n + 1)) in\n  ir 1\n\nlet _ = spawn productor\n\nlet rec sumar k acc =\n  if k == 0 then acc else sumar (k - 1) (acc + recibir c)\n\nsumar 3 0\n"}, {"n": "Módulo con tipo abstracto", "s": "module type PILA = sig\n  type 'a t\n  val vacia : 'a t\n  val apilar : 'a -> 'a t -> 'a t\n  val cima : 'a t -> 'a\nend\n\nmodule Pila : PILA = struct\n  type 'a t = 'a list\n  let vacia = []\n  let apilar x p = x :: p\n  let cima p = cabeza p\nend\n\nPila.cima (Pila.apilar 3 (Pila.apilar 4 Pila.vacia))\n"}, {"n": "Macro higiénica: por_dos", "s": "macro por_dos e = let n = 2 in n * e\n\nlet n = 10 in\npor_dos (n + 1)\n"}, {"n": "Ceiba 1.0 de punta a punta", "s": "-- Macro, módulo con interfaz, efecto y valor final en un solo programa\nmacro por_dos e = let n = 2 in n * e\n\nmodule type CONTADOR = sig\n  type t\n  val crear : unit -> t\n  val subir : t -> unit\n  val leer : t -> int\nend\n\nmodule Contador : CONTADOR = struct\n  type t = int ref\n  let crear () = ref 0\n  let subir c = c := !c + 1\n  let leer c = !c\nend\n\neffect Aviso : string -> unit\n\nlet trabajar () =\n  let c = Contador.crear () in\n  Contador.subir c;\n  Contador.subir c;\n  perform Aviso \"dos veces\";\n  por_dos (Contador.leer c)\n\nhandle trabajar () with\n| return v -> v\n| Aviso msg k -> imprimir msg; k ()\n"}];
+  const sel=$('#c1l1-ej');
+  EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e.n;sel.appendChild(o);});
+  let temporizador=null;
+  function etapas(vals){
+    $('#c1l1-et').innerHTML=['Sintaxis','Tipos','Evaluación'].map((n,i)=>'<span class="c1l1-et '+(vals[i]===1?'si':vals[i]===-1?'no':'')+'">'+(vals[i]===1?'✓ ':vals[i]===-1?'✗ ':'· ')+n+'</span>').join('');
+  }
+  function mostrar(){
+    const src=$('#c1l1-src').value;
+    const prof=+$('#c1l1-prof').value; $('#c1l1-pv').textContent=prof;
+    const hi=$('#c1l1-hig'); const r=Ceiba.ejecutar(src,{higiene:hi?hi.checked:true});
+    const pexp=$('#c1l1-pexp');
+    $('#c1l1-arbol').innerHTML=r.ast?Ceiba.arbolSVG(r.ast,prof,'c1l1-'):'<span class="c1l1-err">No hay árbol: el programa no se pudo analizar.</span>';
+    pexp.hidden=!(r.expansiones&&r.expansiones.length);
+    $('#c1l1-exps').innerHTML=(r.expansiones||[]).map(x=>'<li>'+esc(x.uso)+' <b>⟹</b> '+esc(x.resultado)+'</li>').join('');
+    if(!r.ok){
+      const f=r.fase;
+      etapas([f==='sintaxis'?-1:1,f==='sintaxis'?0:(f==='tipo'?-1:1),f==='ejecucion'?-1:0]);
+      $('#c1l1-tipo').innerHTML=f==='tipo'?'<span class="c1l1-err">'+esc(r.error)+'</span>':'—';
+      $('#c1l1-valor').innerHTML=f==='ejecucion'?'<span class="c1l1-err">'+esc(r.error)+'</span>':'—';
+      $('#c1l1-decl').innerHTML=''; $('#c1l1-pdecl').hidden=true;
+      $('#c1l1-salida').innerHTML=r.salida&&r.salida.length?'<pre class="c1l1-mono">'+esc(r.salida.join('\n'))+'</pre>':'';
+      if(f==='sintaxis'){ $('#c1l1-out').innerHTML='<span>'+esc(r.error)+'. El analizador no llegó a construir el árbol, y sin árbol no hay tipos ni valor.</span>'; }
+      else if(f==='tipo'){ $('#c1l1-out').innerHTML='<span>'+esc(r.error)+'. El verificador rechaza el programa antes de ejecutarlo: el árbol se construyó, pero no hay valor.</span>'; }
+      else { $('#c1l1-out').innerHTML='<span>El programa tiene tipo '+esc(r.tipo||'')+' pero falla al ejecutarse: '+esc(r.error)+'</span>'; }
+      return;
+    }
+    etapas([1,1,1]);
+    $('#c1l1-tipo').textContent=r.tipo||'(el programa solo tiene definiciones)';
+    $('#c1l1-valor').textContent=r.valor===null?'—':r.valor;
+    $('#c1l1-salida').innerHTML=r.salida.length?'<h4 style="margin:6px 0 0;font:700 .78rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Salida de imprimir</h4><pre class="c1l1-mono">'+esc(r.salida.join('\n'))+'</pre>':'';
+    $('#c1l1-pdecl').hidden=!r.decls.length;
+    $('#c1l1-decl').innerHTML=r.decls.map(d=>'<tr><td>'+esc(d.nombre)+'</td><td class="t">'+esc(d.modulo?'módulo':d.tipo)+'</td><td>'+esc(d.valor.length>90?d.valor.slice(0,88)+'…':d.valor)+'</td></tr>').join('');
+    $('#c1l1-out').innerHTML='<span>El árbol tiene '+r.nodos+' nodos'+(r.expansiones.length?' (ya con '+r.expansiones.length+' expansión'+(r.expansiones.length>1?'es':'')+' de macro)':'')+'; el tipo es '+esc(r.tipo||'—')+(r.valor===null?'':' y el valor '+esc(r.valor.length>120?r.valor.slice(0,118)+'…':r.valor))+'. La máquina dio '+r.pasos+' pasos.</span>';
+  }
+  function programar(){clearTimeout(temporizador);temporizador=setTimeout(mostrar,220);}
+  function cargar(){const e=EJ[+sel.value];$('#c1l1-src').value=e.s;mostrar();}
+  sel.addEventListener('change',cargar);
+  $('#c1l1-src').addEventListener('input',programar);
+  $('#c1l1-prof').addEventListener('input',mostrar);
+  $('#c1l1-run').addEventListener('click',mostrar);
+  $('#c1l1-lim').addEventListener('click',()=>{$('#c1l1-src').value='';mostrar();$('#c1l1-src').focus();});
+  const hi=$('#c1l1-hig'); if(hi) hi.addEventListener('change',mostrar);
+  sel.value=0; cargar();
+})();
+</script>
+</body>
+</html>

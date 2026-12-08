@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ligaduras y alcance · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="ligaduras-y-alcance">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 04 DE 14</span><h1>Ligaduras, entornos y alcance</h1><p class="lede">Hasta ahora Ceiba solo calculaba con números y booleanos. En cuanto un programa puede darle un nombre a un valor, aparece la pregunta central de este capítulo: dado un nombre en medio del código, ¿a qué valor se refiere? Responderla bien exige distinguir las variables que un fragmento define de las que toma prestadas, saber qué es sustituir y qué es guardar en un entorno, y elegir entre dos reglas de alcance que dan resultados distintos con el mismo texto: 11 con una y 110 con la otra.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2><code>let</code> en Ceiba: ligar un nombre a un valor</h2><div class="prose"><p>En el <a href="03-primer-interprete.html">capítulo 3</a> Ceiba era una calculadora: cada expresión se evaluaba por sí sola y el resultado dependía solo de su texto. Pero los programas reales repiten cálculos, y repetir <code>(3 + 4) * (3 + 4)</code> es incómodo y propenso a errores. Hace falta poder escribir un cálculo una vez y darle un <b>nombre</b>.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en la libreta de cuentas de una tienda de barrio. Cada vez que alguien compra fiado, el tendero escribe una línea al final: «Marta, 12». Para saber cuánto debe Marta, no lee la libreta desde el principio: la recorre desde la <b>última línea hacia atrás</b> y se detiene en la primera que dice «Marta». Si Marta pagó y volvió a deber, manda la línea más reciente; la vieja sigue ahí, pero ya nadie la lee. Un <b>entorno</b> es esa libreta: una lista de líneas «nombre, valor» que se consulta de la más nueva a la más vieja.</p></div><div class="prose"><p>Ceiba 0.2 agrega dos construcciones al lenguaje: la <b>variable</b> (<code>Var</code>), que es solo un nombre, y la <b>expresión <code>let</code></b> (<code>Let</code>), que liga un nombre a un valor en el cuerpo de una expresión. Una <b>ligadura</b> (<i>binding</i>) es esa asociación entre un nombre y un valor; el <b>alcance</b> (<i>scope</i>) de una ligadura es la región del programa donde el nombre vale.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let x = 5 in</span>
+<span class="ln">let y = x * 2 in</span>
+<span class="ln">x + y</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se lee: «sea <code>x</code> igual a 5 en (sea <code>y</code> igual a <code>x * 2</code> en <code>x + y</code>)». Como todo en Ceiba es una expresión, el <code>let</code> también es una expresión y da un valor: este programa vale 15. Fíjate en dos cosas. Primero, <code>x * 2</code> usa el <code>x</code> ligado una línea antes. Segundo, el nombre <code>y</code> no existe fuera del <code>let</code> que lo liga: es una pregunta de alcance, y la respuesta es que <code>y</code> vale desde su <code>=</code> hasta el final de <b>su cuerpo</b>, la expresión que sigue al <code>in</code>.</p><h3>Un entorno en las reglas</h3><p>Para decir con precisión qué hace <code>let</code> hay que cambiar la forma del juicio de evaluación. En el capítulo 3 era <span class="math">e \Downarrow v</span>; ahora la evaluación de una expresión depende de <b>qué nombres están ligados</b> y a qué. Un <b>entorno</b> (<i>environment</i>) <span class="math">\rho</span> es una lista de ligaduras escrita de la más antigua a la más reciente:</p><div class="math-display">\rho \;::=\; \bullet \;\mid\; \rho,\, x \mapsto v</div><p>donde <span class="math">\bullet</span> es el entorno vacío. La <b>consulta</b> <span class="math">\rho(x)</span> devuelve el valor de la ligadura de <span class="math">x</span> más a la derecha, es decir, la más reciente, y no está definida si <span class="math">x</span> no aparece. El juicio pasa a ser <span class="math">\rho \vdash e \Downarrow v</span>, que se lee «en el entorno <span class="math">\rho</span>, la expresión <span class="math">e</span> evalúa al valor <span class="math">v</span>». Las reglas del capítulo 3 siguen valiendo con <span class="math">\rho</span> pegado a cada juicio (los entornos pasan sin tocarse a las subexpresiones), y se agregan dos:</p><div class="math-display">\dfrac{\rho(x) = v}{\rho \vdash x \Downarrow v}\;\textsf{E-Var} \qquad\qquad \dfrac{\rho \vdash e_1 \Downarrow v_1 \qquad \rho,\, x \mapsto v_1 \vdash e_2 \Downarrow v}{\rho \vdash \texttt{let } x = e_1 \texttt{ in } e_2 \Downarrow v}\;\textsf{E-Let}</div><p><code>E-Var</code> busca el nombre; <code>E-Let</code> evalúa primero el valor <span class="math">e_1</span> en el entorno de afuera y luego evalúa el cuerpo <span class="math">e_2</span> en un entorno con una ligadura más. Si <span class="math">x</span> no está en <span class="math">\rho</span>, ninguna regla aplica: el intérprete se detiene con <code>Error: variable no ligada: x</code>. La derivación de nuestro programa de arriba, con <span class="math">\rho_1 = (\bullet, x \mapsto 5)</span> y <span class="math">\rho_2 = (\rho_1, y \mapsto 10)</span>:</p><div class="math-display">\dfrac{\bullet \vdash 5 \Downarrow 5 \qquad \dfrac{\rho_1 \vdash x * 2 \Downarrow 10 \qquad \rho_2 \vdash x + y \Downarrow 15}{\rho_1 \vdash \texttt{let } y = x * 2 \texttt{ in } x + y \Downarrow 15}\;\textsf{E-Let}}{\bullet \vdash \texttt{let } x = 5 \texttt{ in let } y = x * 2 \texttt{ in } x + y \Downarrow 15}\;\textsf{E-Let}</div><p>El código, con el tipo <code>Entorno</code> fijado para todo el curso, se muestra más abajo, en la sección sobre entornos.</p></div></section>
+<section><h2>Variables libres y ligadas</h2><div class="prose"><p>En la expresión <code>let y = x in y + z</code> hay tres nombres con papeles distintos. El <code>y</code> que aparece justo después de <code>let</code> es una <b>ocurrencia ligante</b> (<i>binding occurrence</i>): crea una ligadura. El <code>y</code> de <code>y + z</code> es una <b>ocurrencia ligada</b> (<i>bound occurrence</i>): usa esa ligadura. Los nombres <code>x</code> y <code>z</code> no los liga nadie dentro de la expresión: son <b>variables libres</b> (<i>free variables</i>), y para que la expresión tenga valor, el entorno de afuera tiene que dárselas.</p></div><figure class="fig fig-esquema" id="04-diagrama-6"><div class="lienzo"><svg viewBox="0 0 700 350" style="min-width:560px" role="img" aria-label="Árbol sintáctico de let y = x in y + z. En la raíz está el nodo Let de y; su valor es Var x y su cuerpo es una suma de Var y y Var z. Una flecha azul va de Var y al nodo Let, que la liga. Var x y Var z están en naranja y marcadas como libres, porque ningún Let las liga: x es libre porque aparece en el valor, fuera del alcance de y, y z lo es porque nadie la define."><defs><marker id="c4d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c4d6-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c4d6-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c4d6-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c4d6-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c4d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><rect x="275" y="24" width="150" height="44" rx="8" class="caja" /><text x="350" y="52" class="t t-mono t-b" text-anchor="middle" >Let  y</text><path d="M310 68L160 150" class="ln" /><text x="206" y="100" class="t t-s t-m" text-anchor="end" >valor</text><path d="M390 68L500 150" class="ln" /><text x="470" y="100" class="t t-s t-m" >cuerpo</text><rect x="100" y="150" width="120" height="44" rx="8" class="c-fis" /><text x="160" y="178" class="t t-mono t-b" text-anchor="middle" >Var  x</text><rect x="440" y="150" width="120" height="44" rx="8" class="caja" /><text x="500" y="178" class="t t-mono t-b" text-anchor="middle" >Op  +</text><path d="M470 194L400 262" class="ln" /><path d="M530 194L590 262" class="ln" /><rect x="340" y="262" width="120" height="44" rx="8" class="c-red" /><text x="400" y="290" class="t t-mono t-b" text-anchor="middle" >Var  y</text><rect x="530" y="262" width="120" height="44" rx="8" class="c-fis" /><text x="590" y="290" class="t t-mono t-b" text-anchor="middle" >Var  z</text><path d="M340 284 C 250 284 240 60 273 52" class="ln s-red" marker-end="url(#c4d6-r)" style="stroke-width:2.4"/><text x="160" y="214" class="t t-b k-fis" text-anchor="middle" >libre</text><text x="160" y="232" class="t t-s t-m" text-anchor="middle" >ningún Let la liga</text><text x="590" y="326" class="t t-b k-fis" text-anchor="middle" >libre</text><text x="400" y="326" class="t t-b k-red" text-anchor="middle" >ligada por el Let</text></svg></div><figcaption><b>Quién liga a quién en <code>let y = x in y + z</code>.</b> El árbol sintáctico del <code>Let</code>: a la izquierda su valor, <code>Var x</code>; a la derecha su cuerpo, <code>Op +</code> con <code>Var y</code> y <code>Var z</code>. La flecha azul va de la ocurrencia de <code>y</code> en el cuerpo a la ligadura que la crea, en el <code>Let</code>: esa variable es ligada. <code>x</code> y <code>z</code> quedan en naranja y sin flecha de regreso, porque ningún <code>Let</code> las liga: <code>x</code> está en el valor, que se evalúa en el entorno de afuera, y el <code>Let</code> solo liga a <code>y</code> en su cuerpo. Las variables libres son <code>x</code> y <code>z</code>.</figcaption></figure><div class="prose"><p>Se define por recursión estructural el conjunto de variables libres <span class="math">\mathrm{FV}(e)</span> (<i>free variables</i>) de una expresión de Ceiba 0.2:</p></div><div class="enunciado enunciado-definicion" id="c4-def-fv"><p class="enunciado-t"><b>Definición 4.1</b> <span class="nombre">(variables libres)</span></p><div class="math-display">\begin{aligned}
+\mathrm{FV}(n) = \mathrm{FV}(b) &amp;= \emptyset\\
+\mathrm{FV}(x) &amp;= \{x\}\\
+\mathrm{FV}(e_1 \mathbin{\mathit{op}} e_2) &amp;= \mathrm{FV}(e_1) \cup \mathrm{FV}(e_2)\\
+\mathrm{FV}(\texttt{not } e) = \mathrm{FV}(-e) &amp;= \mathrm{FV}(e)\\
+\mathrm{FV}(\texttt{if } e_1 \texttt{ then } e_2 \texttt{ else } e_3) &amp;= \mathrm{FV}(e_1) \cup \mathrm{FV}(e_2) \cup \mathrm{FV}(e_3)\\
+\mathrm{FV}(\texttt{let } x = e_1 \texttt{ in } e_2) &amp;= \mathrm{FV}(e_1) \cup \big(\mathrm{FV}(e_2) \setminus \{x\}\big)
+\end{aligned}</div><p>Una expresión es <b>cerrada</b> (<i>closed</i>) si <span class="math">\mathrm{FV}(e) = \emptyset</span>. Un programa completo debe ser cerrado.</p></div><div class="prose"><p>La última línea es la única que cuenta: el <code>let</code> <b>ligó</b> a <span class="math">x</span> en el cuerpo <span class="math">e_2</span>, así que se le quita; pero no en <span class="math">e_1</span>, porque en Ceiba el <code>let</code> no es recursivo y el valor se evalúa antes de que <span class="math">x</span> exista. Por eso <code>let x = x + 1 in x</code> tiene a <code>x</code> libre: el de la derecha es otro <code>x</code>, que debe venir de afuera.</p><p>El conjunto <span class="math">\mathrm{FV}</span> sirve para saber, sin ejecutar, si un programa puede fallar con «variable no ligada». Es la primera propiedad de este curso que se demuestra sobre un análisis y no sobre una ejecución, y se prueba como el determinismo del capítulo 3, por inducción estructural:</p></div><div class="enunciado enunciado-lema" id="c4-lema-cerrado"><p class="enunciado-t"><b>Lema 4.2</b> <span class="nombre">(las variables libres están ligadas)</span></p><p>Sea <span class="math">e</span> una expresión de Ceiba 0.2 y <span class="math">\rho</span> un entorno con <span class="math">\mathrm{FV}(e) \subseteq \mathrm{dom}(\rho)</span>. Entonces la evaluación de <span class="math">e</span> en <span class="math">\rho</span> nunca se detiene con «variable no ligada».</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c4-lema-cerrado">Lema 4.2</a></summary><p>Por inducción en la estructura de <span class="math">e</span>. Si <span class="math">e</span> es un número o un booleano no consulta el entorno. Si <span class="math">e = x</span>, entonces <span class="math">x \in \mathrm{FV}(e) \subseteq \mathrm{dom}(\rho)</span>, así que <span class="math">\rho(x)</span> existe. Si <span class="math">e</span> es una operación, un <code>not</code>, un <code>-</code> o un <code>if</code>, cada subexpresión <span class="math">e_i</span> cumple <span class="math">\mathrm{FV}(e_i) \subseteq \mathrm{FV}(e) \subseteq \mathrm{dom}(\rho)</span> y se evalúa en el mismo <span class="math">\rho</span>, y la hipótesis de inducción da el resultado para cada una. Queda <span class="math">e = \texttt{let } x = e_1 \texttt{ in } e_2</span>. Para <span class="math">e_1</span> se razona igual, con <span class="math">\mathrm{FV}(e_1) \subseteq \mathrm{FV}(e) \subseteq \mathrm{dom}(\rho)</span>; sea <span class="math">v_1</span> su valor (si <span class="math">e_1</span> se detiene con otro error, como una división por cero, la evaluación de <span class="math">e</span> termina ahí y no con «variable no ligada»; y en Ceiba 0.2 toda evaluación termina, porque la recursión es estructural). El cuerpo se evalúa en <span class="math">\rho' = (\rho, x \mapsto v_1)</span>, con <span class="math">\mathrm{dom}(\rho') = \mathrm{dom}(\rho) \cup \{x\}</span>. Todo <span class="math">y \in \mathrm{FV}(e_2)</span> o es <span class="math">x</span>, que está en <span class="math">\mathrm{dom}(\rho')</span>, o está en <span class="math">\mathrm{FV}(e_2) \setminus \{x\} \subseteq \mathrm{FV}(e) \subseteq \mathrm{dom}(\rho) \subseteq \mathrm{dom}(\rho')</span>. Así <span class="math">\mathrm{FV}(e_2) \subseteq \mathrm{dom}(\rho')</span> y la hipótesis de inducción para <span class="math">e_2</span> termina el caso. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Un editor puede calcular <span class="math">\mathrm{FV}</span> antes de ejecutar y marcar en rojo los nombres sin ligar: es un error que se detecta <b>sin correr el programa</b>, la idea central del capítulo 9.</p></div></section>
+<section><h2>Sustitución y la captura de variables</h2><div class="prose"><p>Hay dos maneras de explicar qué hace <code>let</code>. La que dimos, con entornos, guarda las ligaduras aparte. La otra, más antigua y más cercana al álgebra del colegio, <b>reemplaza</b>: para evaluar <code>let x = 5 in x + x</code>, se evalúa 5, se sustituye cada <code>x</code> del cuerpo por 5 y se evalúa <code>5 + 5</code>. La <b>sustitución</b> (<i>substitution</i>) <span class="math">e[x := v]</span> reemplaza las ocurrencias <b>libres</b> de <span class="math">x</span> en <span class="math">e</span> por <span class="math">v</span>:</p><div class="math-display">\begin{aligned}
+x[x := v] &amp;= v \qquad\qquad y[x := v] = y \quad (y \neq x)\\
+n[x := v] &amp;= n \qquad\qquad (e_1 \mathbin{\mathit{op}} e_2)[x := v] = e_1[x := v] \mathbin{\mathit{op}} e_2[x := v]\\
+(\texttt{let } y = e_1 \texttt{ in } e_2)[x := v] &amp;= \texttt{let } y = e_1[x := v] \texttt{ in } \begin{cases} e_2 &amp; \text{si } y = x\\ e_2[x := v] &amp; \text{si } y \neq x\end{cases}
+\end{aligned}</div><p>(<code>not</code>, <code>-</code> e <code>if</code> se reparten como la operación). La última ecuación es la que importa: si el <code>let</code> interior vuelve a ligar el mismo nombre, el cuerpo <b>no se toca</b>, porque ahí ya no es la misma <span class="math">x</span>. La regla de evaluación con sustitución reemplaza a <code>E-Let</code> y no necesita entorno:</p><div class="math-display">\dfrac{e_1 \Downarrow v_1 \qquad e_2[x := v_1] \Downarrow v}{\texttt{let } x = e_1 \texttt{ in } e_2 \Downarrow v}\;\textsf{E-Let-Sust}</div><p>En Ceiba 0.2 todos los valores son números o booleanos, que no tienen variables libres, y la sustitución es inofensiva. El peligro aparece cuando lo que se sustituye es una <b>expresión con variables libres</b>, cosa que ocurre en cuanto hay funciones (capítulo 5) o evaluación por nombre (capítulo 8). Mira el ejemplo clásico, sustituyendo <span class="math">x</span> por la expresión <code>y + 1</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">(let y = 7 in x + y)[x := y + 1]</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Si se aplica la ecuación del <code>let</code> sin cuidado, queda <code>let y = 7 in (y + 1) + y</code>, que vale 15. Pero el <code>y</code> de <code>y + 1</code> era una variable <b>libre</b>, que venía de afuera; al meterla dentro del <code>let y</code>, el <code>let</code> la <b>capturó</b> y ahora se refiere al 7. La <b>captura de variables</b> (<i>variable capture</i>) cambia el significado de una expresión sin que nadie lo haya pedido. La corrección es renombrar la variable ligante a un nombre fresco antes de sustituir: <code>let z = 7 in (y + 1) + z</code>, donde <code>y</code> sigue libre. Renombrar una variable ligada no cambia lo que significa una expresión, y ese principio, la <b>conversión α</b> (<i>α-conversion</i>), se formaliza en el <a href="06-calculo-lambda.html">capítulo 6</a>. Por ahora basta recordar la condición: sustituir solo es seguro si el nombre ligante no aparece libre en lo que se sustituye.</p><p>La sustitución y el entorno no son rivales: describen lo mismo. Con valores cerrados, ambas reglas dan el mismo resultado. Sea <span class="math">e[\rho]</span> el resultado de sustituir <b>a la vez</b> en <span class="math">e</span> todas las ligaduras de <span class="math">\rho</span>.</p></div><div class="enunciado enunciado-teorema" id="c4-teo-equiv"><p class="enunciado-t"><b>Teorema 4.3</b> <span class="nombre">(el entorno es una sustitución perezosa)</span></p><p>Sea <span class="math">e</span> una expresión de Ceiba 0.2 y <span class="math">\rho</span> un entorno cuyos valores son todos constantes (números o booleanos). Entonces <span class="math">\rho \vdash e \Downarrow v</span> si y solo si <span class="math">e[\rho] \Downarrow v</span> con las reglas de sustitución.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c4-teo-equiv">Teorema 4.3</a></summary><p>Por inducción en <span class="math">e</span>, aprovechando que la evaluación es determinista (capítulo 3), de modo que basta probar que en cada caso las dos evaluaciones dan el mismo valor o fallan las dos. Si <span class="math">e</span> es constante, <span class="math">e[\rho] = e</span> y ambas dan <span class="math">e</span>. Si <span class="math">e = x</span> con <span class="math">x \in \mathrm{dom}(\rho)</span> y <span class="math">\rho(x) = c</span>, entonces <span class="math">e[\rho] = c</span>, que evalúa a <span class="math">c</span>; si <span class="math">x \notin \mathrm{dom}(\rho)</span>, <span class="math">e[\rho] = x</span>, y ni una ni la otra tienen regla (las dos dan «variable no ligada»). Las operaciones, <code>not</code>, <code>-</code> y <code>if</code> se reducen a sus subexpresiones, porque <span class="math">(e_1 \mathbin{\mathit{op}} e_2)[\rho] = e_1[\rho] \mathbin{\mathit{op}} e_2[\rho]</span> y la hipótesis de inducción da el mismo valor para cada una. Falta <span class="math">e = \texttt{let } y = e_1 \texttt{ in } e_2</span>. Por definición, <span class="math">e[\rho] = \texttt{let } y = e_1[\rho] \texttt{ in } e_2[\rho \setminus y]</span>, donde <span class="math">\rho \setminus y</span> quita de <span class="math">\rho</span> la ligadura de <span class="math">y</span> (el cuerpo no se toca en <span class="math">y</span>, como dice la ecuación de arriba). Por inducción, <span class="math">\rho \vdash e_1 \Downarrow v_1</span> si y solo si <span class="math">e_1[\rho] \Downarrow v_1</span>. Con el entorno, el cuerpo se evalúa en <span class="math">\rho' = (\rho, y \mapsto v_1)</span>, y por inducción en <span class="math">e_2</span> eso equivale a <span class="math">e_2[\rho'] \Downarrow v</span>. Pero <span class="math">e_2[\rho'] = \big(e_2[\rho \setminus y]\big)[y := v_1]</span>: primero se sustituye lo de <span class="math">\rho</span> menos <span class="math">y</span> y luego <span class="math">y</span> por <span class="math">v_1</span>, y como todos los valores son constantes, el orden no importa y no puede haber captura. Esa es exactamente la premisa de la regla <code>E-Let-Sust</code> para <span class="math">e[\rho]</span>, que da el mismo <span class="math">v</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Con <span class="math">\rho = \bullet</span> el teorema dice que, para programas cerrados, las dos semánticas coinciden. La ventaja del entorno es de costo, y es una ventaja precisa: evita <b>copiar el cuerpo</b>. Sustituir recorre y reconstruye todo el cuerpo en cada <code>let</code>, y con <span class="math">n</span> <code>let</code> anidados es del orden de <span class="math">n^2</span> visitas; el entorno agrega un marco en tiempo constante y no toca el cuerpo. La búsqueda no desaparece: la cadena de marcos es lineal y consultar un nombre puede recorrer hasta <span class="math">n</span> marcos, de modo que el entorno evita copiar, no buscar (los índices de De Bruijn, al final del capítulo, son la manera de que un compilador la convierta en un salto fijo). Por eso se llama «sustituir de manera perezosa»: se anota la sustitución y se aplica solo a los nombres que de verdad se consultan.</p></div></section>
+<section><h2>Entornos: sustituir de manera perezosa</h2><div class="prose"><p>Un entorno se implementa, en todo el curso, como una <b>lista enlazada de marcos</b> (<i>frames</i>): cada <code>let</code> crea un marco con su nombre, su valor y un puntero al marco anterior, que es su <b>padre</b>. El entorno activo es un puntero al marco más reciente, y la consulta recorre los padres hasta encontrar el nombre. Los tipos son los del intérprete de referencia del curso:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Entorno = { nombre: string; valor: Valor; padre: Entorno } | null; // null: entorno vacío</span>
+<span class="ln"></span>
+<span class="ln">function buscar(entorno: Entorno, nombre: string): Valor {</span>
+<span class="ln">  for (let m = entorno; m !== null; m = m.padre) {</span>
+<span class="ln">    if (m.nombre === nombre) return m.valor;     // gana el marco más reciente</span>
+<span class="ln">  }</span>
+<span class="ln">  throw new Error("Error: variable no ligada: " + nombre);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function evaluar(e: Expr, entorno: Entorno): Valor {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": return e.n;</span>
+<span class="ln">    case "Var": return buscar(entorno, e.nombre);</span>
+<span class="ln">    case "Let": {</span>
+<span class="ln">      const v = evaluar(e.valor, entorno);  // valor: entorno de afuera</span>
+<span class="ln">      const marco: Entorno = { nombre: e.nombre, valor: v, padre: entorno };</span>
+<span class="ln">      return evaluar(e.cuerpo, marco);  // cuerpo: un marco más</span>
+<span class="ln">    }</span>
+<span class="ln">    /* Bool, Op, Not, Neg e If, como en el capítulo 3, pasando `entorno` a las subexpresiones */</span>
+<span class="ln">    default: throw new Error("Ceiba 0.2 todavía no tiene " + e.nodo);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 22 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Fíjate en lo que <b>no</b> pasa: ningún marco se modifica. <code>Let</code> no cambia el entorno de afuera; crea un marco nuevo que apunta a él. Cuando el cuerpo termina, <code>evaluar</code> devuelve el valor y el entorno de afuera sigue exactamente como estaba, sin que nadie tenga que «deshacer» nada. Es una estructura de datos <b>persistente</b> (<i>persistent data structure</i>): los entornos viejos siguen existiendo y pueden compartirse.</p></div><figure class="fig fig-esquema" id="04-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 320" style="min-width:760px" role="img" aria-label="Lista de marcos del entorno al evaluar x + y en let x = 1 in let y = 2 in let x = 3 in x + y. De izquierda a derecha, del más reciente al más antiguo: x igual a 3 (marco 3), y igual a 2 (marco 2), x igual a 1 (marco 1, oculto) y el entorno vacío. Buscar x se detiene en el marco 3 y da 3; buscar y salta el marco 3 y lo encuentra en el 2."><defs><marker id="c4d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c4d1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c4d1-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c4d1-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c4d1-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c4d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="30" y="28" class="t t-mono t-b" >let x = 1 in let y = 2 in let x = 3 in x + y</text><text x="60" y="86" class="t t-xs t-m" >entorno activo</text><path d="M130 92L130 108" class="ln s-red" marker-end="url(#c4d1-r)" /><rect x="60" y="110" width="140" height="58" rx="8" class="c-red" /><text x="68" y="104" class="t t-xs t-mono t-m" >#3</text><text x="130.0" y="134" class="t t-b t-mono" text-anchor="middle" >x</text><text x="130.0" y="154" class="t t-mono" text-anchor="middle" >3</text><rect x="290" y="110" width="140" height="58" rx="8" class="caja" /><text x="298" y="104" class="t t-xs t-mono t-m" >#2</text><text x="360.0" y="134" class="t t-b t-mono" text-anchor="middle" >y</text><text x="360.0" y="154" class="t t-mono" text-anchor="middle" >2</text><rect x="520" y="110" width="140" height="58" rx="8" class="caja" style="stroke-dasharray:5 4"/><text x="528" y="104" class="t t-xs t-mono t-m" >#1</text><text x="590.0" y="134" class="t t-b t-mono" text-anchor="middle" style="opacity:.55">x</text><text x="590.0" y="154" class="t t-mono" text-anchor="middle" style="opacity:.55">1</text><rect x="760" y="118" width="56" height="42" rx="8" class="caja" style="stroke-dasharray:4 3"/><text x="788.0" y="145.0" class="t t-b t-m" text-anchor="middle" >∅</text><path d="M200 139L287 139" class="ln" marker-end="url(#c4d1-m)" /><path d="M430 139L517 139" class="ln" marker-end="url(#c4d1-m)" /><path d="M660 139L757 139" class="ln" marker-end="url(#c4d1-m)" /><text x="590" y="196" class="t t-s t-m" text-anchor="middle" >oculto: ya hay un x más cerca</text><path d="M130 222L130 172" class="ln s-enl" marker-end="url(#c4d1-e)" /><text x="130" y="242" class="t t-b t-mono k-enl" text-anchor="middle" >buscar x → 3</text><text x="130" y="260" class="t t-s t-m" text-anchor="middle" >se detiene en el primer marco</text><path d="M150 285 C 250 285 360 262 360 174" class="ln s-enl" marker-end="url(#c4d1-e)" /><text x="160" y="306" class="t t-b t-mono k-enl" >buscar y → 2: salta el marco #3</text></svg></div><figcaption><b>El entorno como lista de marcos.</b> El programa <code>let x = 1 in let y = 2 in let x = 3 in x + y</code>, en el instante de evaluar <code>x + y</code>. De izquierda a derecha, del marco más reciente al más antiguo: <code>x = 3</code> (#3), <code>y = 2</code> (#2), <code>x = 1</code> (#1) y el entorno vacío ∅. Una flecha va de cada marco a su padre. Para <code>x</code> la búsqueda se detiene en el primer marco (#3) y da 3; el <code>x = 1</code> sigue ahí, pero está oculto. Para <code>y</code> se salta el marco #3 y se encuentra en el #2. El resultado es 5.</figcaption></figure><figure class="fig fig-comparacion" id="04-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 330" style="min-width:760px" role="img" aria-label="Dos columnas que evalúan let x = 5 in let y = x * 2 in x + y. A la izquierda, la sustitución reescribe el programa en cuatro pasos: el programa original, let y = 5 * 2 in 5 + y, 5 + 10 y 15. A la derecha, el entorno deja el programa intacto y crece: vacío, x igual a 5, x igual a 5 e y igual a 10, y al final x + y consulta los dos y da 15."><defs><marker id="c4d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c4d2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c4d2-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c4d2-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c4d2-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c4d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="30" y="34" class="t t-b" >Sustitución: el programa se reescribe</text><text x="470" y="34" class="t t-b" >Entorno: el programa no cambia</text><rect x="20" y="56" width="410" height="54" rx="8" class="caja" /><text x="36" y="80" class="t t-mono t-b" >let x = 5 in let y = x * 2 in x + y</text><text x="36" y="99" class="t t-s t-m" >se copia el programa</text><rect x="470" y="56" width="410" height="54" rx="8" class="caja" /><text x="486" y="80" class="t t-mono t-b" >ρ = ∅</text><text x="486" y="99" class="t t-s t-m" >programa sin tocar</text><path d="M225 110L225 122" class="ln" marker-end="url(#c4d2-m)" /><path d="M675 110L675 122" class="ln" marker-end="url(#c4d2-m)" /><rect x="20" y="122" width="410" height="54" rx="8" class="caja" /><text x="36" y="146" class="t t-mono t-b" >let y = 5 * 2 in 5 + y</text><text x="36" y="165" class="t t-s t-m" >x := 5 en todo el cuerpo</text><rect x="470" y="122" width="410" height="54" rx="8" class="caja" /><text x="486" y="146" class="t t-mono t-b" >ρ = [x = 5]</text><text x="486" y="165" class="t t-s t-m" >let x agrega un marco</text><path d="M225 176L225 188" class="ln" marker-end="url(#c4d2-m)" /><path d="M675 176L675 188" class="ln" marker-end="url(#c4d2-m)" /><rect x="20" y="188" width="410" height="54" rx="8" class="caja" /><text x="36" y="212" class="t t-mono t-b" >5 + 10</text><text x="36" y="231" class="t t-s t-m" >y := 10 en el cuerpo que queda</text><rect x="470" y="188" width="410" height="54" rx="8" class="caja" /><text x="486" y="212" class="t t-mono t-b" >ρ = [x = 5, y = 10]</text><text x="486" y="231" class="t t-s t-m" >let y agrega otro marco</text><path d="M225 242L225 254" class="ln" marker-end="url(#c4d2-m)" /><path d="M675 242L675 254" class="ln" marker-end="url(#c4d2-m)" /><rect x="20" y="254" width="410" height="54" rx="8" class="c-enl" /><text x="36" y="278" class="t t-mono t-b" >15</text><text x="36" y="297" class="t t-s t-m" >valor final</text><rect x="470" y="254" width="410" height="54" rx="8" class="c-enl" /><text x="486" y="278" class="t t-mono t-b" >x + y consulta x → 5 e y → 10</text><text x="486" y="297" class="t t-s t-m" >valor final: 15</text></svg></div><figcaption><b>Sustituir o guardar.</b> Dos columnas para <code>let x = 5 in let y = x * 2 in x + y</code>. A la izquierda, la sustitución reescribe el programa: se sustituye <code>x</code> por 5 y queda <code>let y = 5 * 2 in 5 + y</code>; luego <code>y</code> por 10 y queda <code>5 + 10</code>, que es 15; en cada paso el programa se recorre y se copia. A la derecha, el entorno no toca el programa: crece una lista, <code>x = 5</code> y luego <code>y = 10</code>, y cada nombre se consulta cuando aparece. El resultado es 15 en las dos columnas.</figcaption></figure><div class="lab" id="04-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Diagrama de entornos: ejecuta un programa de Ceiba y mira cómo se apilan y encadenan los marcos</h3></div><p class="hint">Elige un ejemplo o escribe tu propio programa y pulsa «Ejecutar programa». Avanza paso a paso: cada <code>let</code> crea un marco nuevo (verde) cuyo padre es el entorno activo, cada consulta de un nombre recorre la cadena de izquierda a derecha y marca el marco donde se detuvo, y al terminar un <code>let</code> el entorno vuelve al marco de antes. Prueba el programa «Dos let hermanos»: el marco de <code>b</code> no cuelga del de <code>a</code>, aunque se haya creado después. Después prueba el de ocultamiento y cuenta cuántos saltos necesita la búsqueda de <code>x</code>. El último ejemplo es <code>primos.ceiba</code>, un anticipo de la versión 0.3 (funciones y listas, capítulo 5): aquí solo interesa ver cómo se encadenan los marcos de <code>sin_divisor</code>.</p><style>
+[id="04-lab-1"] .l41-prog{font:500 .92rem/1.45 var(--f-mono);width:100%;min-height:7.5em;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);box-sizing:border-box;resize:vertical;tab-size:2}
+[id="04-lab-1"] .l41-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="04-lab-1"] .l41-lienzo svg{display:block;margin:0 auto;width:100%;height:auto}
+[id="04-lab-1"] .l41-paso{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+[id="04-lab-1"] .l41-paso input[type=range]{flex:1;min-width:140px}
+[id="04-lab-1"] .l41-paso output{font:600 .85rem var(--f-mono);color:var(--muted)}
+[id="04-lab-1"] .l41-chips{display:flex;flex-wrap:wrap;gap:6px}
+[id="04-lab-1"] .l41-chips span{font:500 .78rem var(--f-mono);padding:3px 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);opacity:.55}
+[id="04-lab-1"] .l41-chips span.on{opacity:1;border-color:var(--c-red);background:var(--c-red-s)}
+[id="04-lab-1"] .l41-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="04-lab-1"] .l41-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="l41-sel">
+      <option value="apilado">Marcos que se apilan</option>
+      <option value="sombra">Ocultamiento: dos marcos llamados x</option>
+      <option value="hermanos">Dos let hermanos: el entorno se ramifica</option>
+      <option value="funcion">Un let con función (se explica en el capítulo 5)</option>
+      <option value="primos">primos.ceiba (anticipo de la versión 0.3, capítulo 5)</option>
+    </select>
+  </label>
+</div>
+<textarea class="l41-prog" id="l41-src" spellcheck="false" aria-label="Programa de Ceiba"></textarea>
+<div class="btns">
+  <button type="button" id="l41-ej">Ejecutar programa</button>
+  <button type="button" id="l41-ant">Paso anterior</button>
+  <button type="button" id="l41-sig">Paso siguiente</button>
+</div>
+<div class="l41-paso"><input type="range" id="l41-r" min="0" max="0" value="0" aria-label="Paso de la ejecución"><output id="l41-n" aria-live="polite">paso 0 de 0</output></div>
+<div class="l41-ley"><span><i style="background:var(--c-enl-s);border-color:var(--c-enl)"></i>marco recién creado</span><span><i style="background:var(--c-tra-s);border-color:var(--c-tra)"></i>marco donde se encontró el nombre</span><span><i style="background:var(--card);border-color:var(--line);border-style:dashed"></i>marco que se saltó</span></div>
+<div class="l41-lienzo" id="l41-g"></div>
+<div class="l41-chips" id="l41-ch" aria-label="Todos los marcos creados hasta este paso"></div>
+<div class="readout texto" id="l41-out" aria-live="polite"><span></span></div>
+<p class="hint">La cadena de arriba es el entorno activo: a la izquierda el marco más reciente y a la derecha el más antiguo (∅ es el entorno vacío). Un nombre se busca de izquierda a derecha y gana el primer marco que lo tenga. Las etiquetas de abajo son todos los marcos creados: los apagados ya no están en el entorno activo, pero siguen existiendo y otro entorno puede compartirlos. El ejemplo primos.ceiba es un anticipo: usa funciones y listas, que llegan en el capítulo 5, y aquí solo sirve para ver cómo se encadenan los marcos (son muchos pasos: usa el deslizador). Escribe tus propios programas: las variables sin ligar dan «variable no ligada».</p></div><div class="prose"><p>Como los marcos apuntan solo hacia atrás, los entornos de un programa forman un <b>árbol</b> y no una pila. Dos <code>let</code> que no se contienen entre sí, como los de <code>(let a = 1 in a + 1) * (let b = 5 in b + 1)</code>, parten del mismo entorno de afuera: el marco de <code>a</code> y el de <code>b</code> son hermanos y ninguno ve al otro. Con una pila bastaría para Ceiba 0.2: cuando se crea el marco de <code>b</code>, nadie usa ya el de <code>a</code>, y una pila lo habría desapilado. Pero aquí no hay pila: el entorno es persistente, y el marco de <code>a</code> sigue existiendo aunque nadie lo consulte, hasta que un recolector de basura lo libere. Con funciones (capítulo 5), una función puede guardar un puntero a un marco viejo, y entonces las ramas del árbol sobreviven a quien las creó y se siguen usando.</p></div><figure class="fig fig-esquema" id="04-diagrama-4"><div class="lienzo"><svg viewBox="0 0 800 310" style="min-width:620px" role="img" aria-label="Los entornos forman un árbol. En la expresión let a = 1 in a + 1, multiplicada por let b = 5 in b + 1, el entorno vacío es el padre de dos marcos hermanos: a igual a 1 y b igual a 5. Al evaluar a + 1 el entorno activo es el marco de a seguido del vacío; al evaluar b + 1 es el marco de b seguido del vacío; ninguno de los dos marcos ve al otro."><defs><marker id="c4d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c4d4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c4d4-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c4d4-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c4d4-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c4d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="30" y="28" class="t t-mono t-b" >(let a = 1 in a + 1) * (let b = 5 in b + 1)</text><rect x="40" y="132" width="56" height="42" rx="8" class="caja" style="stroke-dasharray:4 3"/><text x="68.0" y="159.0" class="t t-b t-m" text-anchor="middle" >∅</text><rect x="300" y="64" width="140" height="58" rx="8" class="c-red" /><text x="308" y="58" class="t t-xs t-mono t-m" >#1</text><text x="370.0" y="88" class="t t-b t-mono" text-anchor="middle" >a</text><text x="370.0" y="108" class="t t-mono" text-anchor="middle" >1</text><rect x="300" y="190" width="140" height="58" rx="8" class="c-tra" /><text x="308" y="184" class="t t-xs t-mono t-m" >#2</text><text x="370.0" y="214" class="t t-b t-mono" text-anchor="middle" >b</text><text x="370.0" y="234" class="t t-mono" text-anchor="middle" >5</text><path d="M300 93L100 140" class="ln" marker-end="url(#c4d4-m)" /><path d="M300 219L100 166" class="ln" marker-end="url(#c4d4-m)" /><text x="470" y="88" class="t t-b" >evalúa a + 1</text><text x="470" y="108" class="t t-mono" >entorno activo: #1 → ∅</text><text x="470" y="214" class="t t-b" >evalúa b + 1</text><text x="470" y="234" class="t t-mono" >entorno activo: #2 → ∅</text><text x="30" y="292" class="t t-m" >Son hermanos: los dos cuelgan del mismo padre y ninguno ve al otro.</text></svg></div><figcaption><b>Los entornos forman un árbol.</b> La expresión <code>(let a = 1 in a + 1) * (let b = 5 in b + 1)</code>. Del entorno vacío ∅ salen dos ramas: el marco <code>a = 1</code> (#1) y el marco <code>b = 5</code> (#2). Cada uno es padre solo de lo que se evalúa dentro de su <code>let</code>. Cuando se evalúa <code>b + 1</code> el entorno activo es #2 → ∅, y el marco #1 no está en esa cadena: ya nadie lo consulta, pero sigue existiendo, porque el entorno es persistente y no una pila.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Un evaluador con entornos en el <i>playground</i> de TypeScript</h3></div><p>Vas a pegar el intérprete de Ceiba 0.2 en el <i>playground</i> público de TypeScript (www.typescriptlang.org/play), sin instalar nada, y a evaluar programas escritos como árboles. Es el <code>ceiba01.ts</code> del <a href="03-primer-interprete.html">capítulo 3</a> con un entorno y dos casos más, <code>Var</code> y <code>Let</code>. Si prefieres la terminal, necesitas Node.js 22 o más reciente (desde la 22.18 ejecuta TypeScript directamente) y guardar el código como <code>ceiba02.ts</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Expr =</span>
+<span class="ln">  | { nodo: "Num"; n: number }</span>
+<span class="ln">  | { nodo: "Bool"; b: boolean }</span>
+<span class="ln">  | { nodo: "Var"; nombre: string }</span>
+<span class="ln">  | { nodo: "Op"; op: string; izq: Expr; der: Expr }</span>
+<span class="ln">  | { nodo: "Not"; e: Expr }</span>
+<span class="ln">  | { nodo: "Neg"; e: Expr }</span>
+<span class="ln">  | { nodo: "If"; cond: Expr; entonces: Expr; sino: Expr }</span>
+<span class="ln">  | { nodo: "Let"; nombre: string; valor: Expr; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "Fun"; param: string; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "App"; fn: Expr; arg: Expr }</span>
+<span class="ln">  | { nodo: "LetRec"; nombre: string; valor: Expr; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "Nil" }</span>
+<span class="ln">  | { nodo: "Cons"; cabeza: Expr; cola: Expr };</span>
+<span class="ln"></span>
+<span class="ln">type Valor = number | boolean;</span>
+<span class="ln">type Entorno = { nombre: string; valor: Valor; padre: Entorno } | null;</span>
+<span class="ln"></span>
+<span class="ln">class ErrorCeiba extends Error {}</span>
+<span class="ln"></span>
+<span class="ln">// Lo que sigue es de ceiba01.ts, sin cambios: tipo, entero, booleano y delta.</span>
+<span class="ln">const tipo = (v: Valor): string =&gt; (typeof v === "number" ? "int" : "bool");</span>
+<span class="ln"></span>
+<span class="ln">function entero(v: Valor): number {</span>
+<span class="ln">  if (typeof v !== "number") throw new ErrorCeiba(`Error de tipo: se esperaba int y llegó ${tipo(v)}`);</span>
+<span class="ln">  return v;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function booleano(v: Valor): boolean {</span>
+<span class="ln">  if (typeof v !== "boolean") throw new ErrorCeiba(`Error de tipo: se esperaba bool y llegó ${tipo(v)}`);</span>
+<span class="ln">  return v;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function delta(op: string, v1: Valor, v2: Valor): Valor {</span>
+<span class="ln">  if (op === "==" || op === "!=") {</span>
+<span class="ln">    if (tipo(v1) !== tipo(v2)) throw new ErrorCeiba(`Error de tipo: se esperaba ${tipo(v1)} y llegó ${tipo(v2)}`);</span>
+<span class="ln">    return op === "==" ? v1 === v2 : v1 !== v2;</span>
+<span class="ln">  }</span>
+<span class="ln">  const n1 = entero(v1);</span>
+<span class="ln">  const n2 = entero(v2);</span>
+<span class="ln">  switch (op) {</span>
+<span class="ln">    case "+": return n1 + n2;</span>
+<span class="ln">    case "-": return n1 - n2;</span>
+<span class="ln">    case "*": return n1 * n2;</span>
+<span class="ln">    case "/":</span>
+<span class="ln">      if (n2 === 0) throw new ErrorCeiba("Error: división por cero");</span>
+<span class="ln">      return Math.trunc(n1 / n2);</span>
+<span class="ln">    case "%":</span>
+<span class="ln">      if (n2 === 0) throw new ErrorCeiba("Error: división por cero");</span>
+<span class="ln">      return n1 - n2 * Math.trunc(n1 / n2);</span>
+<span class="ln">    case "&lt;": return n1 &lt; n2;</span>
+<span class="ln">    case "&lt;=": return n1 &lt;= n2;</span>
+<span class="ln">    case "&gt;": return n1 &gt; n2;</span>
+<span class="ln">    case "&gt;=": return n1 &gt;= n2;</span>
+<span class="ln">    default: throw new ErrorCeiba(`Error: operador desconocido ${op}`);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// Lo nuevo de la versión 0.2: buscar en el entorno y un caso para Var y otro para Let.</span>
+<span class="ln">function buscar(entorno: Entorno, nombre: string): Valor {</span>
+<span class="ln">  for (let m = entorno; m !== null; m = m.padre) {</span>
+<span class="ln">    if (m.nombre === nombre) return m.valor; // gana el marco más reciente</span>
+<span class="ln">  }</span>
+<span class="ln">  throw new ErrorCeiba("Error: variable no ligada: " + nombre);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function evaluar(e: Expr, entorno: Entorno): Valor {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": return e.n;</span>
+<span class="ln">    case "Bool": return e.b;</span>
+<span class="ln">    case "Var": return buscar(entorno, e.nombre);</span>
+<span class="ln">    case "Op": return delta(e.op, evaluar(e.izq, entorno), evaluar(e.der, entorno));</span>
+<span class="ln">    case "Not": return !booleano(evaluar(e.e, entorno));</span>
+<span class="ln">    case "Neg": return -entero(evaluar(e.e, entorno));</span>
+<span class="ln">    case "If":</span>
+<span class="ln">      return booleano(evaluar(e.cond, entorno)) ? evaluar(e.entonces, entorno) : evaluar(e.sino, entorno);</span>
+<span class="ln">    case "Let": {</span>
+<span class="ln">      const v = evaluar(e.valor, entorno); // el valor, en el entorno de afuera</span>
+<span class="ln">      const marco: Entorno = { nombre: e.nombre, valor: v, padre: entorno };</span>
+<span class="ln">      return evaluar(e.cuerpo, marco); // el cuerpo, con un marco más</span>
+<span class="ln">    }</span>
+<span class="ln">    default: throw new ErrorCeiba(`Error: Ceiba 0.2 todavía no tiene ${e.nodo}`);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">const num = (n: number): Expr =&gt; ({ nodo: "Num", n });</span>
+<span class="ln">const v = (nombre: string): Expr =&gt; ({ nodo: "Var", nombre });</span>
+<span class="ln">const op = (o: string, izq: Expr, der: Expr): Expr =&gt; ({ nodo: "Op", op: o, izq, der });</span>
+<span class="ln">const si = (cond: Expr, entonces: Expr, sino: Expr): Expr =&gt; ({ nodo: "If", cond, entonces, sino });</span>
+<span class="ln">const sea = (nombre: string, valor: Expr, cuerpo: Expr): Expr =&gt; ({ nodo: "Let", nombre, valor, cuerpo });</span>
+<span class="ln"></span>
+<span class="ln">const pruebas: [string, Expr][] = [</span>
+<span class="ln">  ["let x = 1 in let x = x + 1 in x", sea("x", num(1), sea("x", op("+", v("x"), num(1)), v("x")))],</span>
+<span class="ln">  ["let x = 5 in let y = x * 2 in x + y", sea("x", num(5), sea("y", op("*", v("x"), num(2)), op("+", v("x"), v("y"))))],</span>
+<span class="ln">  ["let x = 1 in z", sea("x", num(1), v("z"))],</span>
+<span class="ln">  ["let x = 5 in if x then 1 else 2", sea("x", num(5), si(v("x"), num(1), num(2)))],</span>
+<span class="ln">  ["let x = 1 in x / 0", sea("x", num(1), op("/", v("x"), num(0)))],</span>
+<span class="ln">];</span>
+<span class="ln"></span>
+<span class="ln">for (const [texto, arbol] of pruebas) {</span>
+<span class="ln">  try {</span>
+<span class="ln">    console.log(`${texto.padEnd(36)} =&gt; ${evaluar(arbol, null)}`);</span>
+<span class="ln">  } catch (error) {</span>
+<span class="ln">    if (!(error instanceof ErrorCeiba)) throw error;</span>
+<span class="ln">    console.log(`${texto.padEnd(36)} =&gt; ${error.message}`);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 107 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>node ceiba02.ts</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Pega el código en el <i>playground</i> y pulsa «Run» (o guárdalo como <code>ceiba02.ts</code> y córrelo con el comando de arriba). El resultado sale en la pestaña «Logs» del <i>playground</i> o en la terminal.</span></li><li><span>En el primer programa, cambia el nombre de la segunda ligadura a <code>"y"</code>: queda <code>let x = 1 in let y = x + 1 in x</code>. Vuelve a ejecutar.</span></li><li><span>En ese mismo programa, cambia el cuerpo final a <code>v("z")</code> y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> el primer programa da 2, porque el valor <code>x + 1</code> se evalúa en el entorno de afuera, con el primer <code>x</code>, y el cuerpo ve el segundo <code>x</code>, más reciente. Con el cambio del paso 2 da 1, porque <code>y</code> no oculta nada. Con <code>z</code> el programa da <code>Error: variable no ligada: z</code>, el mismo mensaje del intérprete de los laboratorios. Las dos últimas muestran que lo del capítulo 3 sigue intacto: <code>if x</code> con <code>x = 5</code> da el error de tipo y <code>x / 0</code> el de dominio, porque las comprobaciones son las de <code>ceiba01.ts</code>.</p></div></section>
+<section><h2>Alcance estático (léxico) y dinámico: Lisp antiguo, Emacs Lisp y Perl</h2><div class="prose"><p>Hasta aquí hay una sola manera de buscar un nombre: en el entorno que tenías cuando evaluabas el <code>let</code>. La cosa se complica cuando el código de una función se <b>escribe</b> en un lugar y se <b>ejecuta</b> en otro. Adelantemos la función de Ceiba, que se estudia a fondo en el <a href="05-funciones-y-clausuras.html">capítulo 5</a>: <code>fun y -&gt; x + y</code> es un valor que, cuando se le pasa un argumento, evalúa <code>x + y</code>. Mira este programa, el ejemplo fijo del capítulo:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let x = 1 in</span>
+<span class="ln">let f = fun y -&gt; x + y in</span>
+<span class="ln">let x = 100 in</span>
+<span class="ln">f 10</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La función <code>f</code> suma su argumento al <code>x</code> que tenía a la vista cuando se la definió, que vale 1. Pero al llamarla, hay otro <code>x</code> más reciente en el entorno de quien llama, que vale 100. ¿A cuál se refiere el <code>x</code> del cuerpo de <code>f</code>? Hay dos respuestas, y las dos son leyes de lenguajes reales:</p><ul><li><b>Alcance estático</b> o <b>léxico</b> (<i>static scope</i>, <i>lexical scope</i>): un nombre libre dentro de una función se refiere a la ligadura visible donde la función está <b>escrita</b>. Se puede decidir leyendo el texto del programa, sin ejecutarlo. Aquí, <span class="math">x = 1</span> y el programa vale <b>11</b>.</li><li><b>Alcance dinámico</b> (<i>dynamic scope</i>): un nombre libre se refiere a la ligadura más reciente del entorno <b>de quien la llama</b>, en el momento de la llamada. Aquí, <span class="math">x = 100</span> y el programa vale <b>110</b>.</li></ul></div><div class="analogia"><b>Imagínalo así</b><p>Una receta dice «añade la sal». ¿Qué sal? Con alcance estático, la que había en la <b>cocina donde se escribió la receta</b>: si está copiada en un libro, lleva su despensa consigo. Con alcance dinámico, la <b>sal de la cocina donde alguien la cocina hoy</b>, sea cual sea: si el cocinero tiene sal marina en vez de sal fina, la receta cambia sin que nadie la haya tocado. El texto es el mismo; el resultado depende de quién la prepara.</p></div><div class="prose"><p>La diferencia cabe en una línea de la regla de aplicación. Con <span class="math">\langle \lambda y.\,e, \rho' \rangle</span> para una función que guarda el entorno <span class="math">\rho'</span> donde se definió (una <b>clausura</b>, <i>closure</i>; capítulo 5), y <span class="math">\rho</span> el entorno de quien llama:</p><div class="math-display">\dfrac{\rho \vdash e_1 \Downarrow \langle \lambda y.\,e, \rho' \rangle \quad \rho \vdash e_2 \Downarrow v_2 \quad \boldsymbol{\rho'},\, y \mapsto v_2 \vdash e \Downarrow v}{\rho \vdash e_1\;e_2 \Downarrow v}\;\textsf{E-App (estático)}</div><div class="math-display">\dfrac{\rho \vdash e_1 \Downarrow \langle \lambda y.\,e, \rho' \rangle \quad \rho \vdash e_2 \Downarrow v_2 \quad \boldsymbol{\rho},\, y \mapsto v_2 \vdash e \Downarrow v}{\rho \vdash e_1\;e_2 \Downarrow v}\;\textsf{E-App (dinámico)}</div><p>En el estático, el cuerpo extiende <span class="math">\rho'</span>; en el dinámico, extiende <span class="math">\rho</span>. En el programa de arriba, con <span class="math">\rho_f = (\bullet, x \mapsto 1)</span> el entorno donde nació <code>f</code> y <span class="math">\rho_c = (\bullet, x \mapsto 1, f \mapsto \ldots, x \mapsto 100)</span> el de la llamada, el estático evalúa <code>x + y</code> en <span class="math">(\rho_f, y \mapsto 10)</span> y da <span class="math">1 + 10 = 11</span>; el dinámico lo hace en <span class="math">(\rho_c, y \mapsto 10)</span> y da <span class="math">100 + 10 = 110</span>.</p></div><figure class="fig fig-esquema" id="04-diagrama-3"><div class="lienzo"><svg viewBox="0 0 960 430" style="min-width:820px" role="img" aria-label="El mismo programa con dos alcances. El programa es let x = 1 in let f = fun y -&gt; x + y in let x = 100 in f 10. Con alcance estático, el nombre x del cuerpo de f apunta al marco donde nació f, que tiene x igual a 1, y el resultado es 11. Con alcance dinámico, apunta al marco más reciente del entorno de quien llama, x igual a 100, y el resultado es 110."><defs><marker id="c4d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c4d3-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c4d3-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c4d3-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c4d3-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c4d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><rect x="20" y="14" width="360" height="104" rx="8" class="caja" /><text x="36" y="40" class="t t-mono t-b" >let x = 1 in</text><text x="36" y="62" class="t t-mono t-b" >let f = fun y -&gt; x + y in</text><text x="36" y="84" class="t t-mono t-b" >let x = 100 in</text><text x="36" y="106" class="t t-mono t-b" >f 10</text><text x="400" y="52" class="t" >El cuerpo de f es «x + y».</text><text x="400" y="76" class="t t-b" >¿A cuál de los dos x se refiere?</text><text x="400" y="100" class="t t-m" >El texto es el mismo; cambia la regla de alcance.</text><rect x="20" y="136" width="440" height="284" rx="12" class="caja" style="fill:none"/><text x="36" y="162" class="t t-b" >Alcance estático (léxico): 11</text><rect x="160" y="178" width="160" height="34" rx="8" class="c-enl" /><text x="240" y="200" class="t t-mono t-b" text-anchor="middle" >x + y   (cuerpo de f)</text><rect x="32" y="266" width="124" height="56" rx="8" class="caja" /><text x="40" y="260" class="t t-xs t-mono t-m" >#3</text><text x="94.0" y="290" class="t t-b t-mono" text-anchor="middle" >x</text><text x="94.0" y="310" class="t t-mono" text-anchor="middle" >100</text><rect x="168" y="266" width="124" height="56" rx="8" class="caja" /><text x="176" y="260" class="t t-xs t-mono t-m" >#2</text><text x="230.0" y="290" class="t t-b t-mono" text-anchor="middle" >f</text><text x="230.0" y="310" class="t t-mono" text-anchor="middle" >fun y ↗#1</text><rect x="304" y="266" width="124" height="56" rx="8" class="c-enl" /><text x="312" y="260" class="t t-xs t-mono t-m" >#1</text><text x="366.0" y="290" class="t t-b t-mono" text-anchor="middle" >x</text><text x="366.0" y="310" class="t t-mono" text-anchor="middle" >1</text><path d="M156 294L165 294" class="ln" marker-end="url(#c4d3-m)" /><path d="M292 294L301 294" class="ln" marker-end="url(#c4d3-m)" /><rect x="442" y="274" width="20" height="40" rx="8" class="caja" style="stroke-dasharray:4 3"/><text x="452.0" y="300.0" class="t t-b t-m" text-anchor="middle" >∅</text><path d="M240 214 C 240 240 366 236 366 262" class="ln s-enl" marker-end="url(#c4d3-e)" style="stroke-width:2.4"/><text x="240" y="352" class="t t-s t-m" text-anchor="middle" >f nació en el entorno #1: x = 1</text><text x="240" y="392" class="t t-b t-mono k-enl" text-anchor="middle" >x + y = 1 + 10 = 11</text><rect x="500" y="136" width="440" height="284" rx="12" class="caja" style="fill:none"/><text x="516" y="162" class="t t-b" >Alcance dinámico: 110</text><rect x="640" y="178" width="160" height="34" rx="8" class="c-tra" /><text x="720" y="200" class="t t-mono t-b" text-anchor="middle" >x + y   (cuerpo de f)</text><rect x="512" y="266" width="124" height="56" rx="8" class="c-tra" /><text x="520" y="260" class="t t-xs t-mono t-m" >#3</text><text x="574.0" y="290" class="t t-b t-mono" text-anchor="middle" >x</text><text x="574.0" y="310" class="t t-mono" text-anchor="middle" >100</text><rect x="648" y="266" width="124" height="56" rx="8" class="caja" /><text x="656" y="260" class="t t-xs t-mono t-m" >#2</text><text x="710.0" y="290" class="t t-b t-mono" text-anchor="middle" >f</text><text x="710.0" y="310" class="t t-mono" text-anchor="middle" >fun y ↗#1</text><rect x="784" y="266" width="124" height="56" rx="8" class="caja" /><text x="792" y="260" class="t t-xs t-mono t-m" >#1</text><text x="846.0" y="290" class="t t-b t-mono" text-anchor="middle" >x</text><text x="846.0" y="310" class="t t-mono" text-anchor="middle" >1</text><path d="M636 294L645 294" class="ln" marker-end="url(#c4d3-m)" /><path d="M772 294L781 294" class="ln" marker-end="url(#c4d3-m)" /><rect x="922" y="274" width="20" height="40" rx="8" class="caja" style="stroke-dasharray:4 3"/><text x="932.0" y="300.0" class="t t-b t-m" text-anchor="middle" >∅</text><path d="M720 214 C 720 240 574 236 574 262" class="ln s-tra" marker-end="url(#c4d3-t)" style="stroke-width:2.4"/><text x="720" y="352" class="t t-s t-m" text-anchor="middle" >f se llama desde el entorno #3: x = 100</text><text x="720" y="392" class="t t-b t-mono k-tra" text-anchor="middle" >x + y = 100 + 10 = 110</text></svg></div><figcaption><b>El mismo texto, dos resultados.</b> Arriba, el programa de cuatro líneas. Abajo, dos paneles. A la izquierda, alcance estático: el cuerpo de <code>f</code> está unido por una flecha al entorno de su definición, donde <code>x = 1</code>, y el resultado es 11. A la derecha, alcance dinámico: el mismo cuerpo está unido por una flecha al entorno de la llamada, donde la ligadura más reciente es <code>x = 100</code>, y el resultado es 110. En los dos paneles se ven los mismos tres marcos: <code>x = 1</code>, <code>f</code> y <code>x = 100</code>; lo único que cambia es hacia cuál apunta el nombre libre <code>x</code> de <code>f</code>.</figcaption></figure><div class="lab" id="04-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un interruptor entre alcance estático y dinámico: el mismo programa da dos resultados distintos</h3></div><p class="hint">Elige un programa y cambia entre «Alcance estático» y «Alcance dinámico»: los dos resultados aparecen arriba y el diagrama muestra, para la llamada elegida, los tres entornos que intervienen: el de definición, el de la llamada y el que usa el cuerpo. Prueba el multiplicador «contaminado» y el programa de renombrar la variable de quien llama: con alcance dinámico, cambiar un nombre que no tenía nada que ver con la función le cambia el resultado. Y prueba el factorial sin <code>let rec</code>: ¿en cuál de los dos alcances funciona, y por qué?</p><style>
+[id="04-lab-2"] .l42-prog{font:500 .92rem/1.45 var(--f-mono);width:100%;min-height:6.5em;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);box-sizing:border-box;resize:vertical}
+[id="04-lab-2"] .l42-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:2px}
+[id="04-lab-2"] .l42-lienzo svg{display:block;margin:0 auto;width:100%;height:auto}
+[id="04-lab-2"] .l42-res{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+[id="04-lab-2"] .l42-res div{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card);text-align:center}
+[id="04-lab-2"] .l42-res div.sel{border-color:var(--c-red);background:var(--c-red-s)}
+[id="04-lab-2"] .l42-res b{display:block;font:700 1.5rem var(--f-mono)}
+[id="04-lab-2"] .l42-res small{font:600 .75rem var(--f-display);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+[id="04-lab-2"] .l42-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="04-lab-2"] .l42-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+@media (max-width:480px){[id="04-lab-2"] .l42-res{grid-template-columns:1fr}}
+</style>
+<div class="opciones">
+  <label>Programa de ejemplo
+    <select id="l42-sel">
+      <option value="fijo">x = 1, f, x = 100, f 10 (el ejemplo del capítulo)</option>
+      <option value="a">Un multiplicador que se «contamina»</option>
+      <option value="fact">Una función recursiva sin let rec</option>
+      <option value="nombre">Renombrar la variable de quien llama</option>
+    </select>
+  </label>
+  <label>Llamada que se dibuja
+    <select id="l42-llam"></select>
+  </label>
+</div>
+<textarea class="l42-prog" id="l42-src" spellcheck="false" aria-label="Programa de Ceiba"></textarea>
+<div class="btns" role="group" aria-label="Regla de alcance">
+  <button type="button" id="l42-est" aria-pressed="true">Alcance estático (léxico)</button>
+  <button type="button" id="l42-din" aria-pressed="false">Alcance dinámico</button>
+  <button type="button" id="l42-ej">Ejecutar</button>
+</div>
+<div class="l42-res" aria-live="polite"><div id="l42-r1"><small>Estático</small><b>–</b></div><div id="l42-r2"><small>Dinámico</small><b>–</b></div></div>
+<div class="l42-ley"><span><i style="background:var(--c-red-s);border-color:var(--c-red)"></i>marco de la llamada (el parámetro)</span><span><i style="background:var(--c-tra-s);border-color:var(--c-tra)"></i>marco donde el cuerpo encontró un nombre</span></div>
+<div class="l42-lienzo" id="l42-g"></div>
+<div class="readout texto" id="l42-out" aria-live="polite"><span></span></div>
+<p class="hint">Cada llamada tiene tres entornos: el de la función cuando <em>nació</em> (arriba), el de quien <em>llama</em> (en medio) y el entorno nuevo donde se evalúa su cuerpo (abajo), cuyo marco de parámetro cuelga de uno de los dos de arriba. La unión del marco azul con la fila de arriba o con la de en medio es la diferencia entre los dos alcances. Cambia el interruptor y mira de cuál cuelga. Con el programa «sin let rec», el alcance dinámico hace funcionar un programa que el estático rechaza.</p></div><div class="prose"><h3>Dónde existe cada alcance</h3><p>El <b>alcance dinámico</b> fue el de los primeros Lisp: el de McCarthy (1960) lo tenía casi por accidente, por implementar la búsqueda de variables con una lista de asociaciones global; el problema de las funciones que escapan de su contexto, el problema de los <i>funarg</i>, es el tema del capítulo 5. Scheme (Steele y Sussman, 1975) fue el primer Lisp léxico, y después lo hizo Common Lisp (1984), salvo las variables <b>especiales</b> (<code>defvar</code>). Emacs Lisp fue dinámico durante décadas; Emacs 24 (2012) agregó el modo léxico. En Perl, <code>my</code> declara una variable léxica y <code>local</code> guarda temporalmente una global para que la vean las funciones llamadas: dinámica por definición.</p><p>Casi todos los lenguajes de hoy son léxicos: Python, JavaScript, Java, C, Rust, Go, OCaml, Haskell. El alcance dinámico sobrevive donde es útil: una configuración que debe verse en todo lo que se llama sin pasarla como argumento, como las variables de entorno que heredan los procesos hijos. Y los <i>shells</i> son dinámicos, como muestra la práctica:</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El alcance dinámico está en tu terminal</h3></div><p>Vas a escribir el programa de la sección en los <i>shells</i> de tu sistema, que usan alcance dinámico, y en Python, que usa alcance léxico. Cada comando va completo en una línea. En Windows, abre PowerShell; en macOS y Linux, una terminal con bash (zsh se comporta igual). Python 3 debe estar instalado.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>$x = 1; function f($y) { $x + $y }; function g { $x = 100; f 10 }; g</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>$x = 1; function f($y) { $x + $y }; function g { $z = 100; f 10 }; g</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>f 10</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "x=1; f=lambda y: x+y; g=lambda: (lambda x: f(10))(100); print(g())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>x=1; f() { echo $((x + $1)); }; g() { local x=100; f 10; }; g</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>x=1; f() { echo $((x + $1)); }; g() { local z=100; f 10; }; g</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>f 10</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "x=1; f=lambda y: x+y; g=lambda: (lambda x: f(10))(100); print(g())"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Ejecuta el primer comando del <i>shell</i>: define <code>x</code>, una función <code>f</code> que suma <code>x</code> a su argumento y una función <code>g</code> que crea su propio <code>x = 100</code> y llama a <code>f 10</code>.</span></li><li><span>Ejecuta el segundo comando, igual que el primero pero con la variable de <code>g</code> llamada <code>z</code>. Después ejecuta <code>f 10</code> directamente, fuera de <code>g</code>.</span></li><li><span>Ejecuta el comando de Python, que hace lo mismo que el primero: <code>f</code> suma un <code>x</code> global y quien llama liga su propio <code>x = 100</code>.</span></li></ol><p><b>Qué observar:</b> con el primer comando, el <i>shell</i> imprime 110: <code>f</code> busca <code>x</code> en la cadena de llamadas y encuentra primero el <code>x = 100</code> de <code>g</code>. Con <code>z</code>, y con <code>f 10</code> suelto, imprime 11. Python imprime 11 siempre: <code>f</code> se refiere al <code>x</code> global donde se escribió, y el <code>x</code> de quien llama no le importa. Ese <code>z</code> es el defecto del alcance dinámico: un nombre local de <code>g</code> que coincide con uno libre de <code>f</code> le cambia el resultado a <code>f</code>, y renombrarlo lo devuelve a 11.</p></div><div class="prose"><h3>Qué se gana y qué se pierde</h3><p>El alcance estático tiene una propiedad que el dinámico no puede ofrecer: <b>renombrar una variable ligada no cambia el significado del programa</b>, así que se puede razonar sobre una función sin saber quién la llama. En el <i>shell</i>, renombrar la <code>x</code> de <code>g</code> a <code>z</code> cambió el resultado de <code>f</code>. Con alcance estático, el texto que rodea a un nombre determina a qué se refiere, y eso permite que un editor te lleve de un uso a su definición, que un compilador asigne un lugar a cada variable y que un verificador de tipos (capítulo 9) trabaje función por función. El resto del curso usa alcance estático para Ceiba.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> <code>import os</code> en Python o <code>const x = …</code> en JavaScript tienen alcance léxico, que decide un análisis de nombres antes de ejecutar. El alcance dinámico está en <code>PATH</code> heredada por un proceso hijo, en <code>local</code> de Bash, en <code>parameterize</code> de Racket y, disimulado, en el <code>this</code> de JavaScript, que depende de <b>cómo se llama</b> una función y no de dónde se escribió: por eso existe <code>función.bind(objeto)</code>. Cuando un lenguaje moderno necesita un valor «ambiental» para un subárbol de llamadas (un usuario autenticado), lo simula con el contexto de React o <code>AsyncLocalStorage</code> de Node.</p></div></section>
+<section><h2>Ocultamiento de nombres e índices de De Bruijn</h2><div class="prose"><p>Cuando dos <code>let</code> ligan el mismo nombre, el más interno <b>oculta</b> (<i>shadows</i>) al de afuera, como pasó con <code>x = 3</code> sobre <code>x = 1</code> en la figura. El marco viejo sigue en la cadena, pero ya no puede alcanzarse por su nombre. En <code>let x = 1 in let x = x + 1 in x</code>, el valor del segundo <code>let</code> se evalúa <b>antes</b> de la ligadura, así que su <code>x</code> es el primero, y el programa da 2. Es el comportamiento de Rust, donde ocultar es idiomático (<code>let datos = limpiar(datos);</code>), y de OCaml. Los compiladores de C y C++ pueden avisar con <code>-Wshadow</code>, porque ocultar sin querer es una fuente de errores.</p><p>Los nombres son, para una máquina, un estorbo: <code>let a = 1 in a + 1</code> y <code>let b = 1 in b + 1</code> significan lo mismo, y compararlos obliga a hablar de renombrado. Nicolaas de Bruijn propuso en 1972 una notación sin nombres: cada ocurrencia ligada se reemplaza por el <b>índice</b> (<i>De Bruijn index</i>), un número que dice <b>cuántas ligaduras hay que saltar</b> hasta la que la creó. Es, exactamente, el número de saltos de la búsqueda en la cadena de marcos. Con índice 0 para el marco más cercano:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">let x = 1 in let y = 2 in x + y     →    let 1 in let 2 in #1 + #0</span>
+<span class="ln">let a = 1 in a + 1                  →    let 1 in #0 + 1</span>
+<span class="ln">let b = 1 in b + 1                  →    let 1 in #0 + 1</span>
+<span class="ln">let x = 1 in let x = x + 1 in x     →    let 1 in let (#0 + 1) in #0</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Los dos programas con nombres distintos (<code>a</code> y <code>b</code>) tienen la <b>misma</b> forma con índices, y en el último ejemplo el ocultamiento desapareció: el <code>#0</code> de adentro es el segundo <code>x</code>, y el <code>#0</code> de <code>x + 1</code>, evaluado afuera, es el primero. La traducción se escribe en pocas líneas, con el contexto como una lista de nombres, el más cercano primero:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">function aIndices(e: Expr, contexto: string[]): string {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": return String(e.n);</span>
+<span class="ln">    case "Var": {</span>
+<span class="ln">      const k = contexto.indexOf(e.nombre);            // contexto[0] es el marco más cercano</span>
+<span class="ln">      return k &lt; 0 ? "libre(" + e.nombre + ")" : "#" + k;</span>
+<span class="ln">    }</span>
+<span class="ln">    case "Op": return "(" + aIndices(e.izq, contexto) + " " + e.op + " " + aIndices(e.der, contexto) + ")";</span>
+<span class="ln">    case "Let":</span>
+<span class="ln">      return "let " + aIndices(e.valor, contexto) + " in " + aIndices(e.cuerpo, [e.nombre, ...contexto]);</span>
+<span class="ln">    default: throw new Error("fuera del fragmento: " + e.nodo);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-esquema" id="04-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:740px" role="img" aria-label="Índices de De Bruijn. En el programa let x = 1 in let y = 2 in x + y, la y apunta al marco más cercano y se escribe #0; la x salta un marco y se escribe #1. El programa sin nombres es let 1 in let 2 in #1 + #0. Abajo, let a = 1 in a + 1 y let b = 1 in b + 1 se escriben igual con índices: let 1 in #0 + 1."><defs><marker id="c4d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c4d5-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c4d5-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-fis)"/></marker><marker id="c4d5-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker><marker id="c4d5-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-tra)"/></marker><marker id="c4d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-apl)"/></marker></defs><text x="30" y="26" class="t t-mono t-b" >let x = 1 in let y = 2 in x + y</text><rect x="120" y="44" width="40" height="30" rx="8" class="c-fis" /><text x="140" y="65" class="t t-mono t-b k-fis" text-anchor="middle" >x</text><text x="190" y="65" class="t t-b" text-anchor="middle" >+</text><rect x="220" y="44" width="40" height="30" rx="8" class="c-red" /><text x="240" y="65" class="t t-mono t-b k-red" text-anchor="middle" >y</text><rect x="40" y="150" width="140" height="58" rx="8" class="caja" /><text x="48" y="144" class="t t-xs t-mono t-m" >#1</text><text x="110.0" y="174" class="t t-b t-mono" text-anchor="middle" >x</text><text x="110.0" y="194" class="t t-mono" text-anchor="middle" >1</text><rect x="230" y="150" width="140" height="58" rx="8" class="caja" /><text x="238" y="144" class="t t-xs t-mono t-m" >#2</text><text x="300.0" y="174" class="t t-b t-mono" text-anchor="middle" >y</text><text x="300.0" y="194" class="t t-mono" text-anchor="middle" >2</text><path d="M180 179L227 179" class="ln" marker-end="url(#c4d5-m)" /><path d="M140 76 C 140 110 110 124 110 146" class="ln s-fis" marker-end="url(#c4d5-f)" style="stroke-width:2.2"/><path d="M240 76 C 240 110 300 120 300 146" class="ln s-red" marker-end="url(#c4d5-r)" style="stroke-width:2.2"/><text x="100" y="118" class="t t-b t-mono k-fis" text-anchor="end" >#1</text><text x="310" y="118" class="t t-b t-mono k-red" >#0</text><text x="30" y="236" class="t t-s t-m" >#1: salta 1 marco (el de y).</text><text x="30" y="254" class="t t-s t-m" >#0: no salta ninguno.</text><text x="520" y="90" class="t t-xs t-m" >con nombres</text><rect x="500" y="100" width="370" height="40" rx="8" class="caja" /><text x="515" y="126" class="t t-mono" >let x = 1 in let y = 2 in x + y</text><path d="M685 140L685 168" class="ln" marker-end="url(#c4d5-m)" /><text x="520" y="190" class="t t-xs t-m" >con índices (sin nombres)</text><rect x="500" y="200" width="370" height="40" rx="8" class="c-enl" /><text x="515" y="226" class="t t-mono t-b" >let 1 in let 2 in #1 + #0</text><rect x="30" y="300" width="270" height="40" rx="8" class="caja" /><text x="45" y="326" class="t t-mono" >let a = 1 in a + 1</text><rect x="30" y="350" width="270" height="40" rx="8" class="caja" /><text x="45" y="376" class="t t-mono" >let b = 1 in b + 1</text><path d="M300 320L400 340" class="ln" marker-end="url(#c4d5-m)" /><path d="M300 370L400 350" class="ln" marker-end="url(#c4d5-m)" /><rect x="400" y="325" width="250" height="40" rx="8" class="c-enl" /><text x="415" y="351" class="t t-mono t-b" >let 1 in #0 + 1</text><text x="670" y="351" class="t t-s t-m" >el mismo texto</text></svg></div><figcaption><b>Índices de De Bruijn.</b> El programa <code>let x = 1 in let y = 2 in x + y</code>, con las dos ligaduras dibujadas como dos marcos y las ocurrencias de <code>x</code> y de <code>y</code> como flechas hacia atrás. Cada flecha lleva el número de marcos que salta: la de <code>y</code> va al marco más cercano y vale <code>#0</code>; la de <code>x</code> salta un marco y vale <code>#1</code>. A la derecha, el programa sin nombres: <code>let 1 in let 2 in #1 + #0</code>. Debajo, los programas <code>let a = 1 in a + 1</code> y <code>let b = 1 in b + 1</code> convergen en el mismo texto.</figcaption></figure><div class="prose"><p>El índice no es un truco de presentación: es lo que los compiladores hacen. Un compilador convierte cada nombre en una posición, de manera que el código generado nunca vuelve a buscar por texto, y para eso necesita saber que el índice y la búsqueda por nombre dan lo mismo:</p></div><div class="enunciado enunciado-lema" id="c4-lema-indice"><p class="enunciado-t"><b>Lema 4.4</b> <span class="nombre">(el índice es la búsqueda por nombre)</span></p><p>Sea <span class="math">\rho</span> un entorno cuyos marcos, del más reciente al más antiguo, ligan los nombres <span class="math">x_0, x_1, \dots, x_{n-1}</span> (pueden repetirse), y sea <span class="math">\Gamma = [x_0, \dots, x_{n-1}]</span> el contexto con esa misma lista. Si <span class="math">x \in \Gamma</span> y <span class="math">k</span> es la primera posición de <span class="math">x</span> en <span class="math">\Gamma</span>, entonces <span class="math">\rho(x)</span> es el valor del marco número <span class="math">k</span> contando desde el más reciente.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c4-lema-indice">Lema 4.4</a></summary><p>Por inducción en <span class="math">n</span>. Si <span class="math">k = 0</span>, entonces <span class="math">x_0 = x</span>, el marco más reciente liga <span class="math">x</span> y la consulta se detiene ahí, así que <span class="math">\rho(x)</span> es su valor. Si <span class="math">k &gt; 0</span>, <span class="math">x_0 \neq x</span> (si fueran iguales, la primera posición sería 0), de modo que la consulta salta el marco más reciente y es la consulta de <span class="math">x</span> en el entorno de los otros <span class="math">n - 1</span> marcos. En esa lista <span class="math">x</span> está en la posición <span class="math">k - 1</span> y es su primera aparición, y la hipótesis de inducción da el valor del marco <span class="math">k - 1</span> del entorno reducido, que es el marco <span class="math">k</span> del original. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Los índices no se pueden leer: cada herramienta mantiene los nombres para el programador y los índices por dentro. La conversión α del capítulo 6 es, en esencia, la afirmación de que dos términos son «el mismo» si tienen los mismos índices. Los marcos de activación de <a href="https://aaramirez.github.io/arquitectura-del-computador/07-funciones-y-pila.html" target="_blank" rel="noopener">Arquitectura del computador</a> llevan la misma idea hasta el hierro: una variable local es un desplazamiento fijo respecto del puntero de marco.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c4-ejr-1"><p class="enunciado-t"><b>Ejercicio 4.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Calcula <span class="math">\mathrm{FV}</span> de <code>let a = 1 in let b = a + c in b * d</code> y di cuáles son sus variables libres. ¿Es un programa válido?</p></div><details class="pista"><summary>Pista</summary><p>Calcula primero el cuerpo interior, después quita <code>b</code>, y después quita <code>a</code> del conjunto de todo el cuerpo. El valor de cada <code>let</code> tiene sus propias variables libres.</p></details><details class="solucion"><summary>Solución</summary><p>El cuerpo de <code>let b = …</code> es <code>b * d</code>, con <span class="math">\mathrm{FV} = \{b, d\}</span>. El valor <code>a + c</code> tiene <span class="math">\{a, c\}</span>. Así, el <code>let b</code> interior tiene <span class="math">\{a, c\} \cup (\{b, d\} \setminus \{b\}) = \{a, c, d\}</span>. El <code>let a</code> de afuera quita <code>a</code> del cuerpo (pero no del valor, que es <code>1</code>): <span class="math">\mathrm{FV} = \emptyset \cup (\{a, c, d\} \setminus \{a\}) = \{c, d\}</span>. Son libres <code>c</code> y <code>d</code>: no es un programa válido, porque no es cerrado.</p></details><div class="ejercicio" id="c4-ejr-2"><p class="enunciado-t"><b>Ejercicio 4.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Evalúa <code>let x = 2 in let y = x * 3 in let x = y + 1 in x * y</code> dibujando el entorno al evaluar el cuerpo final. ¿Cuántos marcos hay y cuál de ellos queda oculto?</p></div><details class="pista"><summary>Pista</summary><p>Cada <code>let</code> agrega un marco. Para <code>x</code>, la consulta se detiene en el marco más reciente que tenga ese nombre.</p></details><details class="solucion"><summary>Solución</summary><p>Los marcos, del más reciente al más antiguo: <code>x = 7</code>, <code>y = 6</code>, <code>x = 2</code>. El <code>x = 2</code> queda oculto por el <code>x = 7</code>. El cuerpo <code>x * y</code> da <span class="math">7 \cdot 6 = 42</span>. Los valores: <span class="math">y = 2 \cdot 3 = 6</span> y el segundo <span class="math">x = y + 1 = 7</span>, evaluado en el entorno con <code>y</code> pero antes de ligar el segundo <code>x</code>.</p></details><div class="ejercicio" id="c4-ejr-3"><p class="enunciado-t"><b>Ejercicio 4.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Calcula <span class="math">(\texttt{let } y = 7 \texttt{ in } x + y)[x := y + 1]</span> de dos maneras: la ingenua y la que evita la captura. ¿Qué valor da cada una si en el entorno de afuera <span class="math">y = 100</span>?</p></div><details class="pista"><summary>Pista</summary><p>La ingenua mete el <code>y</code> libre bajo el <code>let y</code>. La buena renombra primero la variable ligante.</p></details><details class="solucion"><summary>Solución</summary><p>Ingenua: <code>let y = 7 in (y + 1) + y</code>, que vale <span class="math">8 + 7 = 15</span>, con ese <code>y</code> capturado y sin mirar el entorno. Correcta: se renombra a <code>let z = 7 in (y + 1) + z</code>, que vale <span class="math">(100 + 1) + 7 = 108</span>. La diferencia (15 contra 108) es exactamente el significado perdido por la captura.</p></details><div class="ejercicio" id="c4-ejr-4"><p class="enunciado-t"><b>Ejercicio 4.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Con alcance estático y con alcance dinámico, ¿qué valor da <code>let a = 2 in let f = fun y -&gt; y * a in let a = 5 in f 10</code>? Explica con los entornos.</p></div><details class="pista"><summary>Pista</summary><p>Para <code>f</code>, el entorno de definición tiene <span class="math">a = 2</span>. El de la llamada tiene, además, <span class="math">a = 5</span> más reciente.</p></details><details class="solucion"><summary>Solución</summary><p>Estático: el cuerpo de <code>f</code> extiende el entorno donde nació, con <span class="math">a = 2</span>: <span class="math">10 \cdot 2 = 20</span>. Dinámico: extiende el de quien llama, donde el <span class="math">a</span> más reciente es 5: <span class="math">10 \cdot 5 = 50</span>. El laboratorio del capítulo da los mismos números.</p></details><div class="ejercicio" id="c4-ejr-5"><p class="enunciado-t"><b>Ejercicio 4.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Traduce a índices de De Bruijn <code>let a = 3 in let b = a + 1 in let a = b * a in a + b</code>.</p></div><details class="pista"><summary>Pista</summary><p>Mantén el contexto con el nombre más cercano primero. Al entrar en un <code>let</code>, se agrega su nombre al principio, y el valor se traduce <b>antes</b> de agregarlo.</p></details><details class="solucion"><summary>Solución</summary><p>El valor <code>3</code> queda igual. En <code>let b = a + 1</code>, el contexto es <span class="math">[a]</span> y <code>a</code> es <code>#0</code>. En <code>let a = b * a</code>, el contexto es <span class="math">[b, a]</span>: <code>b</code> es <code>#0</code> y <code>a</code> es <code>#1</code>. En el cuerpo <code>a + b</code>, el contexto es <span class="math">[a, b, a]</span>: <code>a</code> es <code>#0</code> y <code>b</code> es <code>#1</code>. El resultado: <code>let 3 in let (#0 + 1) in let (#0 * #1) in (#0 + #1)</code>.</p></details><div class="ejercicio" id="c4-ejr-6"><p class="enunciado-t"><b>Ejercicio 4.6</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Demuestra que dos entornos que dan la misma consulta sobre <span class="math">\mathrm{FV}(e)</span> dan la misma evaluación de <span class="math">e</span>: si para todo <span class="math">y \in \mathrm{FV}(e)</span>, <span class="math">\rho(y)</span> y <span class="math">\rho'(y)</span> están las dos indefinidas o son iguales, entonces <span class="math">\rho \vdash e \Downarrow v</span> si y solo si <span class="math">\rho' \vdash e \Downarrow v</span>. Deduce el <b>debilitamiento</b> (<i>weakening</i>): si <span class="math">x \notin \mathrm{FV}(e)</span>, insertar o quitar una ligadura de <span class="math">x</span>, en cualquier lugar del entorno, no cambia nada.</p></div><details class="pista"><summary>Pista</summary><p>Inducción en <span class="math">e</span>, con la afirmación para todos los pares de entornos. El caso interesante es el <code>let</code>: comprueba que los entornos extendidos con <span class="math">y \mapsto v_1</span> siguen coincidiendo sobre <span class="math">\mathrm{FV}(e_2)</span>. Para el debilitamiento, ¿en qué entornos coinciden <span class="math">\rho_1,\, x \mapsto v',\, \rho_2</span> y <span class="math">\rho_1,\, \rho_2</span>?</p></details><details class="solucion"><summary>Solución</summary><p>Por inducción en <span class="math">e</span>, para todo par <span class="math">\rho, \rho'</span> que coincida sobre <span class="math">\mathrm{FV}(e)</span>. Constantes: no usan el entorno. Variable <span class="math">y</span>: <span class="math">\rho(y)</span> y <span class="math">\rho'(y)</span> coinciden, así que <code>E-Var</code> da lo mismo en los dos. Operaciones, <code>not</code>, <code>-</code> e <code>if</code>: cada <span class="math">e_i</span> cumple <span class="math">\mathrm{FV}(e_i) \subseteq \mathrm{FV}(e)</span>, y la hipótesis da los mismos valores. Caso <span class="math">e = \texttt{let } y = e_1 \texttt{ in } e_2</span>: los entornos coinciden sobre <span class="math">\mathrm{FV}(e_1) \subseteq \mathrm{FV}(e)</span>, y la hipótesis da el mismo <span class="math">v_1</span>. Los entornos <span class="math">\rho,\, y \mapsto v_1</span> y <span class="math">\rho',\, y \mapsto v_1</span> coinciden sobre <span class="math">\mathrm{FV}(e_2)</span>: para <span class="math">y</span> dan los dos <span class="math">v_1</span>, y para <span class="math">z \in \mathrm{FV}(e_2)</span> con <span class="math">z \neq y</span> la consulta ignora la ligadura nueva y <span class="math">z \in \mathrm{FV}(e)</span>, de modo que se usa la coincidencia de <span class="math">\rho</span> y <span class="math">\rho'</span>. La hipótesis de inducción en <span class="math">e_2</span> cierra el caso. <span class="math">\blacksquare</span> <b>Debilitamiento:</b> si <span class="math">x \notin \mathrm{FV}(e)</span>, los entornos <span class="math">\rho_1,\, x \mapsto v',\, \rho_2</span> y <span class="math">\rho_1,\, \rho_2</span> coinciden sobre <span class="math">\mathrm{FV}(e)</span>, porque para todo <span class="math">y \neq x</span> la consulta nunca se detiene en la ligadura de <span class="math">x</span> y encuentra lo mismo en los dos. Por lo anterior, <span class="math">e</span> evalúa igual en ambos.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>El alcance estático permite saber a qué se refiere un nombre leyendo el código, sin ejecutarlo: la ligadura la decide el lugar donde está escrito el nombre, y no el momento en que se evalúa. Un entorno, una lista enlazada de marcos que solo crece hacia atrás, es la manera barata de implementar la sustitución, y el alcance dinámico, con el mismo texto y otro entorno, da otro resultado. Todo el resto del curso usa alcance estático, y con él una función puede llevar consigo los nombres que usaba, que es el tema del próximo capítulo.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué es una variable libre?</summary><p>Una ocurrencia de un nombre que ninguna ligadura de la expresión crea; su valor tiene que venir del entorno de afuera.</p></details><details><summary>¿Por qué <code>let x = x + 1 in x</code> tiene una variable libre?</summary><p>Porque el <code>let</code> de Ceiba no es recursivo: el valor <code>x + 1</code> se evalúa antes de que exista la ligadura de <code>x</code>, así que esa <code>x</code> viene de afuera.</p></details><details><summary>¿Qué problema evita renombrar una variable ligada antes de sustituir?</summary><p>La captura de variables: meter una variable libre dentro de un <code>let</code> que liga ese mismo nombre cambia el significado.</p></details><details><summary>¿Cuál es la ventaja de un entorno frente a la sustitución?</summary><p>No copia el cuerpo: agrega un marco por <code>let</code>, mientras la sustitución recorre y copia el cuerpo entero (del orden de <span class="math">n^2</span> visitas con <span class="math">n</span> <code>let</code>). La búsqueda sigue ahí: el entorno evita copiar, no buscar.</p></details><details><summary>¿Qué da <code>let x = 1 in let f = fun y -&gt; x + y in let x = 100 in f 10</code> con alcance estático y con dinámico?</summary><p>11 con el estático, porque <code>f</code> usa el <code>x</code> visible donde se escribió; 110 con el dinámico, porque usa el <code>x</code> más reciente al llamar.</p></details><details><summary>¿Qué es un índice de De Bruijn?</summary><p>El número de ligaduras que hay que saltar hasta la que crea la variable; coincide con los saltos de la búsqueda en la cadena de marcos.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el problema de los <i>funarg</i> y cómo lo resolvieron Lisp 1.5, Scheme y Algol 60?<small>Pista: busca «funarg problem Joel Moses 1970».</small></li><li>¿Qué es la higiene en las macros y qué relación tiene con la captura de variables?<small>Pista: busca «hygienic macros Kohlbecker».</small></li><li>¿Qué es una lista de asociaciones (<i>association list</i>) en Lisp y por qué buscar en ella es lineal, como en la cadena de marcos?<small>Pista: busca «Lisp association list alist assoc».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://en.wikipedia.org/wiki/Scope_%28computer_science%29" target="_blank" rel="noopener">Scope (computer science), Wikipedia <small>alcance léxico y dinámico con ejemplos en varios lenguajes, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/De_Bruijn_index" target="_blank" rel="noopener">De Bruijn index, Wikipedia <small>índices, niveles y la sustitución sin nombres, en inglés</small></a><a class="vid" href="https://perldoc.perl.org/perlsub" target="_blank" rel="noopener">perlsub, documentación de Perl <small><code>my</code> (léxico) frente a <code>local</code> (dinámico), con ejemplos, en inglés</small></a><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation (PLAI) <small>el capítulo sobre sustitución y entornos, libro libre de Krishnamurthi, en inglés</small></a><a class="vid" href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_scopes" target="_blank" rel="noopener">about_Scopes, documentación de PowerShell <small>cómo PowerShell resuelve las variables a través de los ámbitos</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="04-lab-1"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Núcleo de Ceiba 0.3 (analizador + intérprete) ===== */
+const Ceiba=(function(){
+  const KW=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const PRIMS={cabeza:1,cola:1,es_vacia:1};
+  class CeibaError extends Error{}
+  const fallo=m=>{throw new CeibaError(m);};
+  function lex(src){
+    const t=[];let i=0;
+    while(i<src.length){
+      const c=src[i];
+      if(/\s/.test(c)){i++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;t.push({t:'num',v:+src.slice(i,j),p:i});i=j;continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);t.push({t:KW.has(w)?'kw':'id',v:w,p:i});i=j;continue;}
+      const dos=src.slice(i,i+2);
+      if(['->','==','!=','<=','>=','::','&&','||'].includes(dos)){t.push({t:'op',v:dos,p:i});i+=2;continue;}
+      if('+-*/%<>=()[],'.includes(c)){t.push({t:'op',v:c,p:i});i++;continue;}
+      fallo('Error de sintaxis: carácter inesperado «'+c+'»');
+    }
+    t.push({t:'eof',v:'fin',p:src.length});
+    t.forEach(x=>{x.c0=x.p===0||src[x.p-1]===String.fromCharCode(10);});
+    return t;
+  }
+  function parsear(src){
+    const T=lex(src);let k=0;
+    const peek=()=>T[k],es=(v)=>T[k].v===v&&T[k].t!=='num'&&T[k].t!=='id',next=()=>T[k++];
+    const quiero=(v)=>{if(!es(v))fallo('Error de sintaxis: se esperaba «'+v+'» y llegó «'+T[k].v+'»');return next();};
+    const CMP=['==','!=','<','<=','>','>='];
+    function expr(){
+      if(es('let'))return letExpr();
+      if(es('fun'))return funExpr();
+      if(es('if'))return ifExpr();
+      return orE();
+    }
+    function funExpr(){
+      quiero('fun');const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      if(!ps.length)fallo('Error de sintaxis: «fun» necesita un parámetro');
+      quiero('->');let c=expr();
+      for(let i=ps.length-1;i>=0;i--)c={nodo:'Fun',param:ps[i],cuerpo:c};
+      return c;
+    }
+    function ifExpr(){quiero('if');const c=expr();quiero('then');const a=expr();quiero('else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+    function cabecera(){
+      let rec=false;if(es('rec')){next();rec=true;}
+      if(peek().t!=='id')fallo('Error de sintaxis: se esperaba un nombre después de «let»');
+      const nombre=next().v;const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      quiero('=');let v=expr();
+      for(let i=ps.length-1;i>=0;i--)v={nodo:'Fun',param:ps[i],cuerpo:v,fnombre:nombre,pos:i,n:ps.length};
+      return {rec,nombre,valor:v};
+    }
+    function letExpr(){
+      quiero('let');const h=cabecera();quiero('in');const c=expr();
+      return {nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:c};
+    }
+    function orE(){const a=andE();if(es('||')){next();return {nodo:'Op',op:'||',izq:a,der:orE()};}return a;}
+    function andE(){const a=cmpE();if(es('&&')){next();return {nodo:'Op',op:'&&',izq:a,der:andE()};}return a;}
+    function cmpE(){
+      const a=consE();
+      if(peek().t==='op'&&CMP.includes(peek().v)){
+        const op=next().v;const b=consE();
+        if(peek().t==='op'&&CMP.includes(peek().v))fallo('Error de sintaxis: '+'«'+op+'» no es asociativo: «a '+op+' b '+peek().v+' c» no se puede leer sin paréntesis');
+        return {nodo:'Op',op,izq:a,der:b};
+      }
+      return a;
+    }
+    function consE(){const a=sumE();if(es('::')){next();return {nodo:'Cons',cabeza:a,cola:consE()};}return a;}
+    function sumE(){let a=mulE();while(peek().t==='op'&&(peek().v==='+'||peek().v==='-')){const op=next().v;a={nodo:'Op',op,izq:a,der:mulE()};}return a;}
+    function mulE(){let a=unE();while(peek().t==='op'&&['*','/','%'].includes(peek().v)){const op=next().v;a={nodo:'Op',op,izq:a,der:unE()};}return a;}
+    function unE(){
+      if(es('not')){next();return {nodo:'Not',e:unE()};}
+      if(es('-')){next();return {nodo:'Neg',e:unE()};}
+      if(es('let')||es('fun')||es('if'))fallo('Error de sintaxis: «'+peek().v+'» no puede ser un operando suelto: ponlo entre paréntesis, «('+peek().v+' …)»');
+      return appE();
+    }
+    function empiezaAtomo(){const x=peek();if(x.c0)return false;return x.t==='num'||x.t==='id'||(x.t==='kw'&&(x.v==='true'||x.v==='false'))||(x.t==='op'&&(x.v==='('||x.v==='['));}
+    function appE(){let f=atomo();while(empiezaAtomo())f={nodo:'App',fn:f,arg:atomo()};return f;}
+    function atomo(){
+      const x=peek();
+      if(x.t==='num'){next();return {nodo:'Num',n:x.v};}
+      if(x.t==='id'){next();return {nodo:'Var',nombre:x.v};}
+      if(x.t==='kw'&&(x.v==='true'||x.v==='false')){next();return {nodo:'Bool',b:x.v==='true'};}
+      if(es('(')){next();const e=expr();quiero(')');return e;}
+      if(es('[')){
+        next();const xs=[];
+        if(!es(']')){xs.push(expr());while(es(',')){next();xs.push(expr());}}
+        quiero(']');let l={nodo:'Nil'};
+        for(let i=xs.length-1;i>=0;i--)l={nodo:'Cons',cabeza:xs[i],cola:l};
+        return l;
+      }
+      fallo('Error de sintaxis: no se esperaba «'+(x.t==='eof'?'el fin del programa':x.v)+'»');
+    }
+    // programa: declaraciones sin «in» y una expresión final
+    const decls=[];let fin=null;
+    while(peek().t!=='eof'){
+      if(es('let')){
+        const ini=k;next();const h=cabecera();
+        if(es('in')){k=ini;fin=expr();break;}
+        decls.push(h);
+      }else{fin=expr();break;}
+    }
+    if(peek().t!=='eof')fallo('Error de sintaxis: sobra «'+peek().v+'» después de la expresión final');
+    if(!fin)fallo('Error de sintaxis: falta la expresión final del programa');
+    for(let i=decls.length-1;i>=0;i--){const h=decls[i];fin={nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:fin};}
+    return fin;
+  }
+  /* ---- valores ---- */
+  const esLista=v=>v&&(v.clase==='nil'||v.clase==='cons');
+  function tipoDe(v){return typeof v==='number'?'int':typeof v==='boolean'?'bool':esLista(v)?'lista':'función';}
+  function mostrar(v){
+    if(typeof v==='number')return String(v);
+    if(typeof v==='boolean')return v?'true':'false';
+    if(esLista(v)){const a=[];while(v.clase==='cons'){a.push(mostrar(v.cabeza));v=v.cola;}return '['+a.join(', ')+']';}
+    if(v.clase==='prim')return '<primitiva '+v.nombre+'>';
+    return '<clausura fun '+v.param+(v.nombre?' · '+v.nombre:'')+'>';
+  }
+  const NIL={clase:'nil'};
+  /* ---- evaluación ---- */
+  let marcoId=0,cloId=0;
+  // opts: {modo:'estatico'|'dinamico', limite, hook:{ligar,buscar,llamar,volver,clausura}}
+  function ejecutar(ast,opts){
+    marcoId=0;cloId=0;opts=opts||{};const modo=opts.modo||'estatico',limite=opts.limite||200000,H=opts.hook||{};
+    const ctx={pasos:0,llamadas:{},marcos:[],pila:[]};
+    function buscar(env,nombre){let saltos=0;for(let m=env;m;m=m.padre,saltos++)if(m.nombre===nombre)return {m,saltos};return null;}
+    function esperaInt(v){if(typeof v!=='number')fallo('Error de tipo: se esperaba int y llegó '+tipoDe(v));return v;}
+    function esperaBool(v){if(typeof v!=='boolean')fallo('Error de tipo: se esperaba bool y llegó '+tipoDe(v));return v;}
+    function nuevoMarco(nombre,valor,padre){const m={nombre,valor,padre,id:++marcoId};ctx.marcos.push(m);return m;}
+    function ev(e,env){
+      if(++ctx.pasos>limite)fallo('Error: demasiados pasos (¿el programa no termina?)');
+      switch(e.nodo){
+        case 'Num':return e.n;
+        case 'Bool':return e.b;
+        case 'Nil':return NIL;
+        case 'Var':{
+          const r=buscar(env,e.nombre);
+          if(r){H.buscar&&H.buscar(e.nombre,r.m,r.saltos,env);return r.m.valor;}
+          if(PRIMS[e.nombre])return {clase:'prim',nombre:e.nombre};
+          fallo('Error: variable no ligada: '+e.nombre);
+        }
+        case 'Not':return !esperaBool(ev(e.e,env));
+        case 'Neg':return -esperaInt(ev(e.e,env));
+        case 'Cons':{const h=ev(e.cabeza,env),t=ev(e.cola,env);if(!esLista(t))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(t));return {clase:'cons',cabeza:h,cola:t};}
+        case 'If':return esperaBool(ev(e.cond,env))?ev(e.entonces,env):ev(e.sino,env);
+        case 'Op':{
+          if(e.op==='&&'){return esperaBool(ev(e.izq,env))?esperaBool(ev(e.der,env)):false;}
+          if(e.op==='||'){return esperaBool(ev(e.izq,env))?true:esperaBool(ev(e.der,env));}
+          const a=ev(e.izq,env),b=ev(e.der,env);
+          switch(e.op){
+            case '+':return esperaInt(a)+esperaInt(b);
+            case '-':return esperaInt(a)-esperaInt(b);
+            case '*':return esperaInt(a)*esperaInt(b);
+            case '/':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return Math.trunc(a/b);}
+            case '%':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return a%b;}
+            case '<':return esperaInt(a)<esperaInt(b);
+            case '<=':return esperaInt(a)<=esperaInt(b);
+            case '>':return esperaInt(a)>esperaInt(b);
+            case '>=':return esperaInt(a)>=esperaInt(b);
+            case '==':case '!=':{
+              if(typeof a!==typeof b||typeof a==='object')fallo('Error de tipo: se esperaba '+tipoDe(a)+' y llegó '+tipoDe(b));
+              return e.op==='=='?a===b:a!==b;
+            }
+          }
+        }
+        case 'Fun':{
+          const c={clase:'clausura',param:e.param,cuerpo:e.cuerpo,entorno:env,id:++cloId,fnombre:e.fnombre||null,pos:e.pos||0,n:e.n||1,nombre:null};
+          H.clausura&&H.clausura(c,env);
+          return c;
+        }
+        case 'Let':{
+          const v=ev(e.valor,env);
+          if(v&&v.clase==='clausura'&&!v.nombre)v.nombre=e.nombre;
+          const m=nuevoMarco(e.nombre,v,env);
+          H.ligar&&H.ligar(m,env,false);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'LetRec':{
+          if(e.valor.nodo!=='Fun')fallo('Error: let rec solo admite una función a la derecha');
+          const m=nuevoMarco(e.nombre,null,env);
+          const v=ev(e.valor,m);v.nombre=e.nombre;m.valor=v;
+          H.ligar&&H.ligar(m,env,true);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'App':{
+          const f=ev(e.fn,env),a=ev(e.arg,env);
+          if(f&&f.clase==='prim'){
+            if(f.nombre==='es_vacia'){if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));return a.clase==='nil';}
+            if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));
+            if(a.clase==='nil')fallo('Error: '+f.nombre+' de la lista vacía');
+            return f.nombre==='cabeza'?a.cabeza:a.cola;
+          }
+          if(!f||f.clase!=='clausura')fallo('Error de tipo: se esperaba función y llegó '+tipoDe(f));
+          const base=modo==='estatico'?f.entorno:env;
+          const m=nuevoMarco(f.param,a,base);
+          const sat=f.fnombre&&f.pos===f.n-1;
+          const nom=f.fnombre||f.nombre||null;
+          if(nom&&(sat||!f.fnombre))ctx.llamadas[nom]=(ctx.llamadas[nom]||0)+1;
+          const info={f,arg:a,marco:m,llamador:env,nombre:nom,saturada:!!sat};
+          ctx.pila.push(env);
+          H.llamar&&H.llamar(info);
+          const r=ev(f.cuerpo,m);
+          ctx.pila.pop();
+          H.volver&&H.volver(info,r);
+          return r;
+        }
+      }
+      fallo('Error: expresión desconocida');
+    }
+    const valor=ev(ast,null);
+    ctx.valor=valor;
+    return ctx;
+  }
+  function correr(src,opts){
+    try{const ast=parsear(src);const ctx=ejecutar(ast,opts);return {ok:true,ast,ctx,texto:mostrar(ctx.valor),valor:ctx.valor};}
+    catch(err){if(err instanceof CeibaError)return {ok:false,error:err.message};if(err instanceof RangeError)return {ok:false,error:'Error: demasiada recursión'};throw err;}
+  }
+  const PRIMOS=`-- primos.ceiba, versión 0.3
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)
+`;
+  return {parsear,ejecutar,correr,mostrar,buscarEn:null,PRIMOS,esLista};
+})();
+
+  /* ===== Dibujo de entornos (SVG generado) ===== */
+const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function corta(s,n){s=String(s);return s.length>n?s.slice(0,n-1)+'…':s;}
+function vtxt(v){
+  if(v===null||v===undefined)return '…';
+  if(v&&v.clase==='clausura')return 'fun '+v.param+' ↗'+(v.entorno?'#'+v.entorno.id:'∅');
+  if(v&&v.clase==='prim')return v.nombre;
+  return corta(Ceiba.mostrar(v),16);
+}
+const ESTILO={
+  '':['var(--card)','var(--muted)',1.5,''],
+  hit:['var(--c-tra-s)','var(--c-tra)',2.6,''],
+  salto:['var(--card)','var(--line)',1.3,'4 3'],
+  actual:['var(--c-red-s)','var(--c-red)',2.6,''],
+  pila:['var(--c-red-s)','var(--c-red)',2.2,''],
+  capt:['var(--c-fis-s)','var(--c-fis)',2.2,''],
+  muerto:['var(--card)','var(--line)',1.2,'4 3'],
+  nuevo:['var(--c-enl-s)','var(--c-enl)',2.6,'']
+};
+const BW=128,BH=46;
+function marcoSvg(x,y,m,est){
+  const E=ESTILO[est||'']||ESTILO[''];
+  const t=est==='muerto'||est==='salto'?'opacity:.6':'';
+  return `<g style="${t}"><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="8" style="fill:${E[0]};stroke:${E[1]};stroke-width:${E[2]}${E[3]?';stroke-dasharray:'+E[3]:''}"/>`+
+    `<text x="${x+8}" y="${y-5}" style="font:600 10px var(--f-mono);fill:var(--muted)">#${m.id}</text>`+
+    `<text x="${x+BW/2}" y="${y+19}" text-anchor="middle" style="font:700 13px var(--f-mono);fill:var(--ink)">${ESC(corta(m.nombre,14))}</text>`+
+    `<text x="${x+BW/2}" y="${y+37}" text-anchor="middle" style="font:500 12px var(--f-mono);fill:var(--ink)">${ESC(vtxt(m.valor))}</text></g>`;
+}
+function marcadores(p){
+  const mk=(k,c)=>`<marker id="${p}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:${c}"/></marker>`;
+  return '<defs>'+mk('g','var(--muted)')+mk('r','var(--c-red)')+mk('f','var(--c-fis)')+'</defs>';
+}
+/* Una cadena de marcos de izquierda (el más reciente) a derecha (el más antiguo). marca: {id:estado} */
+function anchoCadena(env,titulo){let n=0;for(let m=env;m;m=m.padre)n++;return Math.max(14+n*(BW+44)+66,titulo?14+titulo.length*9.4:0);}
+function cadenaSvg(env,marca,pref,aria,titulo,wMin){
+  const ms=[];for(let m=env;m;m=m.padre)ms.push(m);
+  const G=44,top=titulo?34:22;
+  const W=Math.max(14+ms.length*(BW+G)+66,wMin||0,titulo?14+titulo.length*9.4:0),H=top+BH+16;
+  let h=`<svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,520)}px;max-width:${W*1.2}px" role="img" aria-label="${ESC(aria)}">`+marcadores(pref);
+  if(titulo)h+=`<text x="8" y="14" style="font:700 11px var(--f-display);fill:var(--muted);text-transform:uppercase;letter-spacing:.04em">${ESC(titulo)}</text>`;
+  let x=10;
+  ms.forEach((m,i)=>{
+    h+=marcoSvg(x,top,m,(marca&&marca[m.id])||'');
+    h+=`<path d="M${x+BW} ${top+BH/2}L${x+BW+G-3} ${top+BH/2}" style="fill:none;stroke:var(--muted);stroke-width:1.6" marker-end="url(#${pref}-g)"/>`;
+    x+=BW+G;
+  });
+  h+=`<rect x="${x}" y="${top+6}" width="52" height="${BH-12}" rx="8" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 3"/><text x="${x+26}" y="${top+BH/2+5}" text-anchor="middle" style="font:600 14px var(--f-mono);fill:var(--muted)">∅</text>`;
+  return h+'</svg>';
+}
+
+  const EJ={
+    apilado:'let x = 1 in\nlet y = x + 2 in\nlet z = x * y in\nx + y + z',
+    sombra:'let x = 1 in\nlet y = x + 2 in\nlet x = y * 10 in\nx + y',
+    hermanos:'(let a = 1 in a + 1) * (let b = 5 in b + 1)',
+    funcion:'let k = 10 in\nlet suma_k = fun n -> n + k in\nlet k = 1000 in\nsuma_k 5',
+    primos:Ceiba.PRIMOS
+  };
+  let eventos=[],idx=0,creados=[],error=null;
+  function ejecutar(){
+    eventos=[];creados=[];error=null;
+    const reg=(tipo,texto,env,marca)=>{if(eventos.length<6000)eventos.push({tipo,texto,env,marca:marca||{},n:creados.length});};
+    reg('inicio','Entorno vacío: todavía no hay ningún nombre ligado.',null);
+    const nombrePadre=m=>m.padre?'#'+m.padre.id:'∅';
+    const hook={
+      ligar(m,fuera,rec){creados.push(m);reg('ligar',(rec?'let rec ':'let ')+m.nombre+' = '+vtxt(m.valor)+': se crea el marco #'+m.id+' con padre '+nombrePadre(m)+(rec?' (la clausura captura este mismo marco)':'')+'.',m,{[m.id]:'nuevo'});},
+      buscar(nombre,m,saltos,env){const marca={};for(let f=env;f&&f!==m;f=f.padre)marca[f.id]='salto';marca[m.id]='hit';reg('buscar','Buscar «'+nombre+'»: '+(saltos?'se saltan '+saltos+' marco'+(saltos>1?'s':'')+' y ':'')+'se encuentra en el marco #'+m.id+', que vale '+vtxt(m.valor)+'.',env,marca);},
+      llamar(info){creados.push(info.marco);reg('llamar','Llamada: el parámetro '+info.marco.nombre+' = '+vtxt(info.marco.valor)+' crea el marco #'+info.marco.id+' con padre '+nombrePadre(info.marco)+'.',info.marco,{[info.marco.id]:'nuevo'});},
+      volver(info,r){reg('volver','Termina la llamada: el entorno activo vuelve a ser el de quien llamó ('+(info.llamador?'#'+info.llamador.id:'∅')+').',info.llamador);},
+      salir(m,fuera){reg('salir','Termina el cuerpo del let: el entorno activo vuelve a '+(fuera?'#'+fuera.id:'∅')+'. El marco #'+m.id+' ya no está en el entorno, pero sigue existiendo.',fuera);}
+    };
+    const r=Ceiba.correr(q('#l41-src').value,{hook,limite:20000});
+    if(!r.ok){error=r.error;reg('error',r.error,eventos.length?eventos[eventos.length-1].env:null);}
+    else reg('fin','Resultado del programa: '+r.texto+'.',null);
+    if(eventos.length>=6000)eventos[eventos.length-1].texto+=' (se muestran solo los primeros 6000 pasos)';
+    idx=0;q('#l41-r').max=eventos.length-1;q('#l41-r').value=0;dibujar();
+  }
+  function dibujar(){
+    const e=eventos[idx];
+    q('#l41-g').innerHTML=cadenaSvg(e.env,e.marca,'l41m','Entorno activo en este paso, de izquierda a derecha, del marco más reciente al más antiguo',null);
+    const act=new Set();for(let m=e.env;m;m=m.padre)act.add(m.id);
+    q('#l41-ch').innerHTML=creados.slice(0,e.n).map(m=>'<span class="'+(act.has(m.id)?'on':'')+'">#'+m.id+' '+ESC(m.nombre)+' = '+ESC(vtxt(m.valor))+' ↑'+(m.padre?'#'+m.padre.id:'∅')+'</span>').join('');
+    q('#l41-r').value=idx;q('#l41-n').textContent='paso '+idx+' de '+(eventos.length-1);
+    q('#l41-out span').textContent=e.texto;
+  }
+  q('#l41-sel').addEventListener('change',()=>{q('#l41-src').value=EJ[q('#l41-sel').value];ejecutar();});
+  q('#l41-ej').addEventListener('click',ejecutar);
+  q('#l41-sig').addEventListener('click',()=>{if(idx<eventos.length-1){idx++;dibujar();}});
+  q('#l41-ant').addEventListener('click',()=>{if(idx>0){idx--;dibujar();}});
+  q('#l41-r').addEventListener('input',()=>{idx=+q('#l41-r').value;dibujar();});
+  q('#l41-src').value=EJ.apilado;ejecutar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="04-lab-2"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Núcleo de Ceiba 0.3 (analizador + intérprete) ===== */
+const Ceiba=(function(){
+  const KW=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const PRIMS={cabeza:1,cola:1,es_vacia:1};
+  class CeibaError extends Error{}
+  const fallo=m=>{throw new CeibaError(m);};
+  function lex(src){
+    const t=[];let i=0;
+    while(i<src.length){
+      const c=src[i];
+      if(/\s/.test(c)){i++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;t.push({t:'num',v:+src.slice(i,j),p:i});i=j;continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);t.push({t:KW.has(w)?'kw':'id',v:w,p:i});i=j;continue;}
+      const dos=src.slice(i,i+2);
+      if(['->','==','!=','<=','>=','::','&&','||'].includes(dos)){t.push({t:'op',v:dos,p:i});i+=2;continue;}
+      if('+-*/%<>=()[],'.includes(c)){t.push({t:'op',v:c,p:i});i++;continue;}
+      fallo('Error de sintaxis: carácter inesperado «'+c+'»');
+    }
+    t.push({t:'eof',v:'fin',p:src.length});
+    t.forEach(x=>{x.c0=x.p===0||src[x.p-1]===String.fromCharCode(10);});
+    return t;
+  }
+  function parsear(src){
+    const T=lex(src);let k=0;
+    const peek=()=>T[k],es=(v)=>T[k].v===v&&T[k].t!=='num'&&T[k].t!=='id',next=()=>T[k++];
+    const quiero=(v)=>{if(!es(v))fallo('Error de sintaxis: se esperaba «'+v+'» y llegó «'+T[k].v+'»');return next();};
+    const CMP=['==','!=','<','<=','>','>='];
+    function expr(){
+      if(es('let'))return letExpr();
+      if(es('fun'))return funExpr();
+      if(es('if'))return ifExpr();
+      return orE();
+    }
+    function funExpr(){
+      quiero('fun');const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      if(!ps.length)fallo('Error de sintaxis: «fun» necesita un parámetro');
+      quiero('->');let c=expr();
+      for(let i=ps.length-1;i>=0;i--)c={nodo:'Fun',param:ps[i],cuerpo:c};
+      return c;
+    }
+    function ifExpr(){quiero('if');const c=expr();quiero('then');const a=expr();quiero('else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+    function cabecera(){
+      let rec=false;if(es('rec')){next();rec=true;}
+      if(peek().t!=='id')fallo('Error de sintaxis: se esperaba un nombre después de «let»');
+      const nombre=next().v;const ps=[];
+      while(peek().t==='id')ps.push(next().v);
+      quiero('=');let v=expr();
+      for(let i=ps.length-1;i>=0;i--)v={nodo:'Fun',param:ps[i],cuerpo:v,fnombre:nombre,pos:i,n:ps.length};
+      return {rec,nombre,valor:v};
+    }
+    function letExpr(){
+      quiero('let');const h=cabecera();quiero('in');const c=expr();
+      return {nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:c};
+    }
+    function orE(){const a=andE();if(es('||')){next();return {nodo:'Op',op:'||',izq:a,der:orE()};}return a;}
+    function andE(){const a=cmpE();if(es('&&')){next();return {nodo:'Op',op:'&&',izq:a,der:andE()};}return a;}
+    function cmpE(){
+      const a=consE();
+      if(peek().t==='op'&&CMP.includes(peek().v)){
+        const op=next().v;const b=consE();
+        if(peek().t==='op'&&CMP.includes(peek().v))fallo('Error de sintaxis: '+'«'+op+'» no es asociativo: «a '+op+' b '+peek().v+' c» no se puede leer sin paréntesis');
+        return {nodo:'Op',op,izq:a,der:b};
+      }
+      return a;
+    }
+    function consE(){const a=sumE();if(es('::')){next();return {nodo:'Cons',cabeza:a,cola:consE()};}return a;}
+    function sumE(){let a=mulE();while(peek().t==='op'&&(peek().v==='+'||peek().v==='-')){const op=next().v;a={nodo:'Op',op,izq:a,der:mulE()};}return a;}
+    function mulE(){let a=unE();while(peek().t==='op'&&['*','/','%'].includes(peek().v)){const op=next().v;a={nodo:'Op',op,izq:a,der:unE()};}return a;}
+    function unE(){
+      if(es('not')){next();return {nodo:'Not',e:unE()};}
+      if(es('-')){next();return {nodo:'Neg',e:unE()};}
+      if(es('let')||es('fun')||es('if'))fallo('Error de sintaxis: «'+peek().v+'» no puede ser un operando suelto: ponlo entre paréntesis, «('+peek().v+' …)»');
+      return appE();
+    }
+    function empiezaAtomo(){const x=peek();if(x.c0)return false;return x.t==='num'||x.t==='id'||(x.t==='kw'&&(x.v==='true'||x.v==='false'))||(x.t==='op'&&(x.v==='('||x.v==='['));}
+    function appE(){let f=atomo();while(empiezaAtomo())f={nodo:'App',fn:f,arg:atomo()};return f;}
+    function atomo(){
+      const x=peek();
+      if(x.t==='num'){next();return {nodo:'Num',n:x.v};}
+      if(x.t==='id'){next();return {nodo:'Var',nombre:x.v};}
+      if(x.t==='kw'&&(x.v==='true'||x.v==='false')){next();return {nodo:'Bool',b:x.v==='true'};}
+      if(es('(')){next();const e=expr();quiero(')');return e;}
+      if(es('[')){
+        next();const xs=[];
+        if(!es(']')){xs.push(expr());while(es(',')){next();xs.push(expr());}}
+        quiero(']');let l={nodo:'Nil'};
+        for(let i=xs.length-1;i>=0;i--)l={nodo:'Cons',cabeza:xs[i],cola:l};
+        return l;
+      }
+      fallo('Error de sintaxis: no se esperaba «'+(x.t==='eof'?'el fin del programa':x.v)+'»');
+    }
+    // programa: declaraciones sin «in» y una expresión final
+    const decls=[];let fin=null;
+    while(peek().t!=='eof'){
+      if(es('let')){
+        const ini=k;next();const h=cabecera();
+        if(es('in')){k=ini;fin=expr();break;}
+        decls.push(h);
+      }else{fin=expr();break;}
+    }
+    if(peek().t!=='eof')fallo('Error de sintaxis: sobra «'+peek().v+'» después de la expresión final');
+    if(!fin)fallo('Error de sintaxis: falta la expresión final del programa');
+    for(let i=decls.length-1;i>=0;i--){const h=decls[i];fin={nodo:h.rec?'LetRec':'Let',nombre:h.nombre,valor:h.valor,cuerpo:fin};}
+    return fin;
+  }
+  /* ---- valores ---- */
+  const esLista=v=>v&&(v.clase==='nil'||v.clase==='cons');
+  function tipoDe(v){return typeof v==='number'?'int':typeof v==='boolean'?'bool':esLista(v)?'lista':'función';}
+  function mostrar(v){
+    if(typeof v==='number')return String(v);
+    if(typeof v==='boolean')return v?'true':'false';
+    if(esLista(v)){const a=[];while(v.clase==='cons'){a.push(mostrar(v.cabeza));v=v.cola;}return '['+a.join(', ')+']';}
+    if(v.clase==='prim')return '<primitiva '+v.nombre+'>';
+    return '<clausura fun '+v.param+(v.nombre?' · '+v.nombre:'')+'>';
+  }
+  const NIL={clase:'nil'};
+  /* ---- evaluación ---- */
+  let marcoId=0,cloId=0;
+  // opts: {modo:'estatico'|'dinamico', limite, hook:{ligar,buscar,llamar,volver,clausura}}
+  function ejecutar(ast,opts){
+    marcoId=0;cloId=0;opts=opts||{};const modo=opts.modo||'estatico',limite=opts.limite||200000,H=opts.hook||{};
+    const ctx={pasos:0,llamadas:{},marcos:[],pila:[]};
+    function buscar(env,nombre){let saltos=0;for(let m=env;m;m=m.padre,saltos++)if(m.nombre===nombre)return {m,saltos};return null;}
+    function esperaInt(v){if(typeof v!=='number')fallo('Error de tipo: se esperaba int y llegó '+tipoDe(v));return v;}
+    function esperaBool(v){if(typeof v!=='boolean')fallo('Error de tipo: se esperaba bool y llegó '+tipoDe(v));return v;}
+    function nuevoMarco(nombre,valor,padre){const m={nombre,valor,padre,id:++marcoId};ctx.marcos.push(m);return m;}
+    function ev(e,env){
+      if(++ctx.pasos>limite)fallo('Error: demasiados pasos (¿el programa no termina?)');
+      switch(e.nodo){
+        case 'Num':return e.n;
+        case 'Bool':return e.b;
+        case 'Nil':return NIL;
+        case 'Var':{
+          const r=buscar(env,e.nombre);
+          if(r){H.buscar&&H.buscar(e.nombre,r.m,r.saltos,env);return r.m.valor;}
+          if(PRIMS[e.nombre])return {clase:'prim',nombre:e.nombre};
+          fallo('Error: variable no ligada: '+e.nombre);
+        }
+        case 'Not':return !esperaBool(ev(e.e,env));
+        case 'Neg':return -esperaInt(ev(e.e,env));
+        case 'Cons':{const h=ev(e.cabeza,env),t=ev(e.cola,env);if(!esLista(t))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(t));return {clase:'cons',cabeza:h,cola:t};}
+        case 'If':return esperaBool(ev(e.cond,env))?ev(e.entonces,env):ev(e.sino,env);
+        case 'Op':{
+          if(e.op==='&&'){return esperaBool(ev(e.izq,env))?esperaBool(ev(e.der,env)):false;}
+          if(e.op==='||'){return esperaBool(ev(e.izq,env))?true:esperaBool(ev(e.der,env));}
+          const a=ev(e.izq,env),b=ev(e.der,env);
+          switch(e.op){
+            case '+':return esperaInt(a)+esperaInt(b);
+            case '-':return esperaInt(a)-esperaInt(b);
+            case '*':return esperaInt(a)*esperaInt(b);
+            case '/':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return Math.trunc(a/b);}
+            case '%':{esperaInt(a);if(esperaInt(b)===0)fallo('Error: división por cero');return a%b;}
+            case '<':return esperaInt(a)<esperaInt(b);
+            case '<=':return esperaInt(a)<=esperaInt(b);
+            case '>':return esperaInt(a)>esperaInt(b);
+            case '>=':return esperaInt(a)>=esperaInt(b);
+            case '==':case '!=':{
+              if(typeof a!==typeof b||typeof a==='object')fallo('Error de tipo: se esperaba '+tipoDe(a)+' y llegó '+tipoDe(b));
+              return e.op==='=='?a===b:a!==b;
+            }
+          }
+        }
+        case 'Fun':{
+          const c={clase:'clausura',param:e.param,cuerpo:e.cuerpo,entorno:env,id:++cloId,fnombre:e.fnombre||null,pos:e.pos||0,n:e.n||1,nombre:null};
+          H.clausura&&H.clausura(c,env);
+          return c;
+        }
+        case 'Let':{
+          const v=ev(e.valor,env);
+          if(v&&v.clase==='clausura'&&!v.nombre)v.nombre=e.nombre;
+          const m=nuevoMarco(e.nombre,v,env);
+          H.ligar&&H.ligar(m,env,false);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'LetRec':{
+          if(e.valor.nodo!=='Fun')fallo('Error: let rec solo admite una función a la derecha');
+          const m=nuevoMarco(e.nombre,null,env);
+          const v=ev(e.valor,m);v.nombre=e.nombre;m.valor=v;
+          H.ligar&&H.ligar(m,env,true);
+          const r=ev(e.cuerpo,m);
+          H.salir&&H.salir(m,env);
+          return r;
+        }
+        case 'App':{
+          const f=ev(e.fn,env),a=ev(e.arg,env);
+          if(f&&f.clase==='prim'){
+            if(f.nombre==='es_vacia'){if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));return a.clase==='nil';}
+            if(!esLista(a))fallo('Error de tipo: se esperaba lista y llegó '+tipoDe(a));
+            if(a.clase==='nil')fallo('Error: '+f.nombre+' de la lista vacía');
+            return f.nombre==='cabeza'?a.cabeza:a.cola;
+          }
+          if(!f||f.clase!=='clausura')fallo('Error de tipo: se esperaba función y llegó '+tipoDe(f));
+          const base=modo==='estatico'?f.entorno:env;
+          const m=nuevoMarco(f.param,a,base);
+          const sat=f.fnombre&&f.pos===f.n-1;
+          const nom=f.fnombre||f.nombre||null;
+          if(nom&&(sat||!f.fnombre))ctx.llamadas[nom]=(ctx.llamadas[nom]||0)+1;
+          const info={f,arg:a,marco:m,llamador:env,nombre:nom,saturada:!!sat};
+          ctx.pila.push(env);
+          H.llamar&&H.llamar(info);
+          const r=ev(f.cuerpo,m);
+          ctx.pila.pop();
+          H.volver&&H.volver(info,r);
+          return r;
+        }
+      }
+      fallo('Error: expresión desconocida');
+    }
+    const valor=ev(ast,null);
+    ctx.valor=valor;
+    return ctx;
+  }
+  function correr(src,opts){
+    try{const ast=parsear(src);const ctx=ejecutar(ast,opts);return {ok:true,ast,ctx,texto:mostrar(ctx.valor),valor:ctx.valor};}
+    catch(err){if(err instanceof CeibaError)return {ok:false,error:err.message};if(err instanceof RangeError)return {ok:false,error:'Error: demasiada recursión'};throw err;}
+  }
+  const PRIMOS=`-- primos.ceiba, versión 0.3
+let rec filter p xs =
+  if es_vacia xs then []
+  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)
+  else filter p (cola xs)
+
+let rec rango a b =
+  if a > b then [] else a :: rango (a + 1) b
+
+let es_primo n =
+  let rec sin_divisor d =
+    if d * d > n then true
+    else if n % d == 0 then false
+    else sin_divisor (d + 1)
+  in n >= 2 && sin_divisor 2
+
+filter es_primo (rango 1 30)
+`;
+  return {parsear,ejecutar,correr,mostrar,buscarEn:null,PRIMOS,esLista};
+})();
+
+  /* ===== Dibujo de entornos (SVG generado) ===== */
+const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function corta(s,n){s=String(s);return s.length>n?s.slice(0,n-1)+'…':s;}
+function vtxt(v){
+  if(v===null||v===undefined)return '…';
+  if(v&&v.clase==='clausura')return 'fun '+v.param+' ↗'+(v.entorno?'#'+v.entorno.id:'∅');
+  if(v&&v.clase==='prim')return v.nombre;
+  return corta(Ceiba.mostrar(v),16);
+}
+const ESTILO={
+  '':['var(--card)','var(--muted)',1.5,''],
+  hit:['var(--c-tra-s)','var(--c-tra)',2.6,''],
+  salto:['var(--card)','var(--line)',1.3,'4 3'],
+  actual:['var(--c-red-s)','var(--c-red)',2.6,''],
+  pila:['var(--c-red-s)','var(--c-red)',2.2,''],
+  capt:['var(--c-fis-s)','var(--c-fis)',2.2,''],
+  muerto:['var(--card)','var(--line)',1.2,'4 3'],
+  nuevo:['var(--c-enl-s)','var(--c-enl)',2.6,'']
+};
+const BW=128,BH=46;
+function marcoSvg(x,y,m,est){
+  const E=ESTILO[est||'']||ESTILO[''];
+  const t=est==='muerto'||est==='salto'?'opacity:.6':'';
+  return `<g style="${t}"><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="8" style="fill:${E[0]};stroke:${E[1]};stroke-width:${E[2]}${E[3]?';stroke-dasharray:'+E[3]:''}"/>`+
+    `<text x="${x+8}" y="${y-5}" style="font:600 10px var(--f-mono);fill:var(--muted)">#${m.id}</text>`+
+    `<text x="${x+BW/2}" y="${y+19}" text-anchor="middle" style="font:700 13px var(--f-mono);fill:var(--ink)">${ESC(corta(m.nombre,14))}</text>`+
+    `<text x="${x+BW/2}" y="${y+37}" text-anchor="middle" style="font:500 12px var(--f-mono);fill:var(--ink)">${ESC(vtxt(m.valor))}</text></g>`;
+}
+function marcadores(p){
+  const mk=(k,c)=>`<marker id="${p}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:${c}"/></marker>`;
+  return '<defs>'+mk('g','var(--muted)')+mk('r','var(--c-red)')+mk('f','var(--c-fis)')+'</defs>';
+}
+/* Una cadena de marcos de izquierda (el más reciente) a derecha (el más antiguo). marca: {id:estado} */
+function anchoCadena(env,titulo){let n=0;for(let m=env;m;m=m.padre)n++;return Math.max(14+n*(BW+44)+66,titulo?14+titulo.length*9.4:0);}
+function cadenaSvg(env,marca,pref,aria,titulo,wMin){
+  const ms=[];for(let m=env;m;m=m.padre)ms.push(m);
+  const G=44,top=titulo?34:22;
+  const W=Math.max(14+ms.length*(BW+G)+66,wMin||0,titulo?14+titulo.length*9.4:0),H=top+BH+16;
+  let h=`<svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,520)}px;max-width:${W*1.2}px" role="img" aria-label="${ESC(aria)}">`+marcadores(pref);
+  if(titulo)h+=`<text x="8" y="14" style="font:700 11px var(--f-display);fill:var(--muted);text-transform:uppercase;letter-spacing:.04em">${ESC(titulo)}</text>`;
+  let x=10;
+  ms.forEach((m,i)=>{
+    h+=marcoSvg(x,top,m,(marca&&marca[m.id])||'');
+    h+=`<path d="M${x+BW} ${top+BH/2}L${x+BW+G-3} ${top+BH/2}" style="fill:none;stroke:var(--muted);stroke-width:1.6" marker-end="url(#${pref}-g)"/>`;
+    x+=BW+G;
+  });
+  h+=`<rect x="${x}" y="${top+6}" width="52" height="${BH-12}" rx="8" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 3"/><text x="${x+26}" y="${top+BH/2+5}" text-anchor="middle" style="font:600 14px var(--f-mono);fill:var(--muted)">∅</text>`;
+  return h+'</svg>';
+}
+
+  const EJ={
+    fijo:'let x = 1 in\nlet f = fun y -> x + y in\nlet x = 100 in\nf 10',
+    a:'let factor = 2 in\nlet por_factor = fun n -> n * factor in\nlet factor = 5 in\npor_factor 10',
+    fact:'let fact = fun n ->\n  if n == 0 then 1 else n * fact (n - 1)\nin fact 5',
+    nombre:'let x = 1 in\nlet f = fun y -> x + y in\nlet z = 100 in\nf 10'
+  };
+  let modo='estatico',res={};
+  function correrModo(m){
+    const llamadas=[],pila=[];
+    const hook={
+      llamar(info){const r={nombre:info.nombre||('fun '+info.f.param),param:info.marco.nombre,arg:info.arg,def:info.f.entorno,llam:info.llamador,uso:info.marco,hits:[]};llamadas.push(r);pila.push(r);},
+      buscar(nombre,m,s,env){if(pila.length)pila[pila.length-1].hits.push({nombre,m});},
+      volver(){pila.pop();}
+    };
+    const r=Ceiba.correr(q('#l42-src').value,{modo:m,hook,limite:50000});
+    return {r,llamadas};
+  }
+  function ejecutar(){
+    res={estatico:correrModo('estatico'),dinamico:correrModo('dinamico')};
+    const txt=x=>x.r.ok?x.r.texto:x.r.error;
+    [['#l42-r1',res.estatico],['#l42-r2',res.dinamico]].forEach(([k,x])=>{const b=q(k+' b');b.textContent=txt(x);b.style.fontSize=txt(x).length>10?'.95rem':'';});
+    q('#l42-r1').className=modo==='estatico'?'sel':'';q('#l42-r2').className=modo==='dinamico'?'sel':'';
+    const L=res[modo].llamadas;
+    const s=q('#l42-llam');s.innerHTML=L.slice(0,40).map((c,i)=>'<option value="'+i+'">'+(i+1)+'. '+ESC(c.nombre)+' '+ESC(vtxt(c.arg))+'</option>').join('');
+    if(L.length)s.value=String(L.length>0?0:0);
+    dibujar();
+  }
+  function dibujar(){
+    const x=res[modo],L=x.llamadas,g=q('#l42-g');
+    const otro=res[modo==='estatico'?'dinamico':'estatico'];
+    const t=o=>o.r.ok?o.r.texto:o.r.error;
+    let msg;
+    if(!x.r.ok)msg='Con alcance '+(modo==='estatico'?'estático':'dinámico')+' el programa falla: '+x.r.error+'. Con alcance '+(modo==='estatico'?'dinámico':'estático')+' da '+t(otro)+'.';
+    else if(t(x)===t(otro))msg='Con los dos alcances el programa da '+t(x)+': en este programa ningún nombre libre cambia de significado.';
+    else msg='Con alcance '+(modo==='estatico'?'estático':'dinámico')+' da '+t(x)+'; con alcance '+(modo==='estatico'?'dinámico':'estático')+' daría '+t(otro)+'. Los dos usan el mismo texto: cambia a qué marco apunta el nombre libre de la función.';
+    q('#l42-out span').textContent=msg;
+    if(!L.length){g.innerHTML='<p class="hint">Este programa no llama a ninguna función: no hay nada que dibujar.</p>';return;}
+    const c=L[+q('#l42-llam').value||0]||L[0];
+    const hit={};c.hits.forEach(h=>{hit[h.m.id]='hit';});
+    const usoPadre=modo==='estatico'?c.def:c.llam;
+    const m1={},m2={};
+    for(let f=c.def;f;f=f.padre)if(hit[f.id])m1[f.id]='hit';
+    for(let f=c.llam;f;f=f.padre)if(hit[f.id])m2[f.id]='hit';
+    const usado=Object.assign({},hit);usado[c.uso.id]='actual';
+    const lk=c.hits.length?c.hits.map(h=>h.nombre+' → '+vtxt(h.m.valor)+' (#'+h.m.id+')').join('; '):'ninguna';
+    const t1=(modo==='estatico'?'▶ ':'')+'1. Entorno donde nació la función',t2=(modo==='dinamico'?'▶ ':'')+'2. Entorno de quien la llama',t3='3. Entorno del cuerpo: «'+c.param+'» cuelga de '+(modo==='estatico'?'1':'2');
+    const wm=Math.max(anchoCadena(c.def,t1),anchoCadena(c.llam,t2),anchoCadena(c.uso,t3));
+    g.innerHTML=
+      cadenaSvg(c.def,m1,'l42a','Entorno de definición de la función',t1,wm)+
+      cadenaSvg(c.llam,m2,'l42b','Entorno de quien llama',t2,wm)+
+      cadenaSvg(c.uso,usado,'l42c','Entorno donde se evalúa el cuerpo, que hereda de '+(modo==='estatico'?'la definición':'la llamada'),t3,wm);
+    q('#l42-out span').textContent+=' Llamada elegida: el cuerpo buscó '+lk+'.';
+  }
+  const pon=(m)=>{modo=m;q('#l42-est').setAttribute('aria-pressed',m==='estatico');q('#l42-din').setAttribute('aria-pressed',m==='dinamico');q('#l42-r1').className=m==='estatico'?'sel':'';q('#l42-r2').className=m==='dinamico'?'sel':'';
+    const L=res[m].llamadas;q('#l42-llam').innerHTML=L.slice(0,40).map((c,i)=>'<option value="'+i+'">'+(i+1)+'. '+ESC(c.nombre)+' '+ESC(vtxt(c.arg))+'</option>').join('');dibujar();};
+  q('#l42-est').addEventListener('click',()=>pon('estatico'));
+  q('#l42-din').addEventListener('click',()=>pon('dinamico'));
+  q('#l42-ej').addEventListener('click',ejecutar);
+  q('#l42-llam').addEventListener('change',dibujar);
+  q('#l42-sel').addEventListener('change',()=>{q('#l42-src').value=EJ[q('#l42-sel').value];ejecutar();});
+  q('#l42-src').value=EJ.fijo;ejecutar();
+})();
+</script>
+</body>
+</html>

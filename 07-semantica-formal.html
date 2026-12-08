@@ -1,0 +1,1045 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Semántica formal · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="semantica-formal">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 07 DE 14</span><h1>Semántica formal: operacional, denotacional y axiomática</h1><p class="lede">Hasta aquí el significado de Ceiba lo daba un intérprete: el programa hace lo que el código del evaluador dice que hace. Este capítulo da tres maneras de decirlo con precisión, sin depender de ningún intérprete: como pasos de cálculo (operacional), como funciones matemáticas (denotacional) y como promesas sobre el estado (axiomática). En el camino aparece la máquina CEK, que ejecuta Ceiba con una pila explícita, y el teorema de Kleene, que explica por qué una definición recursiva significa algo.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Paso pequeño frente a paso grande</h2><div class="prose"><p>El intérprete del <a href="03-primer-interprete.html">capítulo 3</a> contesta una pregunta, «¿cuánto vale esta expresión?», pero su respuesta es un programa en TypeScript, con todos sus accidentes. Si dos implementaciones de Ceiba difieren, ¿cuál tiene razón? Hace falta una definición que no sea otra implementación. Eso es una <b>semántica formal</b> (<i>formal semantics</i>), y la primera familia, la <b>semántica operacional</b> (<i>operational semantics</i>), define el significado como un sistema de reglas que dicen cómo se ejecuta un programa.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en la receta de un pastel. Hay dos maneras de escribirla. La primera es una lista de <b>pasos pequeños</b>: «bate los huevos», «agrega la harina», «hornea»; en cada instante se ve el estado de la cocina. La segunda es una <b>garantía global</b>: «de estos ingredientes sale este pastel», con una justificación armada de justificaciones más chicas, sin decir en qué orden se hizo cada cosa. Las dos describen la misma receta; sirven para cosas distintas.</p></div><div class="prose"><p>La primera forma es la <b>semántica de paso pequeño</b> (<i>small-step semantics</i>, también <i>estructural</i>, de Gordon Plotkin, 1981): una relación <span class="math">e \to e'</span> que hace <b>un</b> paso de cálculo. La segunda es la de <b>paso grande</b> (<i>big-step semantics</i>, o <i>natural</i>, de Gilles Kahn, 1987): una relación <span class="math">e \Downarrow v</span> que relaciona la expresión directamente con su valor final.</p></div><figure class="fig fig-esquema" id="07-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:780px" role="img" aria-label="La misma expresión, (1 + 2) * (3 + 4), con las dos semánticas. A la izquierda, paso pequeño: una cadena de tres pasos, (1 + 2) * (3 + 4) pasa a 3 * (3 + 4), luego a 3 * 7 y luego a 21; cada flecha es una regla P y se ven todos los estados intermedios. A la derecha, paso grande: un árbol de derivación cuya raíz dice que la expresión se evalúa a 21, con dos hijos, 1 + 2 se evalúa a 3 y 3 + 4 se evalúa a 7, y como hojas los números, cada uno con la regla E-Val; no hay estados intermedios, solo la prueba del resultado.">
+<defs><marker id="c7d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="30" y="28" class="t t-xs t-b k-red" text-anchor="start">PASO PEQUEÑO: LA CADENA</text>
+<rect x="65.0" y="50.0" width="250" height="40" rx="8" class="c-red"/>
+<text x="190" y="74" class="t t-mono" text-anchor="middle">(1 + 2) * (3 + 4)</text>
+<path d="M190 90L190 132" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c7d1-a)"/>
+<text x="204" y="116" class="t t-mono" text-anchor="start">P-Ctx + P-Op</text>
+<rect x="65.0" y="132.0" width="250" height="40" rx="8" class="c-red"/>
+<text x="190" y="156" class="t t-mono" text-anchor="middle">3 * (3 + 4)</text>
+<path d="M190 172L190 214" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c7d1-a)"/>
+<text x="204" y="198" class="t t-mono" text-anchor="start">P-Ctx + P-Op</text>
+<rect x="65.0" y="214.0" width="250" height="40" rx="8" class="c-red"/>
+<text x="190" y="238" class="t t-mono" text-anchor="middle">3 * 7</text>
+<path d="M190 254L190 296" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c7d1-a)"/>
+<text x="204" y="280" class="t t-mono" text-anchor="start">P-Op</text>
+<rect x="65.0" y="296.0" width="250" height="40" rx="8" class="c-enl"/>
+<text x="190" y="320" class="t t-mono" text-anchor="middle">21</text>
+<text x="30" y="396" class="t t-m" text-anchor="start">3 pasos: se ve cada estado intermedio</text>
+<text x="470" y="28" class="t t-xs t-b k-apl" text-anchor="start">PASO GRANDE: LA DERIVACIÓN</text>
+<rect x="470" y="40" width="400" height="330" rx="10" class="caja" style="fill:none"/>
+<rect x="520.0" y="61.0" width="300" height="38" rx="8" class="c-apl"/>
+<text x="670" y="84" class="t t-mono" text-anchor="middle">(1 + 2) * (3 + 4) ⇓ 21</text>
+<rect x="485.0" y="162.0" width="170" height="36" rx="8" class="caja"/>
+<text x="570" y="184" class="t t-mono" text-anchor="middle">1 + 2 ⇓ 3</text>
+<rect x="685.0" y="162.0" width="170" height="36" rx="8" class="caja"/>
+<text x="770" y="184" class="t t-mono" text-anchor="middle">3 + 4 ⇓ 7</text>
+<rect x="482.0" y="263.0" width="76" height="34" rx="8" class="c-enl"/>
+<text x="520" y="284" class="t t-mono" text-anchor="middle">1 ⇓ 1</text>
+<rect x="582.0" y="263.0" width="76" height="34" rx="8" class="c-enl"/>
+<text x="620" y="284" class="t t-mono" text-anchor="middle">2 ⇓ 2</text>
+<rect x="682.0" y="263.0" width="76" height="34" rx="8" class="c-enl"/>
+<text x="720" y="284" class="t t-mono" text-anchor="middle">3 ⇓ 3</text>
+<rect x="782.0" y="263.0" width="76" height="34" rx="8" class="c-enl"/>
+<text x="820" y="284" class="t t-mono" text-anchor="middle">4 ⇓ 4</text>
+<path d="M640 98L590 162" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M700 98L750 162" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M555 198L525 262" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M585 198L615 262" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M755 198L725 262" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<path d="M785 198L815 262" class="ln" style="stroke:var(--muted);stroke-width:1.6"/>
+<text x="670" y="128" class="t t-mono" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">E-Op</text>
+<text x="570" y="232" class="t t-mono" text-anchor="middle">E-Op</text>
+<text x="770" y="232" class="t t-mono" text-anchor="middle">E-Op</text>
+<text x="670" y="322" class="t t-m" text-anchor="middle">las hojas, por E-Val</text>
+<text x="670" y="352" class="t t-m" text-anchor="middle">un árbol: el resultado y su prueba</text>
+</svg></div><figcaption><b>La misma expresión, <code>(1 + 2) * (3 + 4)</code>, con las dos semánticas.</b> A la izquierda, paso pequeño: una cadena de tres pasos, de <code>(1 + 2) * (3 + 4)</code> a <code>3 * (3 + 4)</code>, a <code>3 * 7</code> y a <code>21</code>; cada flecha es una regla y se ve cada estado intermedio. A la derecha, paso grande: un árbol de derivación cuya raíz dice que la expresión vale 21, con dos hijos (<code>1 + 2</code> vale 3 y <code>3 + 4</code> vale 7) y los números como hojas. No hay estados intermedios: solo el resultado y su prueba.</figcaption></figure><div class="prose"><h3>El paso pequeño, con contextos de evaluación</h3><p>Trabajamos con Ceiba 0.3 (capítulos 1 a 5) sobre expresiones <b>cerradas</b> (sin variables libres). Los <b>valores</b> (<i>values</i>) son los números, los booleanos, <code>[]</code>, las funciones <code>fun x -&gt; e</code>, las primitivas <code>cabeza</code>, <code>cola</code> y <code>es_vacia</code>, y las listas de valores <code>v :: w</code>. Falta decir <b>dónde</b> ocurre el siguiente paso, y para eso sirven los contextos.</p></div><div class="enunciado enunciado-definicion" id="c7-def-contexto"><p class="enunciado-t"><b>Definición 7.1</b> <span class="nombre">(contexto de evaluación)</span></p><p>Un <b>contexto de evaluación</b> (<i>evaluation context</i>) <span class="math">E</span> es una expresión con un hueco <span class="math">[\;]</span> en el lugar donde Ceiba, que evalúa de izquierda a derecha y por valor, calcula primero (⊕ son los operadores aritméticos, de comparación y lógicos; <code>::</code> lleva sus propios contextos):</p><div class="math-display">E \;::=\; [\;] \;\mid\; E\;e \;\mid\; v\;E \;\mid\; \texttt{if}\;E\;\texttt{then}\;e_1\;\texttt{else}\;e_2 \;\mid\; E \oplus e \;\mid\; v \oplus E \;\mid\; E :: e \;\mid\; v :: E \;\mid\; \texttt{let}\;x = E\;\texttt{in}\;e.</div><p><span class="math">E[e]</span> es el resultado de poner <span class="math">e</span> en el hueco.</p></div><div class="prose"><p>Un contexto señala el <b>siguiente redex</b>. En <code>(1 + 2) * (3 + 4)</code> el contexto es <code>[ ] * (3 + 4)</code> y lo que va en el hueco es <code>1 + 2</code>: el operando derecho no se toca hasta que el izquierdo sea un valor. Con los contextos, el paso pequeño necesita solo reglas para los redexes mismos y una regla que los encuentra:</p></div><div class="enunciado enunciado-definicion" id="c7-def-paso"><p class="enunciado-t"><b>Definición 7.2</b> <span class="nombre">(semántica de paso pequeño de Ceiba)</span></p><p>La relación <span class="math">e \to e'</span> es la menor que cumple:</p><div class="math-display">\begin{aligned}
+&amp;\textsf{P-Op}: &amp;&amp; v_1 \oplus v_2 \to v \quad (v \text{ es el resultado de } \oplus) \\
+&amp;\textsf{P-Prim}: &amp;&amp; \texttt{cabeza}\,(v :: w) \to v \qquad \texttt{cola}\,(v :: w) \to w \\
+&amp; &amp;&amp; \texttt{es\_vacia}\,[\,] \to \texttt{true} \qquad \texttt{es\_vacia}\,(v :: w) \to \texttt{false} \\
+&amp;\textsf{P-IfV}: &amp;&amp; \texttt{if true then}\;e_1\;\texttt{else}\;e_2 \to e_1 \qquad \textsf{P-IfF}: \;\; \texttt{if false then}\;e_1\;\texttt{else}\;e_2 \to e_2 \\
+&amp;\textsf{P-Beta}: &amp;&amp; (\texttt{fun}\;x\;\texttt{-&gt;}\;e)\;v \to e[x := v] \qquad \textsf{P-Let}: \;\; \texttt{let}\;x = v\;\texttt{in}\;e \to e[x := v] \\
+&amp;\textsf{P-LetRec}: &amp;&amp; \texttt{let rec}\;f\;x = e_1\;\texttt{in}\;e_2 \to e_2[f := \texttt{fun}\;x\;\texttt{-&gt;}\;\texttt{let rec}\;f\;x = e_1\;\texttt{in}\;e_1]
+\end{aligned}</div><div class="math-display">\textsf{P-Ctx}: \quad \frac{e \to e'}{E[e] \to E[e']}</div></div><div class="prose"><p><code>::</code> no necesita regla base: sus contextos <code>E :: e</code> y <code>v :: E</code> evalúan los dos lados, y <code>v :: w</code> con <code>w</code> lista de valores ya es un valor (si <code>w</code> no es lista, la expresión queda atascada). Ocurre algo que ya conoces. <code>P-Beta</code> es la reducción <span class="math">\beta</span> del <a href="06-calculo-lambda.html">capítulo 6</a>, pero <b>solo</b> con un valor como argumento: es paso por valor. <code>P-LetRec</code> desenrolla la recursión una vez, como <span class="math">Y</span>. Y la regla <code>P-Ctx</code> hace lo que en el cálculo lambda hacían las reglas de congruencia, pero solo en el lugar que el contexto permite, de modo que el orden queda <b>fijo</b>:</p></div><div class="enunciado enunciado-lema" id="c7-lema-descomposicion"><p class="enunciado-t"><b>Lema 7.3</b> <span class="nombre">(descomposición única)</span></p><p>Toda expresión cerrada <span class="math">e</span> cumple una de tres cosas: es un valor, o existen un único contexto <span class="math">E</span> y un único redex <span class="math">r</span> (el lado izquierdo de una regla base) con <span class="math">e = E[r]</span>, o está <b>atascada</b> (<i>stuck</i>), como <code>1 + true</code> o <code>3 4</code>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c7-lema-descomposicion">Lema 7.3</a></summary><p>Por inducción estructural en <span class="math">e</span>. Un literal o una <code>fun</code> es valor. Para <code>e1 e2</code>: si <span class="math">e_1</span> no es valor, por hipótesis es <span class="math">E_1[r]</span> (o está atascada) y <span class="math">E_1\,e_2</span> es el contexto, único porque la gramática de <span class="math">E</span> exige <span class="math">v\,E</span> solo cuando la izquierda ya es valor. Si <span class="math">e_1</span> es valor y <span class="math">e_2</span> no, se usa <span class="math">e_1\,E_2</span>. Si ambos son valores, la aplicación es un redex (<code>P-Beta</code>) o está atascada (la función no es una <code>fun</code>). Los demás operadores son idénticos. La unicidad viene de que, en cada forma, <b>exactamente un</b> caso de la gramática de <span class="math">E</span> aplica. <span class="math">\square</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p><b>Consecuencia.</b> El paso pequeño es <b>determinista</b>: si <span class="math">e \to e'</span> y <span class="math">e \to e''</span>, entonces <span class="math">e' = e''</span>, porque hay un solo contexto y un solo redex. Como Ceiba es determinista, la semántica lo es.</p><h3>El paso grande</h3><p>La semántica de paso grande evalúa de una vez, con una regla por forma de expresión:</p></div><div class="enunciado enunciado-definicion" id="c7-def-grande"><p class="enunciado-t"><b>Definición 7.4</b> <span class="nombre">(semántica de paso grande de Ceiba)</span></p><p>La relación <span class="math">e \Downarrow v</span> se define por estas reglas de inferencia (las premisas arriba, la conclusión abajo):</p><div class="math-display">\frac{}{v \Downarrow v}\;\textsf{E-Val} \qquad
+\frac{e_1 \Downarrow v_1 \quad e_2 \Downarrow v_2}{e_1 \oplus e_2 \Downarrow v_1 \oplus v_2}\;\textsf{E-Op} \qquad
+\frac{e_0 \Downarrow \texttt{true} \quad e_1 \Downarrow v}{\texttt{if}\;e_0\;\texttt{then}\;e_1\;\texttt{else}\;e_2 \Downarrow v}\;\textsf{E-IfV}</div><div class="math-display">\frac{e_0 \Downarrow \texttt{false} \quad e_2 \Downarrow v}{\texttt{if}\;e_0\;\texttt{then}\;e_1\;\texttt{else}\;e_2 \Downarrow v}\;\textsf{E-IfF} \qquad
+\frac{e_1 \Downarrow v_1 \quad e_2[x := v_1] \Downarrow v}{\texttt{let}\;x = e_1\;\texttt{in}\;e_2 \Downarrow v}\;\textsf{E-Let}</div><div class="math-display">\frac{e_1 \Downarrow \texttt{fun}\;x\;\texttt{-&gt;}\;e \quad e_2 \Downarrow v_2 \quad e[x := v_2] \Downarrow v}{e_1\;e_2 \Downarrow v}\;\textsf{E-App} \qquad
+\frac{e_2[f := \texttt{fun}\;x\;\texttt{-&gt;}\;\texttt{let rec}\;f\;x = e_1\;\texttt{in}\;e_1] \Downarrow v}{\texttt{let rec}\;f\;x = e_1\;\texttt{in}\;e_2 \Downarrow v}\;\textsf{E-LetRec}</div><div class="math-display">\frac{e_1 \Downarrow v_1 \quad e_2 \Downarrow w}{e_1 :: e_2 \Downarrow v_1 :: w}\;\textsf{E-Cons} \qquad \frac{e_1 \Downarrow p \quad e_2 \Downarrow v \quad p(v) = w}{e_1\;e_2 \Downarrow w}\;\textsf{E-Prim}</div><p>(<code>E-Val</code> cubre <code>[]</code> y las primitivas; en <code>E-Prim</code>, <span class="math">p</span> es una de ellas y <span class="math">p(v)</span> el resultado de <code>P-Prim</code>.)</p></div><div class="prose"><p>Un resultado <span class="math">e \Downarrow v</span> se justifica con un <b>árbol de derivación</b> (<i>derivation tree</i>): en la figura de arriba, cada nodo es una regla y sus hijos son sus premisas. Se demuestra por inducción <b>sobre la derivación</b>, el mismo principio de la inducción estructural.</p><p>¿Dicen lo mismo las dos? Sí, y el teorema es el resultado básico de este capítulo.</p></div><div class="enunciado enunciado-teorema" id="c7-teo-equivalencia"><p class="enunciado-t"><b>Teorema 7.5</b> <span class="nombre">(paso pequeño y paso grande coinciden)</span></p><p>Para toda expresión cerrada <span class="math">e</span> y todo valor <span class="math">v</span>: <span class="math">\;e \Downarrow v \iff e \to^* v</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c7-teo-equivalencia">Teorema 7.5</a></summary><p><span class="math">(\Rightarrow)</span> Por inducción en la derivación de <span class="math">e \Downarrow v</span>. Hace falta un lema de <b>congruencia</b>: si <span class="math">e \to^* e'</span> entonces <span class="math">E[e] \to^* E[e']</span> (aplica <code>P-Ctx</code> paso a paso). <code>E-Val</code>: cero pasos. <code>E-Op</code>: por hipótesis <span class="math">e_1 \to^* v_1</span> y <span class="math">e_2 \to^* v_2</span>; entonces <span class="math">e_1 \oplus e_2 \to^* v_1 \oplus e_2 \to^* v_1 \oplus v_2 \to v</span> usando los contextos <span class="math">[\;] \oplus e_2</span> y <span class="math">v_1 \oplus [\;]</span> y <code>P-Op</code>. <code>E-App</code>: <span class="math">e_1\,e_2 \to^* (\texttt{fun}\;x\;\texttt{-&gt;}\;e)\,e_2 \to^* (\texttt{fun}\;x\;\texttt{-&gt;}\;e)\,v_2 \to e[x := v_2] \to^* v</span>, por congruencia, <code>P-Beta</code> y la tercera hipótesis. Los demás casos se hacen igual.</p><p><span class="math">(\Leftarrow)</span> Primero un lema: <b>si <span class="math">e \to e'</span> y <span class="math">e' \Downarrow v</span>, entonces <span class="math">e \Downarrow v</span>.</b> Se prueba por inducción en la derivación de <span class="math">e \to e'</span>. Si es una regla base, se arma la derivación de <span class="math">e</span> con la regla grande correspondiente; por ejemplo, con <code>P-Beta</code>, <span class="math">e = (\texttt{fun}\;x\;\texttt{-&gt;}\;b)\,w</span> y <span class="math">e' = b[x := w]</span>, y se usa <code>E-App</code> con <code>E-Val</code> para <span class="math">\texttt{fun}\;x\;\texttt{-&gt;}\;b</span> y para <span class="math">w</span>. Si es <code>P-Ctx</code>, se hace inducción en el contexto <span class="math">E</span>. Si <span class="math">E = E_1\,e_2</span>, la derivación de <span class="math">E_1[r']\,e_2 \Downarrow v</span> termina en <code>E-App</code> y sus tres premisas dan, por hipótesis de inducción en la primera, <span class="math">E_1[r] \Downarrow</span> la misma función, y se rearma con <code>E-App</code>. Los demás contextos son iguales. Ahora, si <span class="math">e \to^n v</span>, por inducción en <span class="math">n</span>: <span class="math">v \Downarrow v</span> por <code>E-Val</code>, y cada paso hacia atrás conserva <span class="math">\Downarrow</span> por el lema. <span class="math">\square</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Entonces, ¿para qué dos? Porque <b>no</b> dicen lo mismo de todo. Si <span class="math">e</span> diverge, no existe ninguna derivación de <span class="math">e \Downarrow v</span>, y si <span class="math">e</span> está atascada, tampoco: el paso grande <b>no distingue</b> un bucle de un error. El paso pequeño sí: un bucle da una cadena infinita de pasos, un error da una expresión que no es valor y no avanza. A cambio, el paso grande es más corto de escribir, se parece al intérprete recursivo del capítulo 3 y suele ser lo mejor para demostrar propiedades de programas que terminan. El paso pequeño es lo mejor para ver la ejecución, para la concurrencia (los pasos de varios hilos se intercalan) y para demostrar que los tipos nunca dejan una expresión atascada (el capítulo <a href="09-sistemas-de-tipos.html">9</a>).</p></div></section>
+<section><h2>Máquinas abstractas: la máquina CEK que ejecuta Ceiba</h2><div class="prose"><p>La semántica de paso pequeño sigue usando la sustitución <span class="math">e[x := v]</span>, que copia el término entero en cada llamada. Un intérprete real no sustituye: guarda un <b>entorno</b>, como el del <a href="04-ligaduras-y-alcance.html">capítulo 4</a>. Y todavía queda escondido otro dato: «lo que falta por hacer» después de calcular una subexpresión, que el paso pequeño guarda en el contexto <span class="math">E</span> y el intérprete recursivo del capítulo 3 guarda en la <b>pila de llamadas de TypeScript</b>. Una <b>máquina abstracta</b> (<i>abstract machine</i>) hace explícitas las dos cosas. La que usamos se llama <b>CEK</b>, por sus tres componentes: <b>C</b>ontrol, <b>E</b>ntorno y <b>K</b>ontinuación (<i>Control, Environment, Kontinuation</i>). Matthias Felleisen y Daniel Friedman la publicaron en 1987; sus ancestros son la máquina SECD (<i>Stack, Environment, Control, Dump</i>) de Landin (1964) y la máquina de Krivine (1985).</p></div><div class="analogia"><b>Imagínalo así</b><p>Cocinas un menú de tres tiempos con una sola hornilla. Mientras el guiso hierve, tienes pegada en la pared una <b>lista de pendientes</b>: «después, el arroz; después, servir». Esa lista es la <b>continuación</b>: lo que falta por hacer cuando termine lo que tienes entre manos. La <b>receta</b> que estás siguiendo es el <b>control</b>, y las <b>etiquetas de frascos</b> («sal», «aceite») son el <b>entorno</b>. Con esas tres cosas cualquiera podría seguir cocinando por ti.</p></div><div class="enunciado enunciado-definicion" id="c7-def-cek"><p class="enunciado-t"><b>Definición 7.6</b> <span class="nombre">(la máquina CEK)</span></p><p>Un <b>estado</b> (<i>state</i>) de la máquina es una tripleta <span class="math">\langle c, \rho, \kappa \rangle</span>. El <b>control</b> <span class="math">c</span> es la expresión que se está evaluando, o un valor ya calculado. El <b>entorno</b> <span class="math">\rho</span> liga nombres a valores; un valor función es una <b>clausura</b> <span class="math">\langle \lambda x.\,e, \rho \rangle</span> (el código y el entorno que lo vio nacer). La <b>continuación</b> <span class="math">\kappa</span> es una pila de <b>marcos</b> (<i>frames</i>) que termina en la continuación vacía <span class="math">\textsf{mt}</span>:</p><div class="math-display">\begin{aligned}
+\kappa \;::=\;&amp; \textsf{mt} \;\mid\; \textsf{arg}(e,\rho,\kappa) \;\mid\; \textsf{fun}(v,\kappa) \;\mid\; \textsf{if}(e_1,e_2,\rho,\kappa) \
+\;\mid\;&amp; \textsf{op-izq}(\oplus,e,\rho,\kappa) \;\mid\; \textsf{op-der}(\oplus,v,\kappa) \;\mid\; \textsf{let}(x,e,\rho,\kappa)
+\end{aligned}</div><p>Cada marco guarda <b>lo que falta</b> y apunta al siguiente. Los literales (números, booleanos, <code>[]</code>) ya son valores. El estado inicial es <span class="math">\langle e, \emptyset, \textsf{mt}\rangle</span> y la máquina termina al llegar a <span class="math">\langle v, \rho, \textsf{mt}\rangle</span>.</p></div><div class="prose"><p>La figura siguiente muestra qué recuerda cada marco: es, exactamente, un contexto de evaluación con el hueco donde llegará el valor que la máquina está calculando. Una continuación completa es un contexto <span class="math">E</span> <b>anidado</b>, puesto en una pila.</p></div><figure class="fig fig-esquema" id="07-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:780px" role="img" aria-label="Los seis marcos de la continuación de la CEK y el contexto de evaluación que cada uno recuerda, con un hueco donde irá el valor que se está calculando. arg(e, rho, kappa) es el hueco seguido de e, para una aplicación; fun(v, kappa) es v seguido del hueco; if(e1, e2, rho, kappa) es un if con el hueco como condición; op-izq(op, e, rho, kappa) es el hueco, el operador y e; op-der(op, v, kappa) es v, el operador y el hueco; let(x, e, rho, kappa) es un let con el hueco como valor ligado. Una continuación completa es una pila de marcos, es decir, un contexto de evaluación anidado.">
+<text x="30" y="28" class="t t-xs t-b k-apl" text-anchor="start">MARCO</text>
+<text x="260" y="28" class="t t-xs t-b k-red" text-anchor="start">EL CONTEXTO QUE RECUERDA</text>
+<text x="580" y="28" class="t t-xs t-b t-m" text-anchor="start">QUÉ ESPERA</text>
+<rect x="20" y="48" width="220" height="44" rx="8" class="c-apl"/>
+<text x="130" y="76" class="t t-mono t-b" text-anchor="middle">arg(e, ρ, κ)</text>
+<rect x="260" y="48" width="290" height="44" rx="8" class="caja"/>
+<text x="404" y="76" class="t t-mono" text-anchor="middle">[ ]  e</text>
+<text x="570" y="66" class="t" text-anchor="start">la función ya se evaluó; falta el argumento e</text>
+<text x="570" y="84" class="t t-s t-m" text-anchor="start">lo apila la regla App</text>
+<rect x="20" y="106" width="220" height="44" rx="8" class="c-apl"/>
+<text x="130" y="134" class="t t-mono t-b" text-anchor="middle">fun(v, κ)</text>
+<rect x="260" y="106" width="290" height="44" rx="8" class="caja"/>
+<text x="404" y="134" class="t t-mono" text-anchor="middle">v  [ ]</text>
+<text x="570" y="124" class="t" text-anchor="start">tengo la función v; falta el argumento</text>
+<text x="570" y="142" class="t t-s t-m" text-anchor="start">lo apila la regla Arg</text>
+<rect x="20" y="164" width="220" height="44" rx="8" class="c-apl"/>
+<text x="130" y="192" class="t t-mono t-b" text-anchor="middle">if(e₁, e₂, ρ, κ)</text>
+<rect x="260" y="164" width="290" height="44" rx="8" class="caja"/>
+<text x="404" y="192" class="t t-mono" text-anchor="middle">if [ ] then e₁ else e₂</text>
+<text x="570" y="182" class="t" text-anchor="start">la condición; después, una rama</text>
+<text x="570" y="200" class="t t-s t-m" text-anchor="start">lo apila la regla If</text>
+<rect x="20" y="222" width="220" height="44" rx="8" class="c-apl"/>
+<text x="130" y="250" class="t t-mono t-b" text-anchor="middle">op-izq(⊕, e, ρ, κ)</text>
+<rect x="260" y="222" width="290" height="44" rx="8" class="caja"/>
+<text x="404" y="250" class="t t-mono" text-anchor="middle">[ ]  ⊕  e</text>
+<text x="570" y="240" class="t" text-anchor="start">el operando izquierdo; falta el derecho</text>
+<text x="570" y="258" class="t t-s t-m" text-anchor="start">lo apila la regla Op</text>
+<rect x="20" y="280" width="220" height="44" rx="8" class="c-apl"/>
+<text x="130" y="308" class="t t-mono t-b" text-anchor="middle">op-der(⊕, v, κ)</text>
+<rect x="260" y="280" width="290" height="44" rx="8" class="caja"/>
+<text x="404" y="308" class="t t-mono" text-anchor="middle">v  ⊕  [ ]</text>
+<text x="570" y="298" class="t" text-anchor="start">el operando derecho; el izquierdo ya es v</text>
+<text x="570" y="316" class="t t-s t-m" text-anchor="start">lo apila la regla OpIzq</text>
+<rect x="20" y="338" width="220" height="44" rx="8" class="c-apl"/>
+<text x="130" y="366" class="t t-mono t-b" text-anchor="middle">let(x, e, ρ, κ)</text>
+<rect x="260" y="338" width="290" height="44" rx="8" class="caja"/>
+<text x="404" y="366" class="t t-mono" text-anchor="middle">let x = [ ] in e</text>
+<text x="570" y="356" class="t" text-anchor="start">el valor de x; después, el cuerpo e</text>
+<text x="570" y="374" class="t t-s t-m" text-anchor="start">lo apila la regla Let</text>
+<rect x="20" y="404" width="860" height="2" rx="0" class="caja" style="fill:var(--line);stroke:none"/>
+<text x="450" y="424" class="t" text-anchor="middle">κ = marco · marco · … · mt  es un contexto de evaluación entero. El capítulo 13 lo guarda en un valor: callcc.</text>
+</svg></div><figcaption><b>Los seis marcos y el contexto que cada uno recuerda.</b> Cada fila une un marco de la continuación, el contexto de evaluación con hueco que representa, y qué espera la máquina. <code>arg(e, ρ, κ)</code> es «hueco aplicado a <span class="math">e</span>»; <code>fun(v, κ)</code> es «<span class="math">v</span> aplicado al hueco»; <code>if</code> es un <code>if</code> cuyo hueco es la condición; <code>op-izq</code> y <code>op-der</code> son un operador con el hueco a la izquierda o a la derecha; <code>let</code> es un <code>let</code> con el hueco en el valor ligado. Debajo, la continuación completa como pila de marcos.</figcaption></figure><div class="prose"><p>Las transiciones, una por forma de control, son las reglas siguientes. Las de arriba <b>descomponen</b> el control (empujan un marco) y las de abajo <b>lo consumen</b> (sacan uno):</p></div><div class="enunciado enunciado-definicion" id="c7-def-transiciones"><p class="enunciado-t"><b>Definición 7.7</b> <span class="nombre">(transiciones de la CEK)</span></p><div class="math-display">\begin{array}{llll}
+\textsf{Var}: &amp; \langle x, \rho, \kappa \rangle &amp; \to &amp; \langle \rho(x), \rho, \kappa \rangle \\
+\textsf{Fun}: &amp; \langle \texttt{fun}\;x\;\texttt{-&gt;}\;e, \rho, \kappa \rangle &amp; \to &amp; \langle \langle \lambda x.\,e, \rho \rangle, \rho, \kappa \rangle \\
+\textsf{App}: &amp; \langle e_1\;e_2, \rho, \kappa \rangle &amp; \to &amp; \langle e_1, \rho, \textsf{arg}(e_2,\rho,\kappa) \rangle \\
+\textsf{Arg}: &amp; \langle v, \_, \textsf{arg}(e,\rho,\kappa) \rangle &amp; \to &amp; \langle e, \rho, \textsf{fun}(v,\kappa) \rangle \\
+\textsf{Beta}: &amp; \langle v, \_, \textsf{fun}(\langle \lambda x.\,e, \rho \rangle, \kappa) \rangle &amp; \to &amp; \langle e, \rho[x \mapsto v], \kappa \rangle \\
+\textsf{Prim}: &amp; \langle v, \rho, \textsf{fun}(p, \kappa) \rangle &amp; \to &amp; \langle p(v), \rho, \kappa \rangle \quad (p \text{ primitiva}) \\
+\textsf{If}: &amp; \langle \texttt{if}\;e_0\;\texttt{then}\;e_1\;\texttt{else}\;e_2, \rho, \kappa \rangle &amp; \to &amp; \langle e_0, \rho, \textsf{if}(e_1,e_2,\rho,\kappa) \rangle \\
+\textsf{IfV}, \textsf{IfF}: &amp; \langle b, \_, \textsf{if}(e_1,e_2,\rho,\kappa) \rangle &amp; \to &amp; \langle e_1 \text{ si } b = \texttt{true}, \; e_2 \text{ si no};\; \rho, \kappa \rangle \\
+\textsf{Op}: &amp; \langle e_1 \oplus e_2, \rho, \kappa \rangle &amp; \to &amp; \langle e_1, \rho, \textsf{op-izq}(\oplus,e_2,\rho,\kappa) \rangle \\
+\textsf{OpIzq}: &amp; \langle v, \_, \textsf{op-izq}(\oplus,e,\rho,\kappa) \rangle &amp; \to &amp; \langle e, \rho, \textsf{op-der}(\oplus,v,\kappa) \rangle \\
+\textsf{OpDer}: &amp; \langle w, \rho, \textsf{op-der}(\oplus,v,\kappa) \rangle &amp; \to &amp; \langle v \oplus w, \rho, \kappa \rangle \\
+\textsf{Let}: &amp; \langle \texttt{let}\;x = e_1\;\texttt{in}\;e_2, \rho, \kappa \rangle &amp; \to &amp; \langle e_1, \rho, \textsf{let}(x,e_2,\rho,\kappa) \rangle \\
+\textsf{LetV}: &amp; \langle v, \_, \textsf{let}(x,e,\rho,\kappa) \rangle &amp; \to &amp; \langle e, \rho[x \mapsto v], \kappa \rangle \\
+\textsf{LetRec}: &amp; \langle \texttt{let rec}\;f\;x = e_1\;\texttt{in}\;e_2, \rho, \kappa \rangle &amp; \to &amp; \langle e_2, \rho[f \mapsto \langle \lambda x.\,e_1, \rho' \rangle], \kappa \rangle
+\end{array}</div><p>donde en <code>LetRec</code> el entorno <span class="math">\rho' = \rho[f \mapsto \langle \lambda x.\,e_1, \rho' \rangle]</span> es <b>circular</b>: la clausura de <span class="math">f</span> se ve a sí misma, el mismo truco del capítulo <a href="05-funciones-y-clausuras.html">5</a>. Las primitivas <code>cabeza</code>, <code>cola</code> y <code>es_vacia</code> son valores que se aplican por <code>Prim</code>; <code>&amp;&amp;</code>, <code>||</code>, <code>not</code> y el <code>-</code> unario se reescriben antes con <code>if</code>. El operador <code>::</code> es un <span class="math">\oplus</span> más: usa los marcos <code>op-izq</code> y <code>op-der</code>, y <code>OpDer</code> con <span class="math">\oplus</span> igual a <code>::</code> arma la celda <code>v :: w</code>; el literal <code>[a, b]</code> es azúcar de <code>a :: b :: []</code>.</p></div><div class="prose"><p>Las transiciones siguen un mismo patrón de tres fases: <b>descomponer</b> hasta llegar a un valor (<code>App</code>, <code>Op</code>, <code>If</code>, <code>Let</code>), <b>recordar</b> lo que falta en un marco, y <b>consumir</b> el marco cuando el valor llega (<code>Arg</code>, <code>OpIzq</code>, <code>OpDer</code>, <code>IfV</code>, <code>LetV</code>, <code>Beta</code>). Veamos una ejecución.</p></div><figure class="fig fig-tabla" id="07-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 460" style="min-width:780px" role="img" aria-label="Traza de la máquina CEK para (fun x -&gt; x + 1) (2 * 3), en 11 pasos. Cada fila es un estado con su control, su entorno, su continuación y la regla que lo produjo. La continuación crece al empezar a evaluar el argumento 2 * 3 (marcos arg, fun, op-izq, op-der), se vacía al aplicar la clausura con x ligada a 6, vuelve a crecer para calcular x + 1 y termina vacía con el valor 7. A la derecha, una barra con la altura de la pila en cada paso.">
+<text x="20" y="28" class="t t-xs t-b t-m" text-anchor="start">paso</text>
+<text x="70" y="28" class="t t-xs t-b k-red" text-anchor="start">CONTROL c</text>
+<text x="300" y="28" class="t t-xs t-b k-enl" text-anchor="start">ENTORNO ρ</text>
+<text x="400" y="28" class="t t-xs t-b k-apl" text-anchor="start">CONTINUACIÓN κ (arriba = próximo marco)</text>
+<text x="745" y="28" class="t t-xs t-b t-m" text-anchor="start">ALTURA</text>
+<text x="822" y="28" class="t t-xs t-b t-m" text-anchor="start">REGLA</text>
+<rect x="10" y="40" width="880" height="28" rx="4" class="caja" style="fill:var(--paper);stroke:none"/>
+<text x="30" y="59" class="t t-mono t-b" text-anchor="middle">0</text>
+<text x="70" y="59" class="t t-mono" text-anchor="start">(fun x -&gt; x + 1) (2 * 3)</text>
+<text x="300" y="59" class="t t-mono" text-anchor="start"></text>
+<text x="400" y="59" class="t t-mono" text-anchor="start">mt</text>
+<rect x="745" y="47" width="10" height="14" rx="3" class="caja"/>
+<text x="822" y="59" class="t t-mono t-m" text-anchor="start"></text>
+<text x="30" y="89" class="t t-mono t-b" text-anchor="middle">1</text>
+<text x="70" y="89" class="t t-mono" text-anchor="start">fun x -&gt; x + 1</text>
+<text x="300" y="89" class="t t-mono" text-anchor="start"></text>
+<text x="400" y="89" class="t t-mono" text-anchor="start">arg(2 * 3) · mt</text>
+<rect x="745" y="77" width="32" height="14" rx="3" class="c-apl"/>
+<text x="822" y="89" class="t t-mono t-m" text-anchor="start">App</text>
+<rect x="10" y="100" width="880" height="28" rx="4" class="caja" style="fill:var(--paper);stroke:none"/>
+<text x="30" y="119" class="t t-mono t-b" text-anchor="middle">2</text>
+<text x="70" y="119" class="t t-mono" text-anchor="start">⟨λx. x + 1, ρ⟩</text>
+<text x="300" y="119" class="t t-mono" text-anchor="start"></text>
+<text x="400" y="119" class="t t-mono" text-anchor="start">arg(2 * 3) · mt</text>
+<rect x="745" y="107" width="32" height="14" rx="3" class="c-apl"/>
+<text x="822" y="119" class="t t-mono t-m" text-anchor="start">Fun</text>
+<text x="30" y="149" class="t t-mono t-b" text-anchor="middle">3</text>
+<text x="70" y="149" class="t t-mono" text-anchor="start">2 * 3</text>
+<text x="300" y="149" class="t t-mono" text-anchor="start"></text>
+<text x="400" y="149" class="t t-mono" text-anchor="start">fun(⟨λx…⟩) · mt</text>
+<rect x="745" y="137" width="32" height="14" rx="3" class="c-apl"/>
+<text x="822" y="149" class="t t-mono t-m" text-anchor="start">Arg</text>
+<rect x="10" y="160" width="880" height="28" rx="4" class="caja" style="fill:var(--paper);stroke:none"/>
+<text x="30" y="179" class="t t-mono t-b" text-anchor="middle">4</text>
+<text x="70" y="179" class="t t-mono" text-anchor="start">2</text>
+<text x="300" y="179" class="t t-mono" text-anchor="start"></text>
+<text x="400" y="179" class="t t-mono" text-anchor="start">op-izq(*, 3) · fun · mt</text>
+<rect x="745" y="167" width="54" height="14" rx="3" class="c-apl"/>
+<text x="822" y="179" class="t t-mono t-m" text-anchor="start">Op</text>
+<text x="30" y="209" class="t t-mono t-b" text-anchor="middle">5</text>
+<text x="70" y="209" class="t t-mono" text-anchor="start">3</text>
+<text x="300" y="209" class="t t-mono" text-anchor="start"></text>
+<text x="400" y="209" class="t t-mono" text-anchor="start">op-der(*, 2) · fun · mt</text>
+<rect x="745" y="197" width="54" height="14" rx="3" class="c-apl"/>
+<text x="822" y="209" class="t t-mono t-m" text-anchor="start">OpIzq</text>
+<rect x="10" y="220" width="880" height="28" rx="4" class="caja" style="fill:var(--paper);stroke:none"/>
+<text x="30" y="239" class="t t-mono t-b" text-anchor="middle">6</text>
+<text x="70" y="239" class="t t-mono" text-anchor="start">6</text>
+<text x="300" y="239" class="t t-mono" text-anchor="start"></text>
+<text x="400" y="239" class="t t-mono" text-anchor="start">fun(⟨λx…⟩) · mt</text>
+<rect x="745" y="227" width="32" height="14" rx="3" class="c-apl"/>
+<text x="822" y="239" class="t t-mono t-m" text-anchor="start">OpDer</text>
+<text x="30" y="269" class="t t-mono t-b" text-anchor="middle">7</text>
+<text x="70" y="269" class="t t-mono" text-anchor="start">x + 1</text>
+<text x="300" y="269" class="t t-mono" text-anchor="start">x ↦ 6</text>
+<text x="400" y="269" class="t t-mono" text-anchor="start">mt</text>
+<rect x="745" y="257" width="10" height="14" rx="3" class="caja"/>
+<text x="822" y="269" class="t t-mono t-m" text-anchor="start">Beta</text>
+<rect x="10" y="280" width="880" height="28" rx="4" class="caja" style="fill:var(--paper);stroke:none"/>
+<text x="30" y="299" class="t t-mono t-b" text-anchor="middle">8</text>
+<text x="70" y="299" class="t t-mono" text-anchor="start">x</text>
+<text x="300" y="299" class="t t-mono" text-anchor="start">x ↦ 6</text>
+<text x="400" y="299" class="t t-mono" text-anchor="start">op-izq(+, 1) · mt</text>
+<rect x="745" y="287" width="32" height="14" rx="3" class="c-apl"/>
+<text x="822" y="299" class="t t-mono t-m" text-anchor="start">Op</text>
+<text x="30" y="329" class="t t-mono t-b" text-anchor="middle">9</text>
+<text x="70" y="329" class="t t-mono" text-anchor="start">6</text>
+<text x="300" y="329" class="t t-mono" text-anchor="start">x ↦ 6</text>
+<text x="400" y="329" class="t t-mono" text-anchor="start">op-izq(+, 1) · mt</text>
+<rect x="745" y="317" width="32" height="14" rx="3" class="c-apl"/>
+<text x="822" y="329" class="t t-mono t-m" text-anchor="start">Var</text>
+<rect x="10" y="340" width="880" height="28" rx="4" class="caja" style="fill:var(--paper);stroke:none"/>
+<text x="30" y="359" class="t t-mono t-b" text-anchor="middle">10</text>
+<text x="70" y="359" class="t t-mono" text-anchor="start">1</text>
+<text x="300" y="359" class="t t-mono" text-anchor="start">x ↦ 6</text>
+<text x="400" y="359" class="t t-mono" text-anchor="start">op-der(+, 6) · mt</text>
+<rect x="745" y="347" width="32" height="14" rx="3" class="c-apl"/>
+<text x="822" y="359" class="t t-mono t-m" text-anchor="start">OpIzq</text>
+<text x="30" y="389" class="t t-mono t-b" text-anchor="middle">11</text>
+<text x="70" y="389" class="t t-mono" text-anchor="start">7</text>
+<text x="300" y="389" class="t t-mono" text-anchor="start">x ↦ 6</text>
+<text x="400" y="389" class="t t-mono" text-anchor="start">mt</text>
+<rect x="745" y="377" width="10" height="14" rx="3" class="caja"/>
+<text x="822" y="389" class="t t-mono t-m" text-anchor="start">OpDer</text>
+<text x="20" y="420" class="t t-m" text-anchor="start">cada fila es una transición; el valor final aparece con la continuación vacía (mt)</text>
+</svg></div><figcaption><b>Traza de la CEK para <code>(fun x -&gt; x + 1) (2 * 3)</code>, en 11 pasos.</b> Cada fila es un estado con su control, su entorno, su continuación y la regla que lo produjo. La continuación crece al empezar el argumento <code>2 * 3</code> (marcos <code>arg</code>, <code>fun</code>, <code>op-izq</code>, <code>op-der</code>), se vacía al aplicar la clausura con <code>x</code> ligada a 6, vuelve a crecer para calcular <code>x + 1</code> y termina vacía con el valor 7. A la derecha, la altura de la pila en cada paso.</figcaption></figure><div class="prose"><p>Se ve la <b>disciplina de pila</b>: cada subexpresión se evalúa dentro del marco que dejó su contexto. Y se ve la diferencia con el paso pequeño: aquí no se reescribió ninguna expresión; solo se movieron punteros. Esta es una <b>versión reducida</b> de la máquina en TypeScript, una rama por regla; el programa imprime <code>{ valor: 7, pasos: 11 }</code>. Le faltan <code>Nil</code>, <code>Cons</code>, <code>LetRec</code>, las primitivas de listas y los operadores <code>/</code>, <code>%</code>, <code>&lt;=</code> y <code>&gt;</code>, que el laboratorio sí incluye: cada uno es una rama más con la regla de la tabla (los operadores, un <code>case</code> en <code>aplicar</code>).</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Expr =</span>
+<span class="ln">  | { nodo: "Num"; n: number }</span>
+<span class="ln">  | { nodo: "Bool"; b: boolean }</span>
+<span class="ln">  | { nodo: "Var"; nombre: string }</span>
+<span class="ln">  | { nodo: "Op"; op: string; izq: Expr; der: Expr }</span>
+<span class="ln">  | { nodo: "If"; cond: Expr; entonces: Expr; sino: Expr }</span>
+<span class="ln">  | { nodo: "Let"; nombre: string; valor: Expr; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "Fun"; param: string; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "App"; fn: Expr; arg: Expr };</span>
+<span class="ln"></span>
+<span class="ln">type Valor = number | boolean | Clausura;</span>
+<span class="ln">type Clausura = { clase: "clausura"; param: string; cuerpo: Expr; entorno: Entorno };</span>
+<span class="ln">type Entorno = { nombre: string; valor: Valor; padre: Entorno } | null;</span>
+<span class="ln"></span>
+<span class="ln">// κ: la continuación es una pila de marcos; cada marco apunta al siguiente</span>
+<span class="ln">type Kont =</span>
+<span class="ln">  | { k: "mt" }</span>
+<span class="ln">  | { k: "arg"; e: Expr; rho: Entorno; sig: Kont }</span>
+<span class="ln">  | { k: "fun"; v: Valor; sig: Kont }</span>
+<span class="ln">  | { k: "if"; e1: Expr; e2: Expr; rho: Entorno; sig: Kont }</span>
+<span class="ln">  | { k: "op-izq"; op: string; e: Expr; rho: Entorno; sig: Kont }</span>
+<span class="ln">  | { k: "op-der"; op: string; v: Valor; sig: Kont }</span>
+<span class="ln">  | { k: "let"; x: string; e: Expr; rho: Entorno; sig: Kont };</span>
+<span class="ln"></span>
+<span class="ln">type Estado = { c: Expr | Valor; rho: Entorno; kont: Kont };</span>
+<span class="ln"></span>
+<span class="ln">const esValor = (c: Expr | Valor): c is Valor =&gt;</span>
+<span class="ln">  typeof c === "number" || typeof c === "boolean" || "clase" in c;</span>
+<span class="ln"></span>
+<span class="ln">// los literales ya son valores: al instalarlos como control no cuestan una transición aparte</span>
+<span class="ln">const lit = (e: Expr): Expr | Valor =&gt; (e.nodo === "Num" ? e.n : e.nodo === "Bool" ? e.b : e);</span>
+<span class="ln"></span>
+<span class="ln">function buscar(rho: Entorno, x: string): Valor {</span>
+<span class="ln">  for (let r = rho; r; r = r.padre) if (r.nombre === x) return r.valor;</span>
+<span class="ln">  throw new Error("Error: variable no ligada: " + x);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function aplicar(op: string, a: Valor, b: Valor): Valor {</span>
+<span class="ln">  if (typeof a !== "number" || typeof b !== "number") throw new Error("Error de tipo: se esperaba int");</span>
+<span class="ln">  switch (op) {</span>
+<span class="ln">    case "+": return a + b;</span>
+<span class="ln">    case "-": return a - b;</span>
+<span class="ln">    case "*": return a * b;</span>
+<span class="ln">    case "&lt;": return a &lt; b;</span>
+<span class="ln">    case "==": return a === b;</span>
+<span class="ln">    default: throw new Error("operador desconocido " + op);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// una transición de la máquina CEK; cada rama es una fila de la tabla del capítulo</span>
+<span class="ln">function paso({ c, rho, kont }: Estado): Estado {</span>
+<span class="ln">  if (!esValor(c)) {</span>
+<span class="ln">    switch (c.nodo) {</span>
+<span class="ln">      case "Num": case "Bool": throw new Error("un literal ya es un valor");</span>
+<span class="ln">      case "Var": return { c: buscar(rho, c.nombre), rho, kont };</span>
+<span class="ln">      case "Fun": return { c: { clase: "clausura", param: c.param, cuerpo: c.cuerpo, entorno: rho }, rho, kont };</span>
+<span class="ln">      case "App": return { c: lit(c.fn), rho, kont: { k: "arg", e: c.arg, rho, sig: kont } };</span>
+<span class="ln">      case "If": return { c: lit(c.cond), rho, kont: { k: "if", e1: c.entonces, e2: c.sino, rho, sig: kont } };</span>
+<span class="ln">      case "Op": return { c: lit(c.izq), rho, kont: { k: "op-izq", op: c.op, e: c.der, rho, sig: kont } };</span>
+<span class="ln">      case "Let": return { c: lit(c.valor), rho, kont: { k: "let", x: c.nombre, e: c.cuerpo, rho, sig: kont } };</span>
+<span class="ln">    }</span>
+<span class="ln">  }</span>
+<span class="ln">  switch (kont.k) {</span>
+<span class="ln">    case "arg": return { c: lit(kont.e), rho: kont.rho, kont: { k: "fun", v: c, sig: kont.sig } };</span>
+<span class="ln">    case "fun": {</span>
+<span class="ln">      const f = kont.v as Clausura;</span>
+<span class="ln">      return { c: lit(f.cuerpo), rho: { nombre: f.param, valor: c, padre: f.entorno }, kont: kont.sig };</span>
+<span class="ln">    }</span>
+<span class="ln">    case "if": return { c: lit(c ? kont.e1 : kont.e2), rho: kont.rho, kont: kont.sig };</span>
+<span class="ln">    case "op-izq": return { c: lit(kont.e), rho: kont.rho, kont: { k: "op-der", op: kont.op, v: c, sig: kont.sig } };</span>
+<span class="ln">    case "op-der": return { c: aplicar(kont.op, kont.v, c), rho, kont: kont.sig };</span>
+<span class="ln">    case "let": return { c: lit(kont.e), rho: { nombre: kont.x, valor: c, padre: kont.rho }, kont: kont.sig };</span>
+<span class="ln">    case "mt": throw new Error("la máquina ya terminó");</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// corre hasta ⟨valor, ρ, mt⟩ y cuenta las transiciones</span>
+<span class="ln">function ejecutar(e: Expr): { valor: Valor; pasos: number } {</span>
+<span class="ln">  let s: Estado = { c: lit(e), rho: null, kont: { k: "mt" } };</span>
+<span class="ln">  let pasos = 0;</span>
+<span class="ln">  while (!(esValor(s.c) &amp;&amp; s.kont.k === "mt")) { s = paso(s); pasos++; }</span>
+<span class="ln">  return { valor: s.c as Valor, pasos };</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">const num = (n: number): Expr =&gt; ({ nodo: "Num", n });</span>
+<span class="ln">const v = (nombre: string): Expr =&gt; ({ nodo: "Var", nombre });</span>
+<span class="ln">// (fun x -&gt; x + 1) (2 * 3)</span>
+<span class="ln">const e: Expr = {</span>
+<span class="ln">  nodo: "App",</span>
+<span class="ln">  fn: { nodo: "Fun", param: "x", cuerpo: { nodo: "Op", op: "+", izq: v("x"), der: num(1) } },</span>
+<span class="ln">  arg: { nodo: "Op", op: "*", izq: num(2), der: num(3) },</span>
+<span class="ln">};</span>
+<span class="ln">console.log(ejecutar(e));</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 93 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="lab" id="07-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>La máquina CEK: ejecuta <code>primos.ceiba</code> paso a paso y mira el control, el entorno y la continuación</h3></div><p class="hint">Elige <code>primos.ceiba</code> (con <code>rango 1 30</code> o recortado a <code>rango 1 10</code>) y avanza con «Paso», «+10» o «+100». Ves el control, el entorno y la pila de marcos de la continuación; «Hasta la próxima llamada» salta al siguiente <code>Beta</code>. Mira cómo la pila sube con cada llamada recursiva y baja al volver, y compara los pasos totales de los dos recortes.</p><style>
+[id="07-lab-1"] textarea{width:100%;min-height:150px;box-sizing:border-box;font:500 .8rem/1.45 var(--f-mono);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+[id="07-lab-1"] .c7l1-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+@media(max-width:700px){[id="07-lab-1"] .c7l1-cols{grid-template-columns:minmax(0,1fr)}}
+[id="07-lab-1"] .c7l1-ctl{font:600 .78rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+[id="07-lab-1"] .c7l1-code{font:500 .9rem/1.5 var(--f-mono);background:var(--paper);border-radius:8px;padding:9px 11px;white-space:pre-wrap;word-break:break-word;min-height:2.6em;border-left:4px solid var(--c-red)}
+[id="07-lab-1"] .c7l1-code.val{border-left-color:var(--c-enl)}
+[id="07-lab-1"] .c7l1-fig{background:var(--paper);border-radius:8px;padding:4px}
+[id="07-lab-1"] .c7l1-fig svg{display:block;width:100%;height:auto}
+[id="07-lab-1"] .c7l1-b{fill:var(--card);stroke:var(--line);stroke-width:1.3}
+[id="07-lab-1"] .c7l1-b.top{stroke:var(--c-fis);stroke-width:2.4;fill:var(--c-fis-s)}
+[id="07-lab-1"] .c7l1-b.env{stroke:var(--c-enl)}
+[id="07-lab-1"] .c7l1-b.env.top{fill:var(--c-enl-s);stroke:var(--c-enl);stroke-width:2.4}
+[id="07-lab-1"] .c7l1-t{font:500 11.5px var(--f-mono);fill:var(--ink)}
+[id="07-lab-1"] .c7l1-m{font:500 11px var(--f-mono);fill:var(--muted)}
+[id="07-lab-1"] .c7l1-a{stroke:var(--muted);stroke-width:1.2;fill:none}
+</style>
+<div class="opciones">
+  <label>Programa
+    <select id="c7l1-pr">
+      <option value="primos">primos.ceiba 0.3 completo (rango 1 30)</option>
+      <option value="recorte">Recorte: primos.ceiba con rango 1 10</option>
+      <option value="chico">Un cálculo corto: (fun x -> x + 1) (2 * 3)</option>
+      <option value="libre">Mi programa</option>
+    </select>
+  </label>
+</div>
+<textarea id="c7l1-src" aria-label="El programa de Ceiba que ejecuta la máquina" spellcheck="false"></textarea>
+<div class="btns">
+  <button type="button" id="c7l1-ini" class="primary">Reiniciar</button>
+  <button type="button" id="c7l1-p1">Paso</button>
+  <button type="button" id="c7l1-p10">+10</button>
+  <button type="button" id="c7l1-p100">+100</button>
+  <button type="button" id="c7l1-llam">Hasta la próxima llamada</button>
+  <button type="button" id="c7l1-fin">Hasta el final</button>
+</div>
+<div class="ctls"><div class="ctl"><label for="c7l1-k">Ir al paso</label><output id="c7l1-k-o"></output><input type="range" id="c7l1-k" min="0" max="0" step="1" value="0"></div></div>
+<div>
+  <p class="c7l1-ctl">Control (c): lo que se está evaluando o el valor que se devuelve</p>
+  <div class="c7l1-code" id="c7l1-c" aria-live="polite"></div>
+</div>
+<div class="c7l1-cols">
+  <div><p class="c7l1-ctl">Entorno (ρ): ligaduras, la más nueva arriba</p><div class="c7l1-fig" id="c7l1-env" aria-label="El entorno como una cadena de ligaduras"></div></div>
+  <div><p class="c7l1-ctl">Continuación (κ): lo que falta por hacer, el marco de arriba es el próximo</p><div class="c7l1-fig" id="c7l1-kont" aria-label="La continuación como una pila de marcos"></div></div>
+</div>
+<div class="readout texto" id="c7l1-out" aria-live="polite"></div>
+<p class="hint">Cada transición de la máquina cuenta un paso: leer una variable, crear una clausura, apilar o desapilar un marco, aplicar una función. El programa completo, con <code>rango 1 30</code>, tarda 3.385 pasos; el recorte con <code>rango 1 10</code>, 970. Mira cómo el marco <code>arg</code> recuerda el argumento mientras se evalúa la función, cómo <code>fun</code> espera al argumento y cómo la pila crece con <code>::</code> (el <code>op-der</code> espera la cola) y se vacía al volver.</p></div><div class="prose"><p>El programa completo <code>primos.ceiba</code> con <code>rango 1 30</code> cuesta <b>3.385 transiciones</b> y devuelve <code>[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]</code>; con <code>rango 1 10</code> cuesta <b>970</b> y devuelve <code>[2, 3, 5, 7]</code>. Son cifras exactas, comprobadas con dos implementaciones independientes. Un programa pequeño ya necesita miles de pasos: el lápiz y el papel sirven solo para ejemplos de juguete.</p><h3>Corrección de la máquina</h3><p>Falta justificar que la máquina hace lo que dice la semántica. Cada estado <span class="math">\langle c, \rho, \kappa \rangle</span> <b>representa</b> una expresión cerrada: el control con el entorno aplicado, puesto dentro del contexto que describe <span class="math">\kappa</span>. Llamemos <span class="math">\textsf{lee}(\langle c,\rho,\kappa\rangle)</span> a esa expresión.</p></div><div class="enunciado enunciado-teorema" id="c7-teo-cek"><p class="enunciado-t"><b>Teorema 7.8</b> <span class="nombre">(corrección de la CEK)</span></p><p>Para toda expresión cerrada <span class="math">e</span>: si <span class="math">e \to^* v</span> en paso pequeño, la CEK, partiendo de <span class="math">\langle e, \emptyset, \textsf{mt}\rangle</span>, llega a <span class="math">\langle v', \rho, \textsf{mt}\rangle</span> con <span class="math">v'</span> que se lee como <span class="math">v</span>; y si <span class="math">e</span> diverge, la CEK diverge. Además, la CEK se atasca en los mismos casos que el paso pequeño.</p></div><div class="prose"><p><i>Idea de la demostración</i> (la completa está en Felleisen y Friedman, 1987). Se prueba una <b>simulación</b>: cada transición de la CEK o bien deja intacta la expresión que representa el estado (las transiciones que solo descomponen o reordenan: <code>Var</code>, <code>Fun</code>, <code>App</code>, <code>Arg</code>, <code>If</code>, <code>Op</code>, <code>OpIzq</code> y <code>Let</code>) o bien corresponde a <b>exactamente un</b> paso de <span class="math">\to</span> (<code>Beta</code>, <code>Prim</code>, <code>OpDer</code>, <code>IfV</code>, <code>IfF</code>, <code>LetV</code>, <code>LetRec</code>). La primera clase termina siempre: la medida «el doble de los nodos del control (un valor cuenta 1) más el doble de los nodos de las expresiones guardadas en los marcos» baja al menos en 1 con cada una (<code>Var</code> y <code>Fun</code> cambian una expresión por un valor; <code>App</code>, <code>If</code>, <code>Op</code> y <code>Let</code> parten un nodo en un control y un marco; <code>Arg</code> y <code>OpIzq</code> pasan una expresión del marco al control y dejan un valor en el marco, que no cuenta). Con esa propiedad, la inducción en el número de pasos da ambos sentidos. La consecuencia práctica: <b>se puede implementar Ceiba con una pila propia</b> y no con la del lenguaje anfitrión, y por eso el capítulo <a href="13-continuaciones-y-concurrencia.html">13</a> puede copiar la continuación <span class="math">\kappa</span> en un valor (<code>callcc</code>): ahí está el contexto <span class="math">E</span> del paso pequeño convertido en un dato.</p></div></section>
+<section><h2>Semántica denotacional: el significado como función matemática</h2><div class="prose"><p>Las dos operacionales explican <b>cómo</b> se ejecuta. La <b>semántica denotacional</b> (<i>denotational semantics</i>), de Dana Scott y Christopher Strachey (1971), responde otra pregunta: <b>¿qué es</b> un programa? Su respuesta es un objeto matemático. Cada expresión <span class="math">e</span> <b>denota</b> un elemento <span class="math">\llbracket e \rrbracket\rho</span> de un conjunto <span class="math">D</span>, el <b>dominio</b> (<i>domain</i>) de los valores; <span class="math">\rho</span> es el entorno, que ahora asigna elementos de <span class="math">D</span> a los nombres. El significado de una expresión se define <b>por sus partes</b> (es <i>composicional</i>, <i>compositional</i>):</p></div><div class="enunciado enunciado-definicion" id="c7-def-denot"><p class="enunciado-t"><b>Definición 7.9</b> <span class="nombre">(semántica denotacional del núcleo de Ceiba)</span></p><p>El dominio <span class="math">D</span> contiene los números, los booleanos y las funciones de <span class="math">D</span> en <span class="math">D</span> (las continuas, que se definen más abajo), y un elemento especial <span class="math">\bot</span> («indefinido»: lo que denota un programa que no termina o falla). Las ecuaciones son:</p><div class="math-display">\begin{aligned}
+\llbracket n \rrbracket\rho &amp;= n \qquad\quad \llbracket x \rrbracket\rho = \rho(x) \\
+\llbracket e_1 \oplus e_2 \rrbracket\rho &amp;= \llbracket e_1 \rrbracket\rho \;\oplus_\bot\; \llbracket e_2 \rrbracket\rho \\
+\llbracket \texttt{if}\;e_0\;\texttt{then}\;e_1\;\texttt{else}\;e_2 \rrbracket\rho &amp;= \begin{cases} \llbracket e_1 \rrbracket\rho &amp; \text{si } \llbracket e_0 \rrbracket\rho = \texttt{true} \\ \llbracket e_2 \rrbracket\rho &amp; \text{si } \llbracket e_0 \rrbracket\rho = \texttt{false} \\ \bot &amp; \text{si no} \end{cases} \\
+\llbracket \texttt{fun}\;x\;\texttt{-&gt;}\;e \rrbracket\rho &amp;= \lambda d \in D.\;\llbracket e \rrbracket\rho[x \mapsto d] \\
+\llbracket e_1\;e_2 \rrbracket\rho &amp;= \llbracket e_1 \rrbracket\rho \,\star\, \llbracket e_2 \rrbracket\rho \\
+\llbracket \texttt{let}\;x = e_1\;\texttt{in}\;e_2 \rrbracket\rho &amp;= \begin{cases} \llbracket e_2 \rrbracket\rho[x \mapsto d] &amp; \text{si } d = \llbracket e_1 \rrbracket\rho \neq \bot \\ \bot &amp; \text{si no} \end{cases} \\
+\llbracket \texttt{let rec}\;f\;x = e_1\;\texttt{in}\;e_2 \rrbracket\rho &amp;= \llbracket e_2 \rrbracket\rho[f \mapsto \mathrm{fix}(F)]
+\end{aligned}</div><p>con <span class="math">\oplus_\bot</span> <b>estricta</b> (<i>strict</i>): da <span class="math">\bot</span> si algún operando es <span class="math">\bot</span>. En la aplicación, <span class="math">g \star d</span> es <span class="math">\bot</span> si <span class="math">d = \bot</span> y <span class="math">g(d)</span> si no: como Ceiba pasa por valor, tanto la aplicación como el <code>let</code> son estrictos. En la última ecuación, <span class="math">F(g) = \lambda d.\,\llbracket e_1 \rrbracket\rho[f \mapsto g,\, x \mapsto d]</span>.</p></div><div class="prose"><p>Hay un reparo con <span class="math">D</span>: como conjuntos, <span class="math">D</span> igual a «números, booleanos y funciones de <span class="math">D</span> en <span class="math">D</span>» no tiene solución, porque por el teorema de Cantor hay más funciones de <span class="math">D</span> en <span class="math">D</span> que elementos de <span class="math">D</span>. Scott lo resolvió a fines de los años sesenta pidiendo funciones <b>continuas</b> y construyendo un <b>dominio reflexivo</b> <span class="math">D_\infty</span>, un <span class="math">D</span> isomorfo al espacio de sus propias funciones continuas. No lo construimos: solo usamos que existe.</p><p>La función recursiva <span class="math">f</span> se define <b>en términos de sí misma</b>: <span class="math">f = F(f)</span>. Esa ecuación no define nada por sí sola; <span class="math">f(n) = f(n)</span> la cumple cualquier función. ¿Cuál es «la» solución? Aquí entra el objeto central del capítulo.</p><p>La <b>adecuación</b> (<i>adequacy</i>) de esta semántica, es decir, que <span class="math">\llbracket e \rrbracket = v</span> exactamente cuando <span class="math">e \Downarrow v</span> para los valores de base, es de Gordon Plotkin (1977, sobre PCF, <i>Programming Computable Functions</i>) y excede este curso; la usamos como dato. Lo que sí vale la pena entender es de dónde sale <span class="math">\mathrm{fix}(F)</span> y por qué existe.</p></div></section>
+<section><h2>Recursión como punto fijo: el teorema de Kleene</h2><div class="prose"><p>Piensa en el factorial. La definición recursiva dice <span class="math">f(n) = 1</span> si <span class="math">n = 0</span> y <span class="math">n \cdot f(n-1)</span> si no. Reescríbela como una <b>receta que mejora una aproximación</b>:</p><div class="math-display">F(f)(n) \;=\; \begin{cases} 1 &amp; \text{si } n = 0 \\ n \cdot f(n-1) &amp; \text{si } n &gt; 0 \text{ y } f(n-1) \text{ está definido} \\ \text{indefinido} &amp; \text{si no.} \end{cases}</div><p><span class="math">F</span> recibe una función <b>parcial</b> (<i>partial function</i>, definida solo en algunos números) y devuelve otra. Empieza con la menos informada, <span class="math">f_0 = \bot</span>, que no está definida en ningún lado. Aplica <span class="math">F</span> una y otra vez:</p><ul><li><span class="math">f_1 = F(f_0)</span> está definida solo en 0: vale 1.</li><li><span class="math">f_2 = F(f_1)</span> lo está en 0 y 1: vale 1 y 1.</li><li><span class="math">f_3</span> en 0, 1 y 2: vale 1, 1 y 2.</li><li><span class="math">f_k</span> está definida en <span class="math">0, \dots, k-1</span> y vale <span class="math">1, 1, 2, 6, 24, 120, 720, \dots</span></li></ul><p>Cada aproximación <b>contiene</b> a la anterior y agrega un valor. El factorial es lo que se obtiene «al final» de la cadena.</p></div><figure class="fig fig-esquema" id="07-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:780px" role="img" aria-label="La cadena de aproximaciones del factorial. Cada fila es una función parcial: f0 no está definida en ningún punto, f1 está definida solo en 0 (vale 1), f2 en 0 y 1, f3 en 0, 1 y 2, y así hasta f6, definida en 0 a 5 con valores 1, 1, 2, 6, 24 y 120. Las flechas de una fila a la siguiente son la aplicación del funcional F; cada fila contiene a la anterior, y el supremo de toda la cadena es el factorial, definido en todos los naturales.">
+<defs><marker id="c7d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="337.0" y="24" class="t t-b" text-anchor="middle">n</text>
+<text x="151.0" y="36" class="t t-mono t-m" text-anchor="middle">0</text>
+<text x="213.0" y="36" class="t t-mono t-m" text-anchor="middle">1</text>
+<text x="275.0" y="36" class="t t-mono t-m" text-anchor="middle">2</text>
+<text x="337.0" y="36" class="t t-mono t-m" text-anchor="middle">3</text>
+<text x="399.0" y="36" class="t t-mono t-m" text-anchor="middle">4</text>
+<text x="461.0" y="36" class="t t-mono t-m" text-anchor="middle">5</text>
+<text x="523.0" y="36" class="t t-mono t-m" text-anchor="middle">6</text>
+<text x="585.0" y="36" class="t t-mono t-m" text-anchor="middle">7</text>
+<text x="106" y="65.0" class="t t-mono t-b" text-anchor="end">f0</text>
+<rect x="120" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="149.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="182" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="211.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="244" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="273.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="306" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="335.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="368" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="397.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="430" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="459.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="492" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="521.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="554" y="40" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="583.0" y="65.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<text x="106" y="115.0" class="t t-mono t-b" text-anchor="end">f1</text>
+<rect x="120" y="90" width="58" height="40" rx="6" class="c-fis"/>
+<text x="149.0" y="115.0" class="t t-mono t-b" text-anchor="middle">1</text>
+<rect x="182" y="90" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="211.0" y="115.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="244" y="90" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="273.0" y="115.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="306" y="90" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="335.0" y="115.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="368" y="90" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="397.0" y="115.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="430" y="90" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="459.0" y="115.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="492" y="90" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="521.0" y="115.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="554" y="90" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="583.0" y="115.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<text x="106" y="165.0" class="t t-mono t-b" text-anchor="end">f2</text>
+<rect x="120" y="140" width="58" height="40" rx="6" class="c-enl"/>
+<text x="149.0" y="165.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="182" y="140" width="58" height="40" rx="6" class="c-fis"/>
+<text x="211.0" y="165.0" class="t t-mono t-b" text-anchor="middle">1</text>
+<rect x="244" y="140" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="273.0" y="165.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="306" y="140" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="335.0" y="165.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="368" y="140" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="397.0" y="165.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="430" y="140" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="459.0" y="165.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="492" y="140" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="521.0" y="165.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="554" y="140" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="583.0" y="165.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<text x="106" y="215.0" class="t t-mono t-b" text-anchor="end">f3</text>
+<rect x="120" y="190" width="58" height="40" rx="6" class="c-enl"/>
+<text x="149.0" y="215.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="182" y="190" width="58" height="40" rx="6" class="c-enl"/>
+<text x="211.0" y="215.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="244" y="190" width="58" height="40" rx="6" class="c-fis"/>
+<text x="273.0" y="215.0" class="t t-mono t-b" text-anchor="middle">2</text>
+<rect x="306" y="190" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="335.0" y="215.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="368" y="190" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="397.0" y="215.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="430" y="190" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="459.0" y="215.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="492" y="190" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="521.0" y="215.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="554" y="190" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="583.0" y="215.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<text x="106" y="265.0" class="t t-mono t-b" text-anchor="end">f4</text>
+<rect x="120" y="240" width="58" height="40" rx="6" class="c-enl"/>
+<text x="149.0" y="265.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="182" y="240" width="58" height="40" rx="6" class="c-enl"/>
+<text x="211.0" y="265.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="244" y="240" width="58" height="40" rx="6" class="c-enl"/>
+<text x="273.0" y="265.0" class="t t-mono" text-anchor="middle">2</text>
+<rect x="306" y="240" width="58" height="40" rx="6" class="c-fis"/>
+<text x="335.0" y="265.0" class="t t-mono t-b" text-anchor="middle">6</text>
+<rect x="368" y="240" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="397.0" y="265.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="430" y="240" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="459.0" y="265.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="492" y="240" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="521.0" y="265.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="554" y="240" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="583.0" y="265.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<text x="106" y="315.0" class="t t-mono t-b" text-anchor="end">f5</text>
+<rect x="120" y="290" width="58" height="40" rx="6" class="c-enl"/>
+<text x="149.0" y="315.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="182" y="290" width="58" height="40" rx="6" class="c-enl"/>
+<text x="211.0" y="315.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="244" y="290" width="58" height="40" rx="6" class="c-enl"/>
+<text x="273.0" y="315.0" class="t t-mono" text-anchor="middle">2</text>
+<rect x="306" y="290" width="58" height="40" rx="6" class="c-enl"/>
+<text x="335.0" y="315.0" class="t t-mono" text-anchor="middle">6</text>
+<rect x="368" y="290" width="58" height="40" rx="6" class="c-fis"/>
+<text x="397.0" y="315.0" class="t t-mono t-b" text-anchor="middle">24</text>
+<rect x="430" y="290" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="459.0" y="315.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="492" y="290" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="521.0" y="315.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="554" y="290" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="583.0" y="315.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<text x="106" y="365.0" class="t t-mono t-b" text-anchor="end">f6</text>
+<rect x="120" y="340" width="58" height="40" rx="6" class="c-enl"/>
+<text x="149.0" y="365.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="182" y="340" width="58" height="40" rx="6" class="c-enl"/>
+<text x="211.0" y="365.0" class="t t-mono" text-anchor="middle">1</text>
+<rect x="244" y="340" width="58" height="40" rx="6" class="c-enl"/>
+<text x="273.0" y="365.0" class="t t-mono" text-anchor="middle">2</text>
+<rect x="306" y="340" width="58" height="40" rx="6" class="c-enl"/>
+<text x="335.0" y="365.0" class="t t-mono" text-anchor="middle">6</text>
+<rect x="368" y="340" width="58" height="40" rx="6" class="c-enl"/>
+<text x="397.0" y="365.0" class="t t-mono" text-anchor="middle">24</text>
+<rect x="430" y="340" width="58" height="40" rx="6" class="c-fis"/>
+<text x="459.0" y="365.0" class="t t-mono t-b" text-anchor="middle">120</text>
+<rect x="492" y="340" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="521.0" y="365.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<rect x="554" y="340" width="58" height="40" rx="6" class="caja" style="fill:var(--paper)"/>
+<text x="583.0" y="365.0" class="t t-mono t-m" text-anchor="middle">⊥</text>
+<path d="M50 40L50 380" class="ln" style="stroke:var(--muted);stroke-width:1.8" marker-end="url(#c7d4-a)"/>
+<text x="38" y="198" class="t t-b" text-anchor="end">F</text>
+<rect x="622" y="40" width="150" height="340" rx="10" class="c-tra" style="fill:none"/>
+<text x="632" y="80" class="t" text-anchor="start">⊔ fₖ = fact</text>
+<text x="632" y="104" class="t" text-anchor="start"></text>
+<text x="632" y="128" class="t" text-anchor="start">cada fila</text>
+<text x="632" y="152" class="t" text-anchor="start">contiene a la</text>
+<text x="632" y="176" class="t" text-anchor="start">anterior (⊑);</text>
+<text x="632" y="200" class="t" text-anchor="start">la última es la</text>
+<text x="632" y="224" class="t" text-anchor="start">unión de todas</text>
+<text x="368" y="400" class="t t-m" text-anchor="middle">en naranja, el valor nuevo que aporta cada aplicación de F</text>
+</svg></div><figcaption><b>La cadena de aproximaciones del factorial.</b> Cada fila es una función parcial; las columnas son los números <span class="math">n</span> de 0 a 7. <span class="math">f_0</span> no está definida en ningún punto (símbolo <span class="math">\bot</span>); <span class="math">f_1</span> lo está solo en 0; <span class="math">f_2</span> en 0 y 1; y así hasta <span class="math">f_6</span>, definida en 0 a 5 con valores 1, 1, 2, 6, 24 y 120. La flecha de la izquierda es la aplicación del funcional <span class="math">F</span>, una por fila; en naranja, el único valor nuevo que aporta cada aplicación. El supremo de toda la cadena es el factorial.</figcaption></figure><div class="prose"><p>Para convertir esta imagen en un teorema hacen falta tres definiciones, de las que el capítulo <a href="https://aaramirez.github.io/matematicas-discretas/07-ordenes-parciales.html" target="_blank" rel="noopener">7 de Matemáticas discretas</a> cuenta la teoría general de los órdenes.</p></div><div class="enunciado enunciado-definicion" id="c7-def-cpo"><p class="enunciado-t"><b>Definición 7.10</b> <span class="nombre">(orden parcial completo y función continua)</span></p><p>Un <b>orden parcial completo</b> (<i>complete partial order</i>, cpo) con mínimo es un conjunto <span class="math">D</span> con un orden parcial <span class="math">\sqsubseteq</span>, un elemento mínimo <span class="math">\bot</span> (con <span class="math">\bot \sqsubseteq d</span> para todo <span class="math">d</span>) y un <b>supremo</b> (<i>least upper bound</i>) <span class="math">\bigsqcup_n d_n</span> para toda cadena creciente <span class="math">d_0 \sqsubseteq d_1 \sqsubseteq \cdots</span>. Una función <span class="math">F: D \to D</span> es <b>continua</b> (<i>continuous</i>) si es monótona (<span class="math">d \sqsubseteq d'</span> implica <span class="math">F(d) \sqsubseteq F(d')</span>) y conserva supremos: <span class="math">F\bigl(\bigsqcup_n d_n\bigr) = \bigsqcup_n F(d_n)</span>.</p></div><div class="enunciado enunciado-ejemplo" id="c7-ej-parciales"><p class="enunciado-t"><b>Ejemplo 7.11</b> <span class="nombre">(las funciones parciales forman un cpo)</span></p><p>Sea <span class="math">D</span> el conjunto de funciones parciales de <span class="math">\mathbb{N}</span> en <span class="math">\mathbb{N}</span>, ordenadas por inclusión de gráficas: <span class="math">f \sqsubseteq g</span> si <span class="math">g</span> está definida donde lo está <span class="math">f</span> y coincide con ella. El mínimo es la función en ningún punto. El supremo de una cadena es la <b>unión</b> de las gráficas, que sigue siendo una función porque dos miembros de una cadena nunca se contradicen. Y la <span class="math">F</span> del factorial es continua: el valor <span class="math">F(f)(n)</span> depende de <span class="math">f</span> en <b>un solo punto</b> (<span class="math">n - 1</span>), así que una información finita de <span class="math">f</span> basta para cada valor.</p></div><div class="enunciado enunciado-teorema" id="c7-teo-kleene"><p class="enunciado-t"><b>Teorema 7.12</b> <span class="nombre">(del punto fijo de Kleene)</span></p><p>Sea <span class="math">D</span> un cpo con mínimo y <span class="math">F: D \to D</span> continua. Entonces <span class="math">\mathrm{fix}(F) = \bigsqcup_{n \ge 0} F^n(\bot)</span> existe, es un <b>punto fijo</b> de <span class="math">F</span> (<span class="math">F(\mathrm{fix}\,F) = \mathrm{fix}\,F</span>) y es el <b>menor</b>: si <span class="math">F(d) = d</span>, entonces <span class="math">\mathrm{fix}(F) \sqsubseteq d</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c7-teo-kleene">Teorema 7.12</a></summary><p><i>La cadena es creciente.</i> <span class="math">\bot \sqsubseteq F(\bot)</span> porque <span class="math">\bot</span> es el mínimo. Si <span class="math">F^n(\bot) \sqsubseteq F^{n+1}(\bot)</span>, aplicando <span class="math">F</span> (monótona) queda <span class="math">F^{n+1}(\bot) \sqsubseteq F^{n+2}(\bot)</span>. Por inducción, la cadena <span class="math">\bot \sqsubseteq F(\bot) \sqsubseteq F^2(\bot) \sqsubseteq \cdots</span> es creciente y tiene supremo <span class="math">s = \bigsqcup_n F^n(\bot)</span>, porque <span class="math">D</span> es completo.</p><p><i><span class="math">s</span> es punto fijo.</i> Por continuidad, <span class="math">F(s) = F\bigl(\bigsqcup_n F^n(\bot)\bigr) = \bigsqcup_n F^{n+1}(\bot)</span>. Esta cadena es la misma que la de <span class="math">s</span> sin su primer elemento <span class="math">\bot</span>, y quitar el mínimo no cambia el supremo. Entonces <span class="math">F(s) = s</span>.</p><p><i><span class="math">s</span> es el menor.</i> Sea <span class="math">d</span> con <span class="math">F(d) = d</span>. Por inducción, <span class="math">F^n(\bot) \sqsubseteq d</span> para todo <span class="math">n</span>: es verdad para <span class="math">n = 0</span> porque <span class="math">\bot \sqsubseteq d</span>, y si <span class="math">F^n(\bot) \sqsubseteq d</span>, aplicando <span class="math">F</span> queda <span class="math">F^{n+1}(\bot) \sqsubseteq F(d) = d</span>. Así <span class="math">d</span> es cota superior de la cadena, y como <span class="math">s</span> es la menor, <span class="math">s \sqsubseteq d</span>. <span class="math">\square</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Para el factorial, el teorema dice que <span class="math">\mathrm{fix}(F) = \bigsqcup_k f_k</span> es la función definida en todos los naturales con valor <span class="math">n!</span>: cada <span class="math">n</span> queda definido en <span class="math">f_{n+1}</span> y ahí se queda. <b>El significado de una función recursiva es el límite de sus aproximaciones por desenrollado</b>, y eso es lo que hace <span class="math">Y</span> en el cálculo lambda (<a href="06-calculo-lambda.html">capítulo 6</a>): ahí desenrollamos términos; aquí, funciones.</p><p>El teorema da más que existencia. Con «el menor» como criterio, una receta mal escrita <b>sigue teniendo significado</b>, el menos informativo:</p><ul><li>Si el paso recursivo se llama sin avanzar, <span class="math">F(f)(n) = n \cdot f(n)</span> (con el caso base en 0), la cadena se queda en <span class="math">f_1</span>, definida solo en 0. Es el significado: <b>la función indefinida salvo en 0</b>, y el programa se cuelga en todo lo demás.</li><li>Si falta el caso base, <span class="math">F(f)(n) = n \cdot f(n-1)</span>, todas las aproximaciones son <span class="math">\bot</span>, y el significado es la función en ningún punto.</li></ul><p>El segundo laboratorio muestra estas cadenas con cinco funcionales, incluidos estos dos.</p></div><div class="lab" id="07-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El factorial como punto fijo: cada aproximación define un valor más</h3></div><p class="hint">Elige un funcional (factorial, suma, Fibonacci, y dos recetas mal escritas) y mueve el deslizador de <span class="math">k</span> para pasar de <span class="math">f_k</span> a <span class="math">f_{k+1}</span>. Las celdas con ⊥ no están definidas; las definidas se llenan y se marca la nueva. Con el factorial comprueba que <span class="math">f_k</span> tiene valor justo en <span class="math">0, \dots, k-1</span>. Con «paso mal dado» y «sin caso base» mira que la cadena <b>se estanca</b>: el menor punto fijo existe, pero no es la función que querías.</p><style>
+[id="07-lab-2"] .c7l2-fig{background:var(--paper);border-radius:8px;padding:6px;overflow-x:auto}
+[id="07-lab-2"] .c7l2-fig svg{display:block;width:100%;height:auto;min-width:520px}
+[id="07-lab-2"] .c7l2-c{fill:var(--card);stroke:var(--line);stroke-width:1}
+[id="07-lab-2"] .c7l2-c.d{fill:var(--c-enl-s);stroke:var(--c-enl)}
+[id="07-lab-2"] .c7l2-c.nuevo{fill:var(--c-fis-s);stroke:var(--c-fis);stroke-width:1.8}
+[id="07-lab-2"] .c7l2-t{font:600 12px var(--f-mono);fill:var(--ink)}
+[id="07-lab-2"] .c7l2-b{font:500 12px var(--f-mono);fill:var(--muted)}
+[id="07-lab-2"] .c7l2-r{fill:none;stroke:var(--accent);stroke-width:2.6}
+[id="07-lab-2"] .c7l2-h{font:600 11px var(--f-mono);fill:var(--muted)}
+[id="07-lab-2"] .c7l2-def{font:500 .88rem/1.5 var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:pre-wrap}
+</style>
+<div class="opciones">
+  <label>Funcional F (la receta que se aplica una y otra vez)
+    <select id="c7l2-f">
+      <option value="fact">factorial: F(f)(n) = si n = 0 entonces 1 si no n · f(n − 1)</option>
+      <option value="suma">suma 0 + … + n: F(f)(n) = si n = 0 entonces 0 si no n + f(n − 1)</option>
+      <option value="fib">Fibonacci: F(f)(n) = si n &lt; 2 entonces n si no f(n − 1) + f(n − 2)</option>
+      <option value="mal">paso mal dado: F(f)(n) = si n = 0 entonces 1 si no n · f(n)</option>
+      <option value="bucle">sin caso base: F(f)(n) = n · f(n − 1)</option>
+    </select>
+  </label>
+</div>
+<div class="ctls"><div class="ctl"><label for="c7l2-k">Aproximación f<sub>k</sub> (k aplicaciones de F a ⊥)</label><output id="c7l2-k-o"></output><input type="range" id="c7l2-k" min="0" max="9" step="1" value="4"></div></div>
+<div class="c7l2-fig" id="c7l2-fig" aria-label="Tabla de las aproximaciones: una fila por k y una columna por n; ⊥ es indefinido"></div>
+<div class="c7l2-def" id="c7l2-def" aria-live="polite"></div>
+<div class="readout texto" id="c7l2-out" aria-live="polite"></div>
+<p class="hint">Cada fila es una función parcial: ⊥ significa «no definida» (el cálculo no termina). La fila 0 es ⊥ en todas partes, y cada fila sale de la anterior aplicando F. Con el factorial, f<sub>k</sub> está definida en 0 … k − 1 y cada fila conserva lo de la anterior y suma un valor. Con «paso mal dado» todo se queda en n = 0; con «sin caso base», nunca se define nada: el bucle significa ⊥.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>La cadena de Kleene del factorial con diccionarios de Python</h3></div><p>Vas a calcular las aproximaciones <span class="math">f_0, \dots, f_7</span> del factorial como funciones parciales (diccionarios) y a comprobar que cada una contiene a la anterior. Necesitas Python 3 y una carpeta de trabajo.</p><ol class="steps"><li><span>Guarda este programa como <code>kleene.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""Las aproximaciones de Kleene del factorial (capítulo 7 de «Lenguajes de programación»).</span>
+<span class="ln"></span>
+<span class="ln">Una función parcial es un diccionario {n: valor}: lo que no está en el diccionario es ⊥ (no definido).</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">sys.stdout.reconfigure(encoding="utf-8")   # para los acentos en la consola de Windows</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def F(f):</span>
+<span class="ln">    """El funcional del factorial: recibe una aproximación f y devuelve una mejor."""</span>
+<span class="ln">    nueva = {}</span>
+<span class="ln">    for n in range(10):</span>
+<span class="ln">        if n == 0:</span>
+<span class="ln">            nueva[0] = 1</span>
+<span class="ln">        elif n - 1 in f:                     # n * f(n - 1) solo se puede calcular si f(n - 1) está definido</span>
+<span class="ln">            nueva[n] = n * f[n - 1]</span>
+<span class="ln">    return nueva</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">f = {}                                       # f0 = ⊥: no está definida en ningún punto</span>
+<span class="ln">for k in range(8):</span>
+<span class="ln">    print(f"f{k} = {f}")</span>
+<span class="ln">    f = F(f)</span>
+<span class="ln"></span>
+<span class="ln">print("¿F(f7) extiende a f7?", all(F(f).get(n) == v for n, v in f.items()))</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 26 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python kleene.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 kleene.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Cambia las dos líneas <code>elif n - 1 in f:</code> y <code>nueva[n] = n * f[n - 1]</code> por <code>elif n in f:</code> y <code>nueva[n] = n * f[n]</code> (la receta de «paso mal dado») y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> <span class="math">f_0</span> es el diccionario vacío y cada <span class="math">f_k</span> tiene exactamente las claves <span class="math">0, \dots, k-1</span>, con los valores 1, 1, 2, 6, 24, 120 y 720: es la cadena de la figura. Aplicar <span class="math">F</span> nunca quita nada, solo agrega. Con la receta cambiada del paso 3, la cadena <b>no avanza</b>: todas las aproximaciones valen <code>{0: 1}</code>, porque calcular <span class="math">f(n)</span> exige conocer <span class="math">f(n)</span>; el menor punto fijo está definido solo en 0.</p></div></section>
+<section><h2>Semántica axiomática: las tripletas de Hoare, en una línea</h2><div class="prose"><p>La tercera familia no dice cómo se ejecuta ni qué significa un programa, sino <b>qué cumple</b>. Tony Hoare (1969) la propuso con una notación hoy universal: la <b>tripleta de Hoare</b> (<i>Hoare triple</i>)</p><div class="math-display">\{P\}\;c\;\{Q\}</div><p>significa: si el programa <span class="math">c</span> empieza en un estado donde vale la <b>precondición</b> (<i>precondition</i>) <span class="math">P</span> y termina, termina en un estado donde vale la <b>poscondición</b> (<i>postcondition</i>) <span class="math">Q</span>. Sus reglas hablan de programas con estado y asignación, así que Ceiba las verá en el capítulo <a href="12-estado-y-efectos.html">12</a>. La más famosa, la <b>regla de la asignación</b>, corre al revés de lo esperable: <span class="math">\{Q[x := e]\}\; x := e\; \{Q\}</span>. Para que <span class="math">x &gt; 5</span> valga después de <span class="math">x := x + 1</span>, debe valer <span class="math">x + 1 &gt; 5</span> antes. Con esa regla, la de la secuencia y la del <code>while</code> (que exige un <b>invariante</b> (<i>loop invariant</i>), algo que se conserva en cada vuelta), se prueban programas enteros: el <a href="https://aaramirez.github.io/logica-simbolica/10-smt.html" target="_blank" rel="noopener">capítulo 10 de Lógica simbólica</a> muestra cómo se automatiza con un demostrador SMT (<i>satisfiability modulo theories</i>). Como las otras, su corrección se justifica contra la operacional: si una tripleta es derivable y el programa parte de un estado que cumple <span class="math">P</span>, cada ejecución que termina cumple <span class="math">Q</span>.</p></div><figure class="fig fig-esquema" id="07-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:780px" role="img" aria-label="Tres maneras de dar significado a un programa, ilustradas con el factorial. La semántica operacional responde cómo se ejecuta: paso pequeño, paso grande y la máquina CEK. La semántica denotacional responde qué significa: una función matemática, el menor punto fijo de un funcional. La semántica axiomática responde qué cumple: tripletas de Hoare, una precondicion, el programa y una poscondicion. Flechas entre ellas: la adecuación une la operacional con la denotacional, y la corrección de la lógica de Hoare se prueba contra la operacional.">
+<defs><marker id="c7d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<rect x="40" y="20" width="260" height="250" rx="12" class="c-red" style="fill:none"/>
+<text x="170" y="52" class="t t-b" text-anchor="middle" style="font-size:17px">Operacional</text>
+<text x="170" y="78" class="t t-m" text-anchor="middle">¿cómo se ejecuta?</text>
+<text x="170" y="128" class="t t-mono" text-anchor="middle">e → e′   (paso pequeño)</text>
+<text x="170" y="158" class="t t-mono" text-anchor="middle">e ⇓ v   (paso grande)</text>
+<text x="170" y="188" class="t t-mono" text-anchor="middle">⟨c, ρ, κ⟩   (CEK)</text>
+<text x="170" y="244" class="t t-s t-m" text-anchor="middle">fact 3 →* 6, en pasos</text>
+<rect x="320" y="20" width="260" height="250" rx="12" class="c-tra" style="fill:none"/>
+<text x="450" y="52" class="t t-b" text-anchor="middle" style="font-size:17px">Denotacional</text>
+<text x="450" y="78" class="t t-m" text-anchor="middle">¿qué significa?</text>
+<text x="450" y="128" class="t t-mono" text-anchor="middle">⟦e⟧ρ  =  un elemento</text>
+<text x="450" y="158" class="t t-mono" text-anchor="middle">de un dominio D</text>
+<text x="450" y="188" class="t t-mono" text-anchor="middle">fact = fix F = ⊔ Fᵏ(⊥)</text>
+<text x="450" y="244" class="t t-s t-m" text-anchor="middle">fact = n ↦ n!, función de ℕ a ℕ</text>
+<rect x="600" y="20" width="260" height="250" rx="12" class="c-enl" style="fill:none"/>
+<text x="730" y="52" class="t t-b" text-anchor="middle" style="font-size:17px">Axiomática</text>
+<text x="730" y="78" class="t t-m" text-anchor="middle">¿qué cumple?</text>
+<text x="730" y="128" class="t t-mono" text-anchor="middle">{P} c {Q}</text>
+<text x="730" y="158" class="t t-mono" text-anchor="middle">si P vale antes y c</text>
+<text x="730" y="188" class="t t-mono" text-anchor="middle">termina, Q vale después</text>
+<text x="730" y="244" class="t t-s t-m" text-anchor="middle">{n ≥ 0} … {r = n!}</text>
+<path d="M300 150L320 150" class="ln" style="stroke:var(--muted);stroke-width:1.4"/>
+<path d="M580 150L600 150" class="ln" style="stroke:var(--muted);stroke-width:1.4"/>
+<rect x="20" y="296" width="860" height="104" rx="10" class="caja" style="fill:none"/>
+<text x="450" y="326" class="t t-b" text-anchor="middle">Se demuestra que las tres concuerdan:</text>
+<text x="450" y="352" class="t t-mono" text-anchor="middle">adecuación: ⟦e⟧ = v si y solo si e ⇓ v   (denotacional y operacional)</text>
+<text x="450" y="376" class="t t-mono" text-anchor="middle">corrección: si {P} c {Q} es derivable, vale con la semántica operacional</text>
+</svg></div><figcaption><b>Tres maneras de dar significado a un programa.</b> La operacional (paso pequeño, paso grande y la CEK) responde cómo se ejecuta. La denotacional responde qué significa: una función matemática, el menor punto fijo de un funcional. La axiomática responde qué cumple: tripletas de Hoare, con precondición, programa y poscondición. Debajo, los resultados que las unen: la adecuación, entre la denotacional y la operacional, y la corrección de la lógica de Hoare contra la operacional.</figcaption></figure><div class="prose"><p>¿Cuándo conviene cada una? La <b>operacional</b> para escribir intérpretes, demostrar la seguridad de tipos y razonar sobre concurrencia; la <b>denotacional</b> para decir que dos programas significan lo mismo con una igualdad de funciones y para explicar la recursión; la <b>axiomática</b> para verificar que un programa cumple su especificación.</p></div></section>
+<section><h2>Equivalencia de programas y equivalencia observacional</h2><div class="prose"><p>Reemplazar una expresión por otra «equivalente» es la base de optimizar, refactorizar y razonar en el <a href="05-funciones-y-clausuras.html">capítulo 5</a> con leyes como <code>map f (map g xs) = map (f . g) xs</code>. Pero ¿qué quiere decir «equivalente»? No basta que den el mismo resultado ahora: tiene que dar igual <b>en cualquier lugar de un programa</b>. Esa es la idea de la <b>equivalencia observacional</b> (<i>observational equivalence</i>, también <i>contextual</i>).</p></div><div class="enunciado enunciado-definicion" id="c7-def-obs"><p class="enunciado-t"><b>Definición 7.13</b> <span class="nombre">(equivalencia observacional)</span></p><p>Dos expresiones <span class="math">e_1</span> y <span class="math">e_2</span> son <b>observacionalmente equivalentes</b>, <span class="math">e_1 \simeq e_2</span>, si para todo <b>contexto de programa</b> <span class="math">C</span> (una expresión con un hueco, tal que <span class="math">C[e_1]</span> y <span class="math">C[e_2]</span> son cerradas) ocurre que <span class="math">C[e_1]</span> y <span class="math">C[e_2]</span> divergen las dos, o terminan las dos en el mismo valor de base (número o booleano).</p></div><div class="prose"><p>Un solo contexto que las separe basta para decir que no son equivalentes; para probar que sí lo son hay que considerar <b>todos</b>, y de ahí el interés de tener una semántica compositiva: si <span class="math">\llbracket e_1 \rrbracket = \llbracket e_2 \rrbracket</span>, entonces <span class="math">C[e_1]</span> y <span class="math">C[e_2]</span> tienen el mismo significado y, con adecuación, <span class="math">e_1 \simeq e_2</span>. Las dos direcciones juntas se llaman <b>abstracción completa</b> (<i>full abstraction</i>) y son un problema famoso: Plotkin (1977) mostró que para PCF el modelo de funciones continuas <b>no</b> es completamente abstracto; Milner (1977) construyó antes uno que sí lo es, hecho de sintaxis.</p></div><figure class="fig fig-esquema" id="07-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:780px" role="img" aria-label="Equivalencia observacional con contextos. A la izquierda, fun x -&gt; x + x y fun x -&gt; 2 * x puestos en el hueco de cualquier contexto dan siempre el mismo resultado; ejemplos: el contexto [ ] 21 da 42 en los dos, y el contexto map [ ] [1, 2] da [2, 4] en los dos: son equivalentes. A la derecha, fun x -&gt; x y fun x -&gt; x + 0 puestos en el contexto [ ] true dan resultados distintos: el primero devuelve true y el segundo se atasca con un error de tipo, de modo que no son equivalentes; un solo contexto basta para separarlas.">
+<defs><marker id="c7d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<rect x="20" y="20" width="420" height="380" rx="12" class="c-enl" style="fill:none"/>
+<text x="230" y="50" class="t t-b k-enl" text-anchor="middle">EQUIVALENTES</text>
+<text x="40" y="86" class="t t-mono" text-anchor="start">e₁ = fun x -&gt; x + x</text>
+<text x="40" y="112" class="t t-mono" text-anchor="start">e₂ = fun x -&gt; 2 * x</text>
+<rect x="40" y="150" width="380" height="56" rx="8" class="caja"/>
+<text x="56" y="174" class="t t-mono" text-anchor="start">C₁ = [ ]  21</text>
+<text x="56" y="196" class="t t-m" text-anchor="start">con e₁ y con e₂ da  42   y   42</text>
+<rect x="40" y="220" width="380" height="56" rx="8" class="caja"/>
+<text x="56" y="244" class="t t-mono" text-anchor="start">C₂ = map [ ] [1, 2]</text>
+<text x="56" y="266" class="t t-m" text-anchor="start">con e₁ y con e₂ da  [2, 4]   y   [2, 4]</text>
+<rect x="40" y="290" width="380" height="56" rx="8" class="caja"/>
+<text x="56" y="314" class="t t-mono" text-anchor="start">C₃ = [ ]  (3 + 4)</text>
+<text x="56" y="336" class="t t-m" text-anchor="start">con e₁ y con e₂ da  14   y   14</text>
+<text x="230" y="380" class="t t-b k-enl" text-anchor="middle">ningún contexto los distingue</text>
+<rect x="460" y="20" width="420" height="380" rx="12" class="c-apl" style="fill:none"/>
+<text x="670" y="50" class="t t-b k-apl" text-anchor="middle">NO EQUIVALENTES</text>
+<text x="480" y="86" class="t t-mono" text-anchor="start">e₁ = fun x -&gt; x</text>
+<text x="480" y="112" class="t t-mono" text-anchor="start">e₂ = fun x -&gt; x + 0</text>
+<rect x="480" y="150" width="380" height="56" rx="8" class="caja"/>
+<text x="496" y="174" class="t t-mono" text-anchor="start">C = [ ]  true</text>
+<text x="496" y="196" class="t t-m" text-anchor="start">el contexto que los separa</text>
+<rect x="480" y="224" width="180" height="70" rx="8" class="c-enl"/>
+<text x="570" y="252" class="t t-m" text-anchor="middle">con e₁</text>
+<text x="570" y="276" class="t t-mono t-b" text-anchor="middle">true</text>
+<rect x="680" y="224" width="180" height="70" rx="8" class="c-apl"/>
+<text x="770" y="252" class="t t-m" text-anchor="middle">con e₂</text>
+<text x="770" y="276" class="t t-mono t-b" text-anchor="middle">error de tipo</text>
+<text x="670" y="330" class="t t-b k-apl" text-anchor="middle">un solo contexto basta para</text>
+<text x="670" y="354" class="t t-b k-apl" text-anchor="middle">distinguirlas (sin tipos; con tipos,</text>
+<text x="670" y="378" class="t t-b k-apl" text-anchor="middle">a int → int son equivalentes)</text>
+</svg></div><figcaption><b>Equivalencia observacional con un contexto.</b> A la izquierda, <code>fun x -&gt; x + x</code> y <code>fun x -&gt; 2 * x</code> puestas en el hueco de cualquier contexto dan siempre el mismo resultado: <code>[ ] 21</code> da 42 en las dos, <code>map [ ] [1, 2]</code> da <code>[2, 4]</code> en las dos. Son equivalentes. A la derecha, <code>fun x -&gt; x</code> y <code>fun x -&gt; x + 0</code> en el contexto <code>[ ] true</code> dan resultados distintos: la primera devuelve <code>true</code> y la segunda falla con un error de tipo, de modo que no son equivalentes. Un solo contexto basta para separarlas.</figcaption></figure><div class="prose"><p>Tres lecciones:</p><ol class="steps"><li><span><b>La evaluación por valor cambia la lista de leyes.</b> En el cálculo lambda, <span class="math">(\lambda x.\,0)\,\Omega =_\beta 0</span>. En Ceiba, con <code>let rec bucle n = bucle (n + 1) in</code>, <code>(fun x -&gt; 0) (bucle 0)</code> <b>no</b> es equivalente a <code>0</code>: el argumento se evalúa primero y se cuelga. La regla <span class="math">\beta</span> vale solo cuando el argumento es un valor, y por eso <code>P-Beta</code> pide <span class="math">v</span>.</span></li><li><span><b>El estado rompe las equivalencias.</b> Con referencias (capítulo <a href="12-estado-y-efectos.html">12</a>), <code>fun x -&gt; x</code> ya no es equivalente a <code>fun x -&gt; (c := !c + 1; x)</code>: el contexto <code>let c = ref 0 in ([ ] 5; !c)</code> da 0 con la primera y 1 con la segunda (las referencias y <code>;</code> llegan en ese capítulo). Del mismo modo, dos llamadas a una función que cuenta dejan de ser intercambiables con una sola. La semántica de «un valor a un valor» no alcanza.</span></li><li><span><b>Los tipos restauran equivalencias.</b> Si el contexto debe estar bien tipado (<a href="09-sistemas-de-tipos.html">capítulo 9</a>), el contexto <code>[ ] true</code> ya no puede aplicar a <code>fun x -&gt; x + 0</code> (que pide un entero), y las dos funciones, vistas como <span class="math">\texttt{int} \to \texttt{int}</span>, son equivalentes. Cuanto más estrictos los contextos, más equivalencias.</span></li></ol></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> El estándar de <b>WebAssembly</b> se define con reglas de paso pequeño y contextos de evaluación; el de <b>Standard ML</b> (un lenguaje funcional clásico) es de paso grande. El compilador <b>CompCert</b> de C está verificado en un asistente de demostración contra una semántica formal. La CEK de este capítulo es la más sencilla de una familia de máquinas abstractas que llega a los intérpretes reales.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c7-ejr-1"><p class="enunciado-t"><b>Ejercicio 7.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Reduce <code>(fun x -&gt; x * x) (1 + 2)</code> con el paso pequeño de Ceiba, escribiendo el contexto de evaluación y el redex en cada paso. Después escribe la derivación de paso grande.</p></div><details class="pista"><summary>Pista</summary><p>La función ya es un valor, pero el argumento <code>1 + 2</code> no. <code>P-Beta</code> exige un valor, así que el primer paso ocurre dentro del contexto <code>(fun x -&gt; x * x) [ ]</code>.</p></details><details class="solucion"><summary>Solución</summary><p>Paso pequeño: <code>(fun x -&gt; x * x) (1 + 2)</code> <span class="math">\to</span> <code>(fun x -&gt; x * x) 3</code> (contexto <code>(fun x -&gt; x * x) [ ]</code>, redex <code>1 + 2</code>, regla <code>P-Op</code>) <span class="math">\to</span> <code>3 * 3</code> (contexto <code>[ ]</code>, redex la aplicación, <code>P-Beta</code>) <span class="math">\to</span> <code>9</code> (<code>P-Op</code>). Son 3 pasos. Paso grande: la raíz <code>E-App</code> tiene tres premisas: <code>fun x -&gt; x * x</code> <span class="math">\Downarrow</span> sí mismo (<code>E-Val</code>), <code>1 + 2</code> <span class="math">\Downarrow</span> 3 (<code>E-Op</code> con dos <code>E-Val</code>) y <code>3 * 3</code> <span class="math">\Downarrow</span> 9 (<code>E-Op</code>).</p></details><div class="ejercicio" id="c7-ejr-2"><p class="enunciado-t"><b>Ejercicio 7.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Ejecuta a mano, con las transiciones de la CEK, <code>let x = 4 in x + 1</code>. ¿Cuántas transiciones hay? ¿Qué marco aparece en la continuación y cuándo se saca?</p></div><details class="pista"><summary>Pista</summary><p>Empieza con <code>Let</code>, que apila <code>let(x, x + 1, ρ, κ)</code>. Los literales ya son valores, así que no cuestan una transición aparte.</p></details><details class="solucion"><summary>Solución</summary><p>Estado inicial <span class="math">\langle</span> <code>let x = 4 in x + 1</code>, <span class="math">\emptyset</span>, mt <span class="math">\rangle</span>. (1) <code>Let</code>: control <code>4</code> (ya valor), continuación <code>let(x, x + 1, ∅, mt)</code>. (2) <code>LetV</code>: se saca el marco, control <code>x + 1</code>, entorno <span class="math">x \mapsto 4</span>, continuación mt. (3) <code>Op</code>: control <code>x</code>, marco <code>op-izq(+, 1)</code>. (4) <code>Var</code>: control 4. (5) <code>OpIzq</code>: control 1, marco <code>op-der(+, 4)</code>. (6) <code>OpDer</code>: control 5, continuación mt. Son 6 transiciones y el resultado es 5. El marco <code>let</code> está en la pila solo entre (1) y (2).</p></details><div class="ejercicio" id="c7-ejr-3"><p class="enunciado-t"><b>Ejercicio 7.3</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>¿Por qué <code>1 + true</code> y un bucle infinito (<code>let rec f x = f x in f 0</code>) son indistinguibles con paso grande y distinguibles con paso pequeño? Describe qué pasa en cada caso con cada semántica.</p></div><details class="pista"><summary>Pista</summary><p>Piensa en qué existe en cada semántica: una derivación, una cadena finita, una cadena infinita o una expresión que no avanza.</p></details><details class="solucion"><summary>Solución</summary><p>Con paso grande, ninguna de las dos tiene derivación <span class="math">e \Downarrow v</span>: no hay regla para <code>1 + true</code> (<code>E-Op</code> pide valores compatibles) ni se puede terminar el árbol del bucle, que es infinito. No se ve la diferencia. Con paso pequeño, <code>1 + true</code> es una expresión que no es un valor y no tiene ningún paso (atascada), mientras que el bucle produce una cadena infinita: <code>P-LetRec</code> lo pasa a <code>(fun x -&gt; let rec f x = f x in f x) 0</code> y <code>P-Beta</code> devuelve el programa original, así que cada dos pasos se repite. Un error y una divergencia son cosas distintas, y esa distinción es la que necesitan los teoremas de seguridad de tipos.</p></details><div class="ejercicio" id="c7-ejr-4"><p class="enunciado-t"><b>Ejercicio 7.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Calcula a mano <span class="math">f_0, \dots, f_4</span> para el funcional <span class="math">F(f)(n) = 1</span> si <span class="math">n = 0</span>, <span class="math">F(f)(n) = f(n-1) + 2</span> si <span class="math">n &gt; 0</span> y <span class="math">f(n-1)</span> está definido. ¿Cuál es su menor punto fijo?</p></div><details class="pista"><summary>Pista</summary><p>Es la misma estructura que el factorial, con otra operación. Anota para cada <span class="math">f_k</span> en qué números está definida y qué vale.</p></details><details class="solucion"><summary>Solución</summary><p><span class="math">f_0 = \bot</span>; <span class="math">f_1</span>: solo <span class="math">n = 0</span>, vale 1; <span class="math">f_2</span>: <span class="math">0 \mapsto 1</span>, <span class="math">1 \mapsto 3</span>; <span class="math">f_3</span>: además <span class="math">2 \mapsto 5</span>; <span class="math">f_4</span>: además <span class="math">3 \mapsto 7</span>. El patrón es <span class="math">f_k</span> definida en <span class="math">0, \dots, k-1</span> con <span class="math">f_k(n) = 2n + 1</span>. El menor punto fijo es <span class="math">\mathrm{fix}(F)(n) = 2n + 1</span> para todo <span class="math">n \in \mathbb{N}</span>.</p></details><div class="ejercicio" id="c7-ejr-5"><p class="enunciado-t"><b>Ejercicio 7.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>¿Son observacionalmente equivalentes <code>fun x -&gt; if x then 1 else 1</code> y <code>fun x -&gt; 1</code>? Si no, encuentra un contexto que las separe.</p></div><details class="pista"><summary>Pista</summary><p>Piensa en lo que ocurre cuando el argumento no es un booleano, o cuando el argumento diverge.</p></details><details class="solucion"><summary>Solución</summary><p>No. El contexto <code>[ ] 5</code> da <code>1</code> con la segunda y un error (la condición no es booleana) con la primera. Si los contextos deben estar bien tipados y <code>x</code> es de tipo <code>bool</code>, sí son equivalentes. El <code>if</code> con ramas iguales es una optimización válida solo si el compilador sabe que la condición no falla ni diverge.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Dar semántica formal a un lenguaje es decir qué significa un programa sin depender de un intérprete, y hay tres maneras. La <b>operacional</b> lo define por reglas de ejecución: de <b>paso pequeño</b> (una relación <span class="math">e \to e'</span> guiada por contextos de evaluación, que distingue un bucle de un error) o de <b>paso grande</b> (<span class="math">e \Downarrow v</span>, un árbol de derivación), que coinciden en lo que terminan. La <b>máquina CEK</b> las baja a una máquina con control, entorno y una continuación hecha de marcos que no es otra cosa que un contexto de evaluación en una pila. La <b>denotacional</b> da a cada programa una función matemática, y la recursión es el <b>menor punto fijo</b> (teorema de Kleene): el límite de las aproximaciones <span class="math">F^n(\bot)</span>, que para el factorial están definidas en <span class="math">0, \dots, n-1</span>. La <b>axiomática</b> dice qué cumple un programa con tripletas <span class="math">\{P\}\,c\,\{Q\}</span>. Y dos programas son equivalentes de verdad cuando ningún contexto los distingue.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre paso pequeño y paso grande, y qué ve uno que el otro no?</summary><p>El paso pequeño (<span class="math">e \to e'</span>) hace un paso de cálculo y deja ver cada estado; el grande (<span class="math">e \Downarrow v</span>) va directo al valor con un árbol de derivación. El pequeño distingue un bucle (cadena infinita) de un error (expresión atascada); el grande no, porque en ambos casos no hay derivación.</p></details><details><summary>¿Qué es un contexto de evaluación?</summary><p>Una expresión con un hueco que marca dónde ocurre el siguiente paso, con el orden de evaluación de Ceiba (izquierda a derecha, por valor). Es lo que recuerda un marco de la continuación.</p></details><details><summary>¿Qué componentes tiene el estado de la CEK y qué guarda la continuación?</summary><p>Control <span class="math">c</span> (qué se evalúa), entorno <span class="math">\rho</span> (qué valen los nombres) y continuación <span class="math">\kappa</span> (lo que falta por hacer, como pila de marcos que termina en <span class="math">\textsf{mt}</span>).</p></details><details><summary>¿Cuántas transiciones cuesta <code>(fun x -&gt; x + 1) (2 * 3)</code> en la CEK?</summary><p>11, y devuelve 7.</p></details><details><summary>¿Qué dice el teorema de Kleene?</summary><p>Que si <span class="math">F</span> es continua en un cpo con mínimo, <span class="math">\bigsqcup_n F^n(\bot)</span> es el menor punto fijo de <span class="math">F</span>; da significado a la recursión.</p></details><details><summary>¿En qué números está definida la aproximación <span class="math">f_k</span> del factorial?</summary><p>En <span class="math">0, \dots, k-1</span> (con valores 1, 1, 2, 6, 24, 120, 720, …); <span class="math">f_0</span> no está definida en ninguno.</p></details><details><summary>¿Qué significa la tripleta <span class="math">\{P\}\,c\,\{Q\}</span>?</summary><p>Si <span class="math">c</span> empieza donde vale <span class="math">P</span> y termina, termina donde vale <span class="math">Q</span>.</p></details><details><summary>¿Por qué <code>(fun x -&gt; 0) (bucle 0)</code>, con <code>bucle</code> definido con <code>let rec bucle n = bucle (n + 1)</code>, no equivale a <code>0</code> en Ceiba?</summary><p>Porque Ceiba evalúa el argumento antes de llamar y el argumento no termina; la regla <span class="math">\beta</span> solo vale con argumentos que son valores.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Cómo se construye el dominio reflexivo <span class="math">D_\infty</span> de Scott, para que <span class="math">D</span> sea isomorfo a <span class="math">D \to D</span>?<small>Pista: busca «Scott domain D infinity model lambda calculus».</small></li><li>¿Qué es la lógica de separación (O'Hearn, Reynolds) y qué agrega a las tripletas de Hoare para razonar sobre la memoria compartida?<small>Pista: busca «separation logic Hoare triple heap».</small></li><li>¿Cómo se mecaniza una semántica operacional en un asistente de demostración como Coq o Isabelle?<small>Pista: busca «mechanized semantics Coq Software Foundations».</small></li><li>¿Qué máquina abstracta usa el compilador de Haskell (la <i>Spineless Tagless G-machine</i>) y en qué se diferencia de la CEK?<small>Pista: busca «Spineless Tagless G-machine Haskell».</small></li><li>¿Cómo se prueba una equivalencia observacional sin revisar todos los contextos (bisimulación aplicativa, relaciones lógicas)?<small>Pista: busca «applicative bisimulation logical relations contextual equivalence».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://en.wikipedia.org/wiki/Kleene_fixed-point_theorem" target="_blank" rel="noopener">Teorema del punto fijo de Kleene en Wikipedia <small>el enunciado general y sus aplicaciones, en inglés</small></a><a class="vid" href="https://softwarefoundations.cis.upenn.edu/plf-current/index.html" target="_blank" rel="noopener">Software Foundations, volumen 2: Programming Language Foundations <small>el libro libre que mecaniza en Coq la semántica operacional, los tipos y la lógica de Hoare, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const $=s=>document.querySelector(s);
+  // Ceiba 0.3: analizador, azúcar, impresor y máquina CEK (se pega en el lab y se prueba con Node)
+const Ceiba = (function () {
+  const KW = new Set(['let', 'rec', 'in', 'fun', 'if', 'then', 'else', 'true', 'false', 'not']);
+  function tokens(src) {
+    const out = []; let i = 0, ini = true;
+    while (i < src.length) {
+      const c = src[i];
+      if (c === '\n') { ini = true; i++; continue; }
+      if (/\s/.test(c)) { ini = false; i++; continue; }
+      const c0 = ini; ini = false;
+      if (c === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i++; continue; }
+      let m;
+      if ((m = /^[0-9]+/.exec(src.slice(i)))) { out.push({ k: 'num', v: +m[0], c0 }); i += m[0].length; continue; }
+      if ((m = /^[A-Za-z_][A-Za-z0-9_']*/.exec(src.slice(i)))) { out.push({ k: KW.has(m[0]) ? m[0] : 'id', v: m[0], c0 }); i += m[0].length; continue; }
+      const dos = src.slice(i, i + 2);
+      if (['->', '::', '==', '!=', '<=', '>=', '&&', '||'].includes(dos)) { out.push({ k: dos, c0 }); i += 2; continue; }
+      if ('+-*/%<>()[],='.includes(c)) { out.push({ k: c, c0 }); i++; continue; }
+      throw new Error('Error de sintaxis: carácter inesperado «' + c + '»');
+    }
+    out.push({ k: 'fin' });
+    return out;
+  }
+  const Num = n => ({ nodo: 'Num', n }), Bool = b => ({ nodo: 'Bool', b }), Var = nombre => ({ nodo: 'Var', nombre });
+  const Op = (op, izq, der) => ({ nodo: 'Op', op, izq, der }), If = (cond, entonces, sino) => ({ nodo: 'If', cond, entonces, sino });
+  const Let = (nombre, valor, cuerpo) => ({ nodo: 'Let', nombre, valor, cuerpo }), Fun = (param, cuerpo) => ({ nodo: 'Fun', param, cuerpo });
+  const App = (fn, arg) => ({ nodo: 'App', fn, arg }), LetRec = (nombre, valor, cuerpo) => ({ nodo: 'LetRec', nombre, valor, cuerpo });
+  const Nil = { nodo: 'Nil' }, Cons = (cabeza, cola) => ({ nodo: 'Cons', cabeza, cola });
+
+  function analizar(src) {
+    const ts = tokens(src); let p = 0;
+    const k = () => ts[p].k;
+    const err = m => { throw new Error('Error de sintaxis: ' + m); };
+    const comer = t => { if (k() !== t) err('se esperaba «' + t + '»' + (k() === 'fin' ? ' y se acabó el texto' : ' y llegó «' + (ts[p].v !== undefined ? ts[p].v : k()) + '»')); return ts[p++]; };
+    const nombre = () => comer('id').v;
+    function params() { const ps = []; while (k() === 'id') ps.push(ts[p++].v); return ps; }
+    function lamb(ps, b) { for (let i = ps.length - 1; i >= 0; i--) b = Fun(ps[i], b); return b; }
+    function cabecera() { // después de let [rec]: nombre params = expr
+      const rec = k() === 'rec'; if (rec) p++;
+      const f = nombre(), ps = params(); comer('='); const v = lamb(ps, expr());
+      return { rec, f, v };
+    }
+    function expr() {
+      if (k() === 'let') {
+        p++; const h = cabecera(); comer('in'); const c = expr();
+        return h.rec ? LetRec(h.f, h.v, c) : Let(h.f, h.v, c);
+      }
+      if (k() === 'fun') { p++; const ps = params(); if (!ps.length) err('«fun» necesita un parámetro'); comer('->'); return lamb(ps, expr()); }
+      if (k() === 'if') { p++; const c = expr(); comer('then'); const a = expr(); comer('else'); return If(c, a, expr()); }
+      return disy();
+    }
+    function operando(f) { if (['let', 'fun', 'if'].includes(k())) err('«' + k() + '» no puede ser un operando suelto: ponlo entre paréntesis, «(' + k() + ' …)»'); return f(); }
+    function disy() { const a = operando(conj); if (k() === '||') { p++; return Op('||', a, operando(disy)); } return a; }
+    function conj() { const a = operando(comp); if (k() === '&&') { p++; return Op('&&', a, operando(conj)); } return a; }
+    function comp() {
+      const a = operando(cons);
+      if (['==', '!=', '<', '<=', '>', '>='].includes(k())) { const o = ts[p++].k; const b = operando(cons); if (['==', '!=', '<', '<=', '>', '>='].includes(k())) err('los operadores de comparación no se encadenan'); return Op(o, a, b); }
+      return a;
+    }
+    function cons() { const a = operando(suma); if (k() === '::') { p++; return Cons(a, operando(cons)); } return a; }
+    function suma() { let a = operando(prod); while (k() === '+' || k() === '-') { const o = ts[p++].k; a = Op(o, a, operando(prod)); } return a; }
+    function prod() { let a = operando(unario); while (['*', '/', '%'].includes(k())) { const o = ts[p++].k; a = Op(o, a, operando(unario)); } return a; }
+    function unario() {
+      if (k() === 'not') { p++; return { nodo: 'Not', e: operando(unario) }; }
+      if (k() === '-') { p++; return { nodo: 'Neg', e: operando(unario) }; }
+      return aplic();
+    }
+    const empieza = () => !ts[p].c0 && ['num', 'id', 'true', 'false', '(', '['].includes(k());
+    function aplic() { let f = atomo(); while (empieza()) f = App(f, atomo()); return f; }
+    function atomo() {
+      const t = ts[p];
+      if (t.k === 'num') { p++; return Num(t.v); }
+      if (t.k === 'true') { p++; return Bool(true); }
+      if (t.k === 'false') { p++; return Bool(false); }
+      if (t.k === 'id') { p++; return Var(t.v); }
+      if (t.k === '(') { p++; const e = expr(); comer(')'); return e; }
+      if (t.k === '[') {
+        p++; const xs = [];
+        if (k() !== ']') { xs.push(expr()); while (k() === ',') { p++; xs.push(expr()); } }
+        comer(']'); return xs.reduceRight((cola, x) => Cons(x, cola), Nil);
+      }
+      err('no esperaba ' + (t.k === 'fin' ? 'el fin del texto' : '«' + (t.v !== undefined ? t.v : t.k) + '»'));
+    }
+    // programa: declaraciones y expresión final
+    const decls = []; let final = null;
+    while (k() !== 'fin') {
+      if (k() === 'let') {
+        const q = p; p++; const h = cabecera();
+        if (k() === 'in') { p++; const c = expr(); final = h.rec ? LetRec(h.f, h.v, c) : Let(h.f, h.v, c); break; }
+        decls.push(h);
+      } else { final = expr(); break; }
+    }
+    if (final === null) err('falta la expresión final del programa');
+    if (k() !== 'fin') err('sobra «' + (ts[p].v !== undefined ? ts[p].v : k()) + '» después de la expresión final');
+    for (let i = decls.length - 1; i >= 0; i--) final = decls[i].rec ? LetRec(decls[i].f, decls[i].v, final) : Let(decls[i].f, decls[i].v, final);
+    return final;
+  }
+  // azúcar: a && b = if a then b else false ; a || b = if a then true else b
+  function desazucarar(e) {
+    switch (e.nodo) {
+      case 'Op': {
+        const a = desazucarar(e.izq), b = desazucarar(e.der);
+        if (e.op === '&&') return If(a, b, Bool(false));
+        if (e.op === '||') return If(a, Bool(true), b);
+        return Op(e.op, a, b);
+      }
+      case 'Not': return If(desazucarar(e.e), Bool(false), Bool(true));
+      case 'Neg': return Op('-', Num(0), desazucarar(e.e));
+      case 'If': return If(desazucarar(e.cond), desazucarar(e.entonces), desazucarar(e.sino));
+      case 'Let': return Let(e.nombre, desazucarar(e.valor), desazucarar(e.cuerpo));
+      case 'LetRec': return LetRec(e.nombre, desazucarar(e.valor), desazucarar(e.cuerpo));
+      case 'Fun': return Fun(e.param, desazucarar(e.cuerpo));
+      case 'App': return App(desazucarar(e.fn), desazucarar(e.arg));
+      case 'Cons': return Cons(desazucarar(e.cabeza), desazucarar(e.cola));
+      default: return e;
+    }
+  }
+  // impresor con precedencias de Ceiba
+  const PREC = { '||': 4, '&&': 5, '==': 6, '!=': 6, '<': 6, '<=': 6, '>': 6, '>=': 6, '::': 7, '+': 8, '-': 8, '*': 9, '/': 9, '%': 9 };
+  function mostrar(e, ctx = 0) { // ctx: nivel mínimo que no necesita paréntesis
+    const par = (n, s) => (n < ctx ? '(' + s + ')' : s);
+    switch (e.nodo) {
+      case 'Num': return String(e.n);
+      case 'Bool': return String(e.b);
+      case 'Var': return e.nombre;
+      case 'Nil': return '[]';
+      case 'Op': { const n = PREC[e.op]; const izqDer = e.op === '&&' || e.op === '||'; return par(n, mostrar(e.izq, izqDer ? n + 1 : n) + ' ' + e.op + ' ' + mostrar(e.der, izqDer ? n : n + 1)); }
+      case 'Cons': return par(7, mostrar(e.cabeza, 8) + ' :: ' + mostrar(e.cola, 7));
+      case 'Not': return par(10, 'not ' + mostrar(e.e, 10));
+      case 'Neg': return par(10, '-' + mostrar(e.e, 10));
+      case 'App': return par(11, mostrar(e.fn, 11) + ' ' + mostrar(e.arg, 12));
+      case 'Fun': { const ps = []; let b = e; while (b.nodo === 'Fun') { ps.push(b.param); b = b.cuerpo; } return par(1, 'fun ' + ps.join(' ') + ' -> ' + mostrar(b, 0)); }
+      case 'If': return par(1, 'if ' + mostrar(e.cond, 0) + ' then ' + mostrar(e.entonces, 0) + ' else ' + mostrar(e.sino, 0));
+      case 'Let': return par(1, 'let ' + e.nombre + ' = ' + mostrar(e.valor, 0) + ' in ' + mostrar(e.cuerpo, 0));
+      case 'LetRec': return par(1, 'let rec ' + e.nombre + ' = ' + mostrar(e.valor, 0) + ' in ' + mostrar(e.cuerpo, 0));
+    }
+    return '?';
+  }
+  function mostrarValor(v) {
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    if (v.clase === 'clausura') return '⟨fun ' + v.param + ' -> …, ρ⟩';
+    if (v.clase === 'prim') return '⟨' + v.nombre + '⟩';
+    const xs = []; let l = v; while (l.clase === 'cons') { xs.push(mostrarValor(l.cabeza)); l = l.cola; }
+    return '[' + xs.join(', ') + ']';
+  }
+  // máquina CEK
+  const ent = (nombre, valor, padre) => ({ nombre, valor, padre });
+  function buscar(rho, x) { for (let r = rho; r; r = r.padre) if (r.nombre === x) return { v: r.valor }; return null; }
+  const PRIMS = ['cabeza', 'cola', 'es_vacia'];
+  function rho0() { let r = null; for (const n of PRIMS) r = ent(n, { clase: 'prim', nombre: n }, r); return r; }
+  class Fallo extends Error {}
+  function aplicarOp(op, a, b) {
+    if (op === '::') return { clase: 'cons', cabeza: a, cola: b };
+    if (typeof a !== 'number' || typeof b !== 'number') {
+      if (op === '==' || op === '!=') { if (typeof a === typeof b && typeof a === 'boolean') return op === '==' ? a === b : a !== b; }
+      throw new Fallo('Error de tipo: se esperaba int y llegó ' + (typeof a === 'number' ? (typeof b === 'boolean' ? 'bool' : 'otro valor') : (typeof a === 'boolean' ? 'bool' : 'otro valor')));
+    }
+    switch (op) {
+      case '+': return a + b; case '-': return a - b; case '*': return a * b;
+      case '/': if (b === 0) throw new Fallo('Error: división por cero'); return Math.trunc(a / b);
+      case '%': if (b === 0) throw new Fallo('Error: división por cero'); return a % b;
+      case '==': return a === b; case '!=': return a !== b; case '<': return a < b; case '<=': return a <= b; case '>': return a > b; case '>=': return a >= b;
+    }
+  }
+  function aplicarPrim(n, v) {
+    if (n === 'es_vacia') { if (v.clase === 'nil') return true; if (v.clase === 'cons') return false; throw new Fallo('Error de tipo: se esperaba una lista'); }
+    if (v.clase !== 'cons') throw new Fallo('Error: ' + n + ' de la lista vacía');
+    return n === 'cabeza' ? v.cabeza : v.cola;
+  }
+  const NIL = { clase: 'nil' };
+  const esValor = e => typeof e === 'number' || typeof e === 'boolean' || (e && (e.clase !== undefined || e.nodo === 'Num' || e.nodo === 'Bool' || e.nodo === 'Nil'));
+  const valorDe = e => (typeof e === 'object' && e.nodo) ? (e.nodo === 'Num' ? e.n : e.nodo === 'Bool' ? e.b : NIL) : e;
+  function inicial(e) { return { c: e, rho: rho0(), kont: { k: 'mt' }, regla: null, fin: esValor(e) }; }
+  // un paso; devuelve el estado nuevo (inmutable) o lanza Fallo
+  function paso(s) {
+    const { c, rho, kont } = s;
+    const ir = (c2, rho2, k2, regla) => ({ c: c2, rho: rho2, kont: k2, regla, fin: esValor(c2) && k2.k === 'mt' });
+    if (!esValor(c)) {
+      switch (c.nodo) {
+        case 'Var': { const r = buscar(rho, c.nombre); if (!r) throw new Fallo('Error: variable no ligada: ' + c.nombre); return ir(r.v, rho, kont, 'Var'); }
+        case 'Fun': return ir({ clase: 'clausura', param: c.param, cuerpo: c.cuerpo, entorno: rho }, rho, kont, 'Fun');
+        case 'App': return ir(c.fn, rho, { k: 'arg', e: c.arg, rho, sig: kont }, 'App');
+        case 'If': return ir(c.cond, rho, { k: 'if', e1: c.entonces, e2: c.sino, rho, sig: kont }, 'If');
+        case 'Op': return ir(c.izq, rho, { k: 'op-izq', op: c.op, e: c.der, rho, sig: kont }, 'Op');
+        case 'Cons': return ir(c.cabeza, rho, { k: 'op-izq', op: '::', e: c.cola, rho, sig: kont }, 'Op');
+        case 'Let': return ir(c.valor, rho, { k: 'let', x: c.nombre, e: c.cuerpo, rho, sig: kont }, 'Let');
+        case 'LetRec': {
+          const f = c.valor; if (f.nodo !== 'Fun') throw new Fallo('Error: let rec solo admite una función a la derecha');
+          const marco = { nombre: c.nombre, valor: null, padre: rho };
+          marco.valor = { clase: 'clausura', param: f.param, cuerpo: f.cuerpo, entorno: marco };
+          return ir(c.cuerpo, marco, kont, 'LetRec');
+        }
+        case 'Not': case 'Neg': throw new Fallo('Error: operador unario sin desazucarar');
+      }
+      throw new Fallo('Error: nodo desconocido ' + c.nodo);
+    }
+    // c es un valor: se le entrega a la continuación
+    const v = valorDe(c);
+    switch (kont.k) {
+      case 'mt': return { ...s, fin: true };
+      case 'arg': return ir(kont.e, kont.rho, { k: 'fun', v, sig: kont.sig }, 'Arg');
+      case 'fun': {
+        const f = kont.v;
+        if (f.clase === 'clausura') return ir(f.cuerpo, ent(f.param, v, f.entorno), kont.sig, 'Beta');
+        if (f.clase === 'prim') return ir(aplicarPrim(f.nombre, v), rho, kont.sig, 'Prim');
+        throw new Fallo('Error de tipo: se aplicó algo que no es una función');
+      }
+      case 'if': if (typeof v !== 'boolean') throw new Fallo('Error de tipo: se esperaba bool y llegó ' + (typeof v === 'number' ? 'int' : 'otro valor')); return ir(v ? kont.e1 : kont.e2, kont.rho, kont.sig, v ? 'IfV' : 'IfF');
+      case 'op-izq': return ir(kont.e, kont.rho, { k: 'op-der', op: kont.op, v, sig: kont.sig }, 'OpIzq');
+      case 'op-der': return ir(aplicarOp(kont.op, kont.v, v), rho, kont.sig, 'OpDer');
+      case 'let': return ir(kont.e, ent(kont.x, v, kont.rho), kont.sig, 'LetV');
+    }
+    throw new Fallo('Error: marco desconocido');
+  }
+  function correr(e, limite = 400000) {
+    let s = inicial(e), n = 0;
+    while (!s.fin && n < limite) { s = paso(s); n++; }
+    return { s: s.fin ? s : null, pasos: n, valor: s.fin ? valorDe(s.c) : null };
+  }
+  return { valorDe, analizar, desazucarar, mostrar, mostrarValor, inicial, paso, correr, esValor, Fallo, Var, Num, App, Fun, Cons, Nil };
+})();
+
+const {valorDe,analizar,desazucarar,mostrar,mostrarValor,inicial,paso,esValor}=Ceiba;
+
+  const PRIMOS='-- primos.ceiba, versión 0.3\nlet rec filter p xs =\n  if es_vacia xs then []\n  else if p (cabeza xs) then cabeza xs :: filter p (cola xs)\n  else filter p (cola xs)\n\nlet rec rango a b =\n  if a > b then [] else a :: rango (a + 1) b\n\nlet es_primo n =\n  let rec sin_divisor d =\n    if d * d > n then true\n    else if n % d == 0 then false\n    else sin_divisor (d + 1)\n  in n >= 2 && sin_divisor 2\n\nfilter es_primo (rango 1 30)\n';
+  const PROG={primos:PRIMOS,recorte:PRIMOS.replace('rango 1 30','rango 1 10'),chico:'(fun x -> x + 1) (2 * 3)\n'};
+  const REGLAS={
+    Var:'Var: busca el nombre en el entorno y lo devuelve como valor.',
+    Fun:'Fun: crea la clausura ⟨fun, ρ⟩: el código más el entorno de este momento.',
+    App:'App: para aplicar, primero se evalúa la función; el marco arg(e, ρ) recuerda el argumento.',
+    Arg:'Arg: ya hay función; el marco fun(v) la guarda y se evalúa el argumento.',
+    Beta:'Beta: se aplica la clausura. El cuerpo se evalúa en el entorno de la clausura con el parámetro ligado al argumento.',
+    Prim:'Prim: la primitiva (cabeza, cola, es_vacia) se aplica directo al valor.',
+    If:'If: se evalúa la condición; el marco if recuerda las dos ramas.',
+    IfV:'If: la condición dio true; sigue la rama del then.',
+    IfF:'If: la condición dio false; sigue la rama del else.',
+    Op:'Op: se evalúa el operando izquierdo; el marco op-izq recuerda el derecho.',
+    OpIzq:'OpIzq: ya está el izquierdo; el marco op-der lo guarda y se evalúa el derecho.',
+    OpDer:'OpDer: están los dos valores; se calcula la operación y se devuelve.',
+    Let:'Let: se evalúa el valor ligado; el marco let recuerda el cuerpo.',
+    LetV:'Let: el valor llegó; se agrega al entorno y se evalúa el cuerpo.',
+    LetRec:'LetRec: la clausura se crea con un entorno que la incluye a ella misma (circular) y sigue el cuerpo.'
+  };
+  const LIMITE=200000;
+  let s,n,total,final,fallo,progOK;
+  const esc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const corto=(x,m)=>x.length>m?x.slice(0,m-1)+'…':x;
+  const fmt=x=>String(x).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  const verV=v=>mostrarValor(v);
+  function marcoTxt(k){
+    switch(k.k){
+      case 'arg':return 'arg('+mostrar(k.e)+', ρ)';
+      case 'fun':return 'fun('+verV(k.v)+')';
+      case 'if':return 'if('+mostrar(k.e1)+', '+mostrar(k.e2)+', ρ)';
+      case 'op-izq':return 'op-izq('+k.op+', '+mostrar(k.e)+', ρ)';
+      case 'op-der':return 'op-der('+k.op+', '+verV(k.v)+')';
+      case 'let':return 'let('+k.x+', '+mostrar(k.e)+', ρ)';
+    }
+    return k.k;
+  }
+  function dibujaKont(){
+    const fr=[];for(let k=s.kont;k.k!=='mt';k=k.sig)fr.push(k);
+    const MAX=9,H=26,W=380;let svg='',y=6;
+    const vis=fr.slice(0,MAX);
+    vis.forEach((k,i)=>{
+      svg+='<rect x="8" y="'+y+'" width="'+(W-16)+'" height="'+(H-4)+'" rx="5" class="c7l1-b'+(i===0?' top':'')+'"/><text x="16" y="'+(y+(H-4)/2+4)+'" class="c7l1-t">'+esc(corto(marcoTxt(k),46))+'</text>';
+      y+=H;
+    });
+    if(fr.length>MAX){svg+='<text x="16" y="'+(y+14)+'" class="c7l1-m">… y '+(fr.length-MAX)+' marcos más debajo</text>';y+=H;}
+    svg+='<rect x="8" y="'+y+'" width="'+(W-16)+'" height="'+(H-4)+'" rx="5" class="c7l1-b" style="stroke-dasharray:4 3"/><text x="16" y="'+(y+(H-4)/2+4)+'" class="c7l1-t">mt  (continuación vacía)</text>';
+    y+=H+4;
+    $('#c7l1-kont').innerHTML='<svg viewBox="0 0 '+W+' '+y+'" role="img" aria-label="Pila de la continuación con '+fr.length+' marcos">'+svg+'</svg>';
+  }
+  function dibujaEnv(){
+    const fr=[];for(let r=s.rho;r;r=r.padre)if(!(r.valor&&r.valor.clase==='prim'))fr.push(r);
+    const MAX=9,H=26,W=380;let svg='',y=6;
+    fr.slice(0,MAX).forEach((r,i)=>{
+      svg+='<rect x="8" y="'+y+'" width="'+(W-16)+'" height="'+(H-4)+'" rx="5" class="c7l1-b env'+(i===0?' top':'')+'"/><text x="16" y="'+(y+(H-4)/2+4)+'" class="c7l1-t">'+esc(corto(r.nombre+' ↦ '+verV(r.valor),46))+'</text>';
+      y+=H;
+      if(i<Math.min(fr.length,MAX)-1)svg+='<path d="M'+(W/2)+' '+(y-4)+'v4" class="c7l1-a"/>';
+    });
+    if(fr.length>MAX){svg+='<text x="16" y="'+(y+14)+'" class="c7l1-m">… y '+(fr.length-MAX)+' ligaduras más</text>';y+=H;}
+    svg+='<rect x="8" y="'+y+'" width="'+(W-16)+'" height="'+(H-4)+'" rx="5" class="c7l1-b env" style="stroke-dasharray:4 3"/><text x="16" y="'+(y+(H-4)/2+4)+'" class="c7l1-t">primitivas: cabeza, cola, es_vacia</text>';
+    y+=H+4;
+    $('#c7l1-env').innerHTML='<svg viewBox="0 0 '+W+' '+y+'" role="img" aria-label="Entorno con '+fr.length+' ligaduras">'+svg+'</svg>';
+  }
+  function pintar(msg,cls){
+    const val=esValor(s.c);
+    const c=$('#c7l1-c');c.className='c7l1-code'+(val?' val':'');
+    c.textContent=(val?'valor: ':'expresión: ')+(val?verV(valorDe(s.c)):corto(mostrar(s.c),400));
+    dibujaEnv();dibujaKont();
+    $('#c7l1-k').max=total;$('#c7l1-k').value=n;$('#c7l1-k-o').textContent=fmt(n)+' de '+fmt(total);
+    let t;
+    if(s.fin)t='<span class="ok">Fin en el paso '+fmt(n)+': el valor es '+esc(verV(valorDe(s.c)))+' y la continuación quedó vacía (mt).</span>';
+    else t=n===0?'Estado inicial: el programa en el control, el entorno solo con las primitivas y la continuación vacía.':'<b>Paso '+fmt(n)+'</b> ('+s.regla+'). '+esc(REGLAS[s.regla]||'');
+    $('#c7l1-out').innerHTML='<span class="'+(cls||'')+'">'+(msg?esc(msg)+' ':'')+t+'</span>';
+  }
+  function avanzar(k,hasta){
+    let hecho=0;
+    try{while(!s.fin&&hecho<k){s=paso(s);n++;hecho++;if(hasta&&hasta(s))break;}}
+    catch(e){fallo=e.message;pintar(e.message,'warn');return false;}
+    return true;
+  }
+  function irA(k){
+    if(k<n){s=inicial(prog);n=0;}
+    avanzar(k-n);pintar();
+  }
+  let prog;
+  function cargar(){
+    try{prog=desazucarar(analizar($('#c7l1-src').value));}
+    catch(e){$('#c7l1-out').innerHTML='<span class="warn">'+esc(e.message)+'</span>';progOK=false;return;}
+    progOK=true;s=inicial(prog);n=0;fallo=null;
+    // total de pasos
+    let t=inicial(prog),k=0;
+    try{while(!t.fin&&k<LIMITE){t=paso(t);k++;}}catch(e){fallo=e.message;}
+    total=k;final=t.fin?valorDe(t.c):null;
+    pintar(fallo?'Este programa termina con un error en el paso '+fmt(total)+': '+fallo+'.':(!t.fin?'El programa no terminó en '+fmt(LIMITE)+' pasos.':'Programa listo: '+fmt(total)+' pasos hasta el valor.'),fallo||!t.fin?'warn':'');
+  }
+  function usar(k){const v=PROG[k];if(v!==undefined){$('#c7l1-src').value=v;}cargar();}
+  $('#c7l1-pr').addEventListener('change',()=>{const k=$('#c7l1-pr').value;if(k==='libre'){$('#c7l1-src').focus();}else usar(k);});
+  $('#c7l1-src').addEventListener('input',()=>{$('#c7l1-pr').value='libre';cargar();});
+  $('#c7l1-ini').addEventListener('click',cargar);
+  const mas=k=>()=>{if(!progOK)return;avanzar(k);if(!fallo)pintar();};
+  $('#c7l1-p1').addEventListener('click',mas(1));
+  $('#c7l1-p10').addEventListener('click',mas(10));
+  $('#c7l1-p100').addEventListener('click',mas(100));
+  $('#c7l1-llam').addEventListener('click',()=>{if(!progOK)return;avanzar(LIMITE,t=>t.regla==='Beta');if(!fallo)pintar();});
+  $('#c7l1-fin').addEventListener('click',()=>{if(!progOK)return;avanzar(LIMITE);if(!fallo)pintar();});
+  $('#c7l1-k').addEventListener('input',()=>{if(progOK){fallo=null;irA(+$('#c7l1-k').value);}});
+  $('#c7l1-src').value=PRIMOS;cargar();
+})();
+</script>
+<script>
+(function(){
+  const $=s=>document.querySelector(s);
+  const N=10,K=10;
+  // un funcional recibe la aproximación previa g (n => valor | undefined) y devuelve la nueva
+  const F={
+    fact:g=>n=>n===0?1:(v=>v===undefined?undefined:n*v)(g(n-1)),
+    suma:g=>n=>n===0?0:(v=>v===undefined?undefined:n+v)(g(n-1)),
+    fib:g=>n=>{if(n<2)return n;const a=g(n-1),b=g(n-2);return a===undefined||b===undefined?undefined:a+b;},
+    mal:g=>n=>n===0?1:(v=>v===undefined?undefined:n*v)(g(n)),
+    bucle:g=>n=>(v=>v===undefined?undefined:n*v)(g(n-1))
+  };
+  const NOM={fact:'factorial',suma:'suma',fib:'fibonacci',mal:'paso mal dado',bucle:'sin caso base'};
+  function filas(clave){
+    const cadena=[];let g=()=>undefined;
+    for(let k=0;k<=K;k++){const tab=[];for(let n=0;n<N;n++)tab.push(g(n));cadena.push(tab);g=memo(F[clave](g));}
+    return cadena;
+  }
+  function memo(f){const c={};return n=>{if(!(n in c))c[n]=f(n);return c[n];};}
+  function pintar(){
+    const clave=$('#c7l2-f').value,k=+$('#c7l2-k').value;
+    const T=filas(clave);
+    $('#c7l2-k-o').textContent='k = '+k;
+    const cw=52,ch=28,px=64,py=34,W=px+N*cw+10,H=py+(K+1)*ch+8;
+    let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Tabla de aproximaciones de '+NOM[clave]+'">';
+    for(let n=0;n<N;n++)s+='<text x="'+(px+n*cw+cw/2)+'" y="'+(py-10)+'" text-anchor="middle" class="c7l2-h">n = '+n+'</text>';
+    for(let i=0;i<=K;i++){
+      s+='<text x="'+(px-8)+'" y="'+(py+i*ch+ch/2+4)+'" text-anchor="end" class="c7l2-h">f'+i+'</text>';
+      for(let n=0;n<N;n++){
+        const v=T[i][n],antes=i>0?T[i-1][n]:undefined;
+        const cl=v===undefined?'':(antes===undefined?' d nuevo':' d');
+        s+='<rect x="'+(px+n*cw)+'" y="'+(py+i*ch)+'" width="'+cw+'" height="'+ch+'" class="c7l2-c'+cl+'"'+(i>k?' style="opacity:.35"':'')+'/>';
+        s+='<text x="'+(px+n*cw+cw/2)+'" y="'+(py+i*ch+ch/2+4)+'" text-anchor="middle" class="'+(v===undefined?'c7l2-b':'c7l2-t')+'"'+(i>k?' style="opacity:.45"':'')+'>'+(v===undefined?'⊥':String(v).length>6?v.toExponential(1):v)+'</text>';
+      }
+    }
+    s+='<rect x="'+(px-2)+'" y="'+(py+k*ch-2)+'" width="'+(N*cw+4)+'" height="'+(ch+4)+'" rx="4" class="c7l2-r"/></svg>';
+    $('#c7l2-fig').innerHTML=s;
+    const def=[];T[k].forEach((v,n)=>{if(v!==undefined)def.push('('+n+', '+v+')');});
+    $('#c7l2-def').textContent='f'+k+' = {'+def.join(', ')+'}'+(def.length?'':'  (la función vacía: no está definida en ningún punto)');
+    // monotonía y punto fijo
+    let mono=true;for(let i=0;i<K;i++)for(let n=0;n<N;n++)if(T[i][n]!==undefined&&T[i+1][n]!==T[i][n])mono=false;
+    const dom=T[K].filter(v=>v!==undefined).length;
+    const ult=T[K];let txt;
+    if(clave==='fact')txt='f'+k+' está definida en 0 … '+(k-1)+' (si k = 0, en ningún punto). Aplicar F agrega exactamente un valor por fila: el factorial de k − 1 sale de usar el de k − 2. En el límite, todas las columnas se llenan: ese es el factorial.';
+    else if(clave==='suma')txt='Igual que el factorial: cada aplicación de F permite un valor más. El límite es la función n ↦ n(n + 1)/2.';
+    else if(clave==='fib')txt='f1 ya está definida en 0 y 1 (los casos base); cada aplicación de F llega un paso más lejos. Los valores definidos nunca cambian: 0, 1, 1, 2, 3, 5, 8…';
+    else if(clave==='mal')txt='Solo n = 0 se define: para n ≥ 1, calcular f(n) exige f(n), un bucle. El menor punto fijo de este F está definido únicamente en 0. Otros puntos fijos existen (por ejemplo, g(0) = 1 y g(n) = 0 si n ≥ 1) pero no son el menor: el significado del programa es el menor, el que no inventa información.';
+    else txt='Nunca se define nada: el menor punto fijo es ⊥ en todas partes. Es el significado de un programa que no termina para ninguna entrada.';
+    $('#c7l2-out').innerHTML='<span class="'+(mono?'ok':'warn')+'">'+(mono?'Cada fila conserva todo lo definido en la anterior (f<sub>k</sub> ⊑ f<sub>k+1</sub>). ':'')+txt+'<br>Con k = '+K+', f<sub>'+K+'</sub> está definida en '+dom+' de los '+N+' valores de n mostrados.</span>';
+  }
+  $('#c7l2-f').addEventListener('change',pintar);
+  $('#c7l2-k').addEventListener('input',pintar);
+  pintar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1421 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>El primer intérprete · Lenguajes de programación · Lenguajes de programación</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo se diseña y se define un lenguaje: sintaxis, alcance, cálculo lambda, semántica operacional y denotacional, sistemas de tipos con inferencia de Hindley-Milner, continuaciones, efectos, objetos y macros, construyendo con un intérprete un lenguaje pequeño propio, Ceiba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="primer-interprete">
+<header class="topbar"><a class="brand" href="index.html">Lenguajes de <b>programación</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 03 DE 14</span><h1>El primer intérprete: evaluar por recursión estructural</h1><p class="lede">Ceiba 0.1 es una calculadora: enteros, booleanos, operadores y un condicional. Es el lenguaje más pequeño que todavía necesita un intérprete, y alcanza para ver las dos formas de decir qué significa un programa: una función recursiva en TypeScript y un conjunto de reglas de inferencia. Las dos se pueden comparar línea por línea, y con las reglas se demuestra, por inducción estructural, que cada programa tiene a lo sumo un valor.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Valores y expresiones: lo que se calcula y lo que ya está calculado</h2><div class="analogia"><b>Imagínalo así</b><p>Una calculadora de bolsillo tiene dos clases de cosas. Lo que tecleas, <code>(1 + 2) * 3</code>, es una expresión: una receta de cálculo que todavía no se hizo. Lo que aparece en la pantalla, <code>9</code>, es un valor: un resultado que no se puede reducir más. Entre los dos está el botón «=», y un intérprete es ese botón. Lo que este capítulo agrega a la calculadora es una descripción exacta de qué hace el botón, tan exacta que se puede demostrar algo sobre ella.</p></div><div class="prose"><p>Ceiba 0.1 es la primera versión del lenguaje del curso. Tiene números enteros, los booleanos <code>true</code> y <code>false</code>, las operaciones aritméticas <code>+ - * / %</code>, las comparaciones <code>== != &lt; &lt;= &gt; &gt;=</code>, los conectores <code>&amp;&amp;</code>, <code>||</code> y <code>not</code>, el menos unario y el condicional <code>if … then … else …</code>. Todavía no tiene variables, funciones ni listas: llegan en los capítulos 4 y 5, y la figura muestra cómo crece el lenguaje y dónde está este capítulo.</p></div><figure class="fig fig-esquema" id="03-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="Dónde estamos en la construcción de Ceiba. Arriba, las diez versiones del lenguaje: 0.1 calculadora en el capítulo 3, 0.2 let en el 4, 0.3 funciones en el 5, 0.4 pereza en el 8, 0.5 tipos en el 9, 0.6 inferencia en el 10, 0.7 datos en el 11, 0.8 efectos en el 12, 0.9 control en el 13 y 1.0 módulos en el 14. La versión 0.1 está resaltada y las demás atenuadas. Abajo, la tubería de este capítulo: el texto pasa por el analizador del capítulo 2 y se vuelve un árbol de tipo Expr; la función evaluar lo recorre y devuelve un Valor. Con el texto (1 + 2) * 3 se obtiene el valor 9.">
+<defs><marker id="c3d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c3d1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-red)"/></marker><marker id="c3d1-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker></defs>
+<text x="14.0" y="22.0" class="t t-xs t-b k-red" text-anchor="start">LAS VERSIONES DE CEIBA</text>
+<rect x="10.0" y="34.0" width="82.0" height="70.0" rx="8" class="c-red" style="stroke-width:2.4"/>
+<text x="51.0" y="56.0" class="t t-b t-mono" text-anchor="middle" style="font-size:15px">0.1</text>
+<text x="51.0" y="76.0" class="t t-s" text-anchor="middle">calculadora</text>
+<text x="51.0" y="94.0" class="t t-xs t-m" text-anchor="middle">cap. 3</text>
+<rect x="99.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="140.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.2</text>
+<text x="140.0" y="76.0" class="t t-s apagado" text-anchor="middle">let</text>
+<text x="140.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 4</text>
+<rect x="188.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="229.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.3</text>
+<text x="229.0" y="76.0" class="t t-s apagado" text-anchor="middle">funciones</text>
+<text x="229.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 5</text>
+<rect x="277.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="318.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.4</text>
+<text x="318.0" y="76.0" class="t t-s apagado" text-anchor="middle">pereza</text>
+<text x="318.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 8</text>
+<rect x="366.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="407.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.5</text>
+<text x="407.0" y="76.0" class="t t-s apagado" text-anchor="middle">tipos</text>
+<text x="407.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 9</text>
+<rect x="455.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="496.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.6</text>
+<text x="496.0" y="76.0" class="t t-s apagado" text-anchor="middle">inferencia</text>
+<text x="496.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 10</text>
+<rect x="544.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="585.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.7</text>
+<text x="585.0" y="76.0" class="t t-s apagado" text-anchor="middle">datos</text>
+<text x="585.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 11</text>
+<rect x="633.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="674.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.8</text>
+<text x="674.0" y="76.0" class="t t-s apagado" text-anchor="middle">efectos</text>
+<text x="674.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 12</text>
+<rect x="722.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="763.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">0.9</text>
+<text x="763.0" y="76.0" class="t t-s apagado" text-anchor="middle">control</text>
+<text x="763.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 13</text>
+<rect x="811.0" y="34.0" width="82.0" height="70.0" rx="8" class="caja"/>
+<text x="852.0" y="56.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:15px">1.0</text>
+<text x="852.0" y="76.0" class="t t-s apagado" text-anchor="middle">módulos</text>
+<text x="852.0" y="94.0" class="t t-xs t-m apagado" text-anchor="middle">cap. 14</text>
+<text x="14.0" y="150.0" class="t t-xs t-b k-red" text-anchor="start">LA TUBERÍA DE ESTE CAPÍTULO</text>
+<rect x="14.0" y="164.0" width="170.0" height="70.0" rx="7" class="caja"/>
+<text x="99.0" y="186.0" class="t t-b" text-anchor="middle">texto</text>
+<text x="99.0" y="212.0" class="t t-mono " text-anchor="middle" style="font-size:13px">(1 + 2) * 3</text>
+<path d="M186.0 199.0L260.0 199.0" class="ln s-red" style="stroke-width:2" marker-end="url(#c3d1-r)"/>
+<text x="223.0" y="190.0" class="t t-b t-mono k-red" text-anchor="middle" style="font-size:12px">analizar</text>
+<text x="223.0" y="218.0" class="t t-s t-m" text-anchor="middle">cap. 2</text>
+<rect x="262.0" y="164.0" width="220.0" height="70.0" rx="7" class="c-tra"/>
+<text x="372.0" y="186.0" class="t t-b" text-anchor="middle">árbol  Expr</text>
+<text x="372.0" y="212.0" class="t t-mono " text-anchor="middle" style="font-size:11px">Op("*", Op("+", 1, 2), 3)</text>
+<path d="M484.0 199.0L560.0 199.0" class="ln s-red" style="stroke-width:2" marker-end="url(#c3d1-r)"/>
+<text x="522.0" y="190.0" class="t t-b t-mono k-red" text-anchor="middle" style="font-size:12px">evaluar</text>
+<text x="522.0" y="218.0" class="t t-s t-m" text-anchor="middle">este capítulo</text>
+<rect x="562.0" y="164.0" width="130.0" height="70.0" rx="7" class="c-enl"/>
+<text x="627.0" y="186.0" class="t t-b" text-anchor="middle">Valor</text>
+<text x="627.0" y="214.0" class="t t-mono t-b" text-anchor="middle" style="font-size:18px">9</text>
+<text x="712.0" y="190.0" class="t t-s t-mono" text-anchor="start">Valor = number | boolean</text>
+<text x="712.0" y="208.0" class="t t-s t-m" text-anchor="start">(en 0.1 no hay más valores)</text>
+<rect x="14.0" y="262.0" width="872.0" height="120.0" rx="7" class="caja" style="fill:none"/>
+<text x="30.0" y="284.0" class="t t-xs t-b k-red" text-anchor="start">CEIBA 0.1, LO QUE YA SE PUEDE ESCRIBIR</text>
+<text x="30.0" y="308.0" class="t t-mono " text-anchor="start" style="font-size:12px">enteros   true  false   + - * / %   == != &lt; &lt;= &gt; &gt;=   &amp;&amp; ||   not   - (unario)   if … then … else …</text>
+<text x="30.0" y="336.0" class="t t-s" text-anchor="start">Todavía no hay nombres ni funciones: cada expresión se calcula sola, sin memoria de lo anterior.</text>
+<text x="30.0" y="356.0" class="t t-s" text-anchor="start">Por eso evaluar recibe solo la expresión. En el capítulo 4 recibirá también un entorno.</text>
+</svg></div><figcaption><b>Dónde estamos.</b> A la izquierda, las versiones de Ceiba: la 0.1 de este capítulo es la calculadora, y cada capítulo siguiente agrega una pieza (variables, funciones, tipos, estado, hasta la 1.0). A la derecha, la tubería de un intérprete: el texto pasa por el analizador del capítulo anterior, que produce el árbol, y el evaluador que se escribe aquí convierte el árbol en un valor.</figcaption></figure><div class="prose"><p>Del <a href="02-sintaxis-concreta-y-abstracta.html">capítulo anterior</a> se hereda el árbol. En la versión 0.1 solo se usan seis de sus trece constructores: <code>Num</code>, <code>Bool</code>, <code>Op</code>, <code>Not</code>, <code>Neg</code> e <code>If</code>. Los conectores <code>&amp;&amp;</code> y <code>||</code> no cuentan: son azúcar sintáctica y el analizador los traduce a <code>If</code>, así que <code>a &amp;&amp; b</code> llega al evaluador como <code>if a then b else false</code>. La separación entre expresión y valor se escribe en el tipo:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Ceiba 0.1: solo hay enteros y booleanos (en los capítulos 4 y 5 el tipo crece)</span>
+<span class="ln">type Valor = number | boolean;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En Ceiba, <code>int</code> es un entero de 63 bits con aritmética modular, como en OCaml (lo fija el <a href="14-objetos-modulos-y-macros.html">capítulo 14</a>). El intérprete en TypeScript y los laboratorios usan los <code>number</code> de JavaScript, exactos hasta <span class="math">2^{53}</span>: los teoremas de este capítulo valen en ese rango.</p></div><div class="enunciado enunciado-definicion" id="c3-def-valor"><p class="enunciado-t"><b>Definición 3.1</b> <span class="nombre">(valor)</span></p><p>Un <b>valor</b> (<i>value</i>) es una expresión que ya no se puede evaluar más: el resultado de un cálculo. En Ceiba 0.1 los valores son los enteros <span class="math">n</span> y los booleanos <span class="math">b \in \{\mathsf{true}, \mathsf{false}\}</span>. Cada valor es a la vez una expresión (<code>Num n</code>, <code>Bool b</code>), pero no toda expresión es un valor: <code>1 + 2</code> es una expresión y <code>3</code> es un valor.</p></div><div class="prose"><p>La distinción es pequeña, y el curso la usa en todo lo que sigue. En el capítulo 5 los valores incluirán funciones con su entorno (las clausuras), y entonces ya no serán un subconjunto de las expresiones. Por ahora se pueden pensar de las dos maneras.</p></div></section>
+<section><h2>Un evaluador por recursión estructural sobre el árbol</h2><div class="prose"><p>Evaluar una expresión es una función <code>evaluar(e: Expr): Valor</code>, y se define por <b>recursión estructural</b>: una cláusula por constructor, y las llamadas recursivas se hacen solo sobre los hijos. Si la expresión es un número, el resultado es ese número. Si es una operación, se evalúan los dos operandos y se combinan los valores. Esa es toda la idea, y el programa la repite seis veces:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">function evaluar(e: Expr): Valor {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": return e.n;</span>
+<span class="ln">    case "Bool": return e.b;</span>
+<span class="ln">    case "Op": return delta(e.op, evaluar(e.izq), evaluar(e.der));</span>
+<span class="ln">    case "Not": return !booleano(evaluar(e.e));</span>
+<span class="ln">    case "Neg": return -entero(evaluar(e.e));</span>
+<span class="ln">    case "If": return booleano(evaluar(e.cond)) ? evaluar(e.entonces) : evaluar(e.sino);</span>
+<span class="ln">    default: throw new ErrorCeiba(`Error: Ceiba 0.1 todavía no tiene ${e.nodo}`);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La función <code>delta</code> es la tabla de las <b>operaciones primitivas</b>: recibe el operador y los dos valores y devuelve el resultado, o falla cuando la operación no tiene sentido. Se escribe <span class="math">\delta</span> en las reglas y se define a mano, una vez, para todos los operadores. Las funciones <code>entero</code> y <code>booleano</code> comprueban que un valor sea del tipo esperado (se verán en la siguiente sección); todo el código está en la práctica.</p><p>La figura sigue la evaluación de <code>(1 + 2) * 3</code>. La raíz es un producto: <code>evaluar</code> se llama sobre el operando izquierdo, que es una suma y llama a su vez sobre <code>1</code> y sobre <code>2</code>; devuelve 3; después evalúa el <code>3</code> de la derecha y combina con <code>delta</code>. La pila de llamadas del programa <b>es</b> el recorrido del árbol, y cada nodo se visita una vez.</p></div><figure class="fig fig-esquema" id="03-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:760px" role="img" aria-label="Cómo evaluar recorre el árbol de (1 + 2) * 3. Las llamadas se numeran en el orden en que ocurren: 1 evaluar de la raíz, el producto; 2 evaluar de la suma; 3 evaluar del Num 1, que devuelve 1; 4 evaluar del Num 2, que devuelve 2; la suma devuelve 3; 5 evaluar del Num 3, que devuelve 3; y el producto devuelve 9. A la derecha, la misma historia como pila de llamadas con sangría.">
+<defs><marker id="c3d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c3d2-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker></defs>
+<path d="M168.0 76.0L122.0 142.0" class="ln "/>
+<text x="145.0" y="112.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">izq</text>
+<path d="M122.0 168.0L76.0 234.0" class="ln "/>
+<text x="99.0" y="204.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">izq</text>
+<path d="M122.0 168.0L168.0 234.0" class="ln "/>
+<text x="145.0" y="204.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">der</text>
+<path d="M168.0 76.0L260.0 142.0" class="ln "/>
+<text x="214.0" y="112.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">der</text>
+<rect x="138.4" y="50.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="168.0" y="67.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "*"</text>
+<rect x="92.4" y="142.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="122.0" y="159.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "+"</text>
+<rect x="50.0" y="234.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="76.0" y="251.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="142.0" y="234.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="168.0" y="251.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="234.0" y="142.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="260.0" y="159.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<rect x="116.4" y="53.0" width="18.0" height="20.0" rx="10" class="c-red" style="fill:var(--accent);stroke:var(--accent)"/>
+<text x="125.4" y="67.0" class="t t-s t-b" text-anchor="middle" style="fill:var(--card)">1</text>
+<text x="203.6" y="67.0" class="t t-b t-mono k-enl" text-anchor="start" style="font-size:13px">→ 9</text>
+<rect x="70.4" y="145.0" width="18.0" height="20.0" rx="10" class="c-red" style="fill:var(--accent);stroke:var(--accent)"/>
+<text x="79.4" y="159.0" class="t t-s t-b" text-anchor="middle" style="fill:var(--card)">2</text>
+<text x="157.6" y="159.0" class="t t-b t-mono k-enl" text-anchor="start" style="font-size:13px">→ 3</text>
+<rect x="28.0" y="237.0" width="18.0" height="20.0" rx="10" class="c-red" style="fill:var(--accent);stroke:var(--accent)"/>
+<text x="37.0" y="251.0" class="t t-s t-b" text-anchor="middle" style="fill:var(--card)">3</text>
+<text x="76.0" y="275.0" class="t t-b t-mono k-enl" text-anchor="middle" style="font-size:13px">→ 1</text>
+<rect x="120.0" y="237.0" width="18.0" height="20.0" rx="10" class="c-red" style="fill:var(--accent);stroke:var(--accent)"/>
+<text x="129.0" y="251.0" class="t t-s t-b" text-anchor="middle" style="fill:var(--card)">4</text>
+<text x="168.0" y="275.0" class="t t-b t-mono k-enl" text-anchor="middle" style="font-size:13px">→ 2</text>
+<rect x="212.0" y="145.0" width="18.0" height="20.0" rx="10" class="c-red" style="fill:var(--accent);stroke:var(--accent)"/>
+<text x="221.0" y="159.0" class="t t-s t-b" text-anchor="middle" style="fill:var(--card)">5</text>
+<text x="260.0" y="183.0" class="t t-b t-mono k-enl" text-anchor="middle" style="font-size:13px">→ 3</text>
+<text x="30.0" y="24.0" class="t t-xs t-b k-red" text-anchor="start">EL ÁRBOL Y EL ORDEN DE LAS LLAMADAS</text>
+<text x="30.0" y="340.0" class="t t-s t-m" text-anchor="start">El círculo numera la llamada; la flecha verde es lo que devuelve. Cada nodo se evalúa</text>
+<text x="30.0" y="356.0" class="t t-s t-m" text-anchor="start">después de sus hijos: primero se calcula lo de abajo y el resultado sube.</text>
+<rect x="480.0" y="14.0" width="410.0" height="396.0" rx="7" class="caja"/>
+<text x="496.0" y="38.0" class="t t-xs t-b k-red" text-anchor="start">LA PILA DE LLAMADAS</text>
+<text x="500.0" y="70.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">evaluar(Op *)</text>
+<path d="M516.0 92.0L516.0 112.0" class="ln" style="stroke:var(--line)"/>
+<text x="528.0" y="104.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">evaluar(Op +)</text>
+<path d="M544.0 126.0L544.0 146.0" class="ln" style="stroke:var(--line)"/>
+<text x="556.0" y="138.0" class="t t-mono " text-anchor="start" style="font-size:13px">evaluar(Num 1)</text>
+<text x="850.0" y="138.0" class="t t-mono k-enl t-b" text-anchor="end" style="font-size:13px">→ 1</text>
+<path d="M544.0 160.0L544.0 180.0" class="ln" style="stroke:var(--line)"/>
+<text x="556.0" y="172.0" class="t t-mono " text-anchor="start" style="font-size:13px">evaluar(Num 2)</text>
+<text x="850.0" y="172.0" class="t t-mono k-enl t-b" text-anchor="end" style="font-size:13px">→ 2</text>
+<path d="M516.0 194.0L516.0 214.0" class="ln" style="stroke:var(--line)"/>
+<text x="528.0" y="206.0" class="t t-mono " text-anchor="start" style="font-size:13px">delta(+, 1, 2)</text>
+<text x="850.0" y="206.0" class="t t-mono k-enl t-b" text-anchor="end" style="font-size:13px">→ 3</text>
+<path d="M516.0 228.0L516.0 248.0" class="ln" style="stroke:var(--line)"/>
+<text x="528.0" y="240.0" class="t t-mono " text-anchor="start" style="font-size:13px">evaluar(Num 3)</text>
+<text x="850.0" y="240.0" class="t t-mono k-enl t-b" text-anchor="end" style="font-size:13px">→ 3</text>
+<text x="500.0" y="274.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">delta(*, 3, 3)</text>
+<text x="850.0" y="274.0" class="t t-mono k-enl t-b" text-anchor="end" style="font-size:13px">→ 9</text>
+<text x="496.0" y="330.0" class="t t-s t-m" text-anchor="start">Cada llamada espera a las de sus hijos y después combina los valores.</text>
+<text x="496.0" y="348.0" class="t t-s t-m" text-anchor="start">La pila crece hasta la altura del árbol (3 aquí) y vuelve a vaciarse.</text>
+<text x="496.0" y="372.0" class="t t-s t-b" text-anchor="start">Cinco llamadas a evaluar: una por nodo del árbol.</text>
+</svg></div><figcaption><b>Evaluar <code>(1 + 2) * 3</code>.</b> A la izquierda, el árbol con el orden en que <code>evaluar</code> visita cada nodo (de 1 a 5). A la derecha, la pila de llamadas en tres instantes: dentro de <code>1</code>, dentro de <code>2</code> y al volver con el producto. Los valores suben por el árbol de las hojas a la raíz, y el resultado, 9, es el de la raíz.</figcaption></figure><div class="prose"><p>Dos propiedades de esta definición importan para lo que sigue. Primera: <code>evaluar</code> <b>termina</b> siempre. Cada llamada recursiva es sobre un hijo, un árbol estrictamente menor, y un árbol no tiene cadenas infinitas hacia abajo. Segunda: <code>evaluar</code> está <b>definida</b> para algunas expresiones y para otras falla con una excepción, y esa diferencia es el tema de la sección siguiente.</p></div><div class="enunciado enunciado-proposicion" id="c3-prop-terminacion"><p class="enunciado-t"><b>Proposición 3.2</b> <span class="nombre">(terminación del evaluador)</span></p><p>Para toda expresión <span class="math">e</span> de Ceiba 0.1, <code>evaluar(e)</code> termina: devuelve un valor o lanza una excepción, y hace en total a lo sumo una llamada por nodo de <span class="math">e</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c3-prop-terminacion">Proposición 3.2</a></summary><p>Por inducción estructural sobre <span class="math">e</span>, con <span class="math">|e|</span> el número de nodos (la función <code>tamano</code> del capítulo anterior). Si <span class="math">e</span> es <code>Num</code> o <code>Bool</code>, la función responde sin llamadas recursivas: una llamada, y <span class="math">|e| = 1</span>. Si <span class="math">e</span> tiene hijos <span class="math">e_1</span> (y <span class="math">e_2</span>, <span class="math">e_3</span> si los hay), <code>evaluar(e)</code> llama a <code>evaluar</code> solo sobre los hijos que necesita, a lo sumo uno por hijo, y después llama a <code>delta</code>, <code>entero</code> o <code>booleano</code>, que no son recursivas y terminan. Por hipótesis de inducción cada llamada sobre <span class="math">e_i</span> termina con a lo sumo <span class="math">|e_i|</span> llamadas, y la excepción de una llamada interrumpe todo sin más trabajo. El total es a lo sumo <span class="math">1 + \sum |e_i| = |e|</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Corre el evaluador de Ceiba 0.1</h3></div><p>Vas a guardar el evaluador completo en un archivo, correrlo sobre once programas y cambiarlo para ver cómo responde cada caso del <code>switch</code>. Los últimos cuatro programas se atascan: por qué, lo explica la sección siguiente. Necesitas Node.js 22 o más reciente (desde la 22.18 ejecuta TypeScript directamente); <code>node --version</code> dice cuál tienes. Si no puedes instalarlo, pega el código en el TypeScript Playground (https://www.typescriptlang.org/play) y mira la consola.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>node --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>New-Item -ItemType Directory -Force $HOME\lenguajes | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd $HOME\lenguajes</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>node --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir -p ~/lenguajes</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd ~/lenguajes</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Guarda este programa como <code>ceiba01.ts</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">type Expr =</span>
+<span class="ln">  | { nodo: "Num"; n: number }</span>
+<span class="ln">  | { nodo: "Bool"; b: boolean }</span>
+<span class="ln">  | { nodo: "Var"; nombre: string }</span>
+<span class="ln">  | { nodo: "Op"; op: string; izq: Expr; der: Expr }</span>
+<span class="ln">  | { nodo: "Not"; e: Expr }</span>
+<span class="ln">  | { nodo: "Neg"; e: Expr }</span>
+<span class="ln">  | { nodo: "If"; cond: Expr; entonces: Expr; sino: Expr }</span>
+<span class="ln">  | { nodo: "Let"; nombre: string; valor: Expr; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "Fun"; param: string; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "App"; fn: Expr; arg: Expr }</span>
+<span class="ln">  | { nodo: "LetRec"; nombre: string; valor: Expr; cuerpo: Expr }</span>
+<span class="ln">  | { nodo: "Nil" }</span>
+<span class="ln">  | { nodo: "Cons"; cabeza: Expr; cola: Expr };</span>
+<span class="ln"></span>
+<span class="ln">type Valor = number | boolean;</span>
+<span class="ln"></span>
+<span class="ln">class ErrorCeiba extends Error {}</span>
+<span class="ln"></span>
+<span class="ln">const tipo = (v: Valor): string =&gt; (typeof v === "number" ? "int" : "bool");</span>
+<span class="ln"></span>
+<span class="ln">function entero(v: Valor): number {</span>
+<span class="ln">  if (typeof v !== "number") throw new ErrorCeiba(`Error de tipo: se esperaba int y llegó ${tipo(v)}`);</span>
+<span class="ln">  return v;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function booleano(v: Valor): boolean {</span>
+<span class="ln">  if (typeof v !== "boolean") throw new ErrorCeiba(`Error de tipo: se esperaba bool y llegó ${tipo(v)}`);</span>
+<span class="ln">  return v;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// δ: la tabla de operaciones primitivas, una función parcial</span>
+<span class="ln">function delta(op: string, v1: Valor, v2: Valor): Valor {</span>
+<span class="ln">  if (op === "==" || op === "!=") {</span>
+<span class="ln">    if (tipo(v1) !== tipo(v2)) throw new ErrorCeiba(`Error de tipo: se esperaba ${tipo(v1)} y llegó ${tipo(v2)}`);</span>
+<span class="ln">    return op === "==" ? v1 === v2 : v1 !== v2;</span>
+<span class="ln">  }</span>
+<span class="ln">  const n1 = entero(v1);</span>
+<span class="ln">  const n2 = entero(v2);</span>
+<span class="ln">  switch (op) {</span>
+<span class="ln">    case "+": return n1 + n2;</span>
+<span class="ln">    case "-": return n1 - n2;</span>
+<span class="ln">    case "*": return n1 * n2;</span>
+<span class="ln">    case "/":</span>
+<span class="ln">      if (n2 === 0) throw new ErrorCeiba("Error: división por cero");</span>
+<span class="ln">      return Math.trunc(n1 / n2);</span>
+<span class="ln">    case "%":</span>
+<span class="ln">      if (n2 === 0) throw new ErrorCeiba("Error: división por cero");</span>
+<span class="ln">      return n1 - n2 * Math.trunc(n1 / n2);</span>
+<span class="ln">    case "&lt;": return n1 &lt; n2;</span>
+<span class="ln">    case "&lt;=": return n1 &lt;= n2;</span>
+<span class="ln">    case "&gt;": return n1 &gt; n2;</span>
+<span class="ln">    case "&gt;=": return n1 &gt;= n2;</span>
+<span class="ln">    default: throw new ErrorCeiba(`Error: operador desconocido ${op}`);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">function evaluar(e: Expr): Valor {</span>
+<span class="ln">  switch (e.nodo) {</span>
+<span class="ln">    case "Num": return e.n;</span>
+<span class="ln">    case "Bool": return e.b;</span>
+<span class="ln">    case "Op": return delta(e.op, evaluar(e.izq), evaluar(e.der));</span>
+<span class="ln">    case "Not": return !booleano(evaluar(e.e));</span>
+<span class="ln">    case "Neg": return -entero(evaluar(e.e));</span>
+<span class="ln">    case "If": return booleano(evaluar(e.cond)) ? evaluar(e.entonces) : evaluar(e.sino);</span>
+<span class="ln">    default: throw new ErrorCeiba(`Error: Ceiba 0.1 todavía no tiene ${e.nodo}`);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// Constructores cortos para armar árboles a mano (todavía no hay analizador en este archivo)</span>
+<span class="ln">const num = (n: number): Expr =&gt; ({ nodo: "Num", n });</span>
+<span class="ln">const bool = (b: boolean): Expr =&gt; ({ nodo: "Bool", b });</span>
+<span class="ln">const op = (o: string, izq: Expr, der: Expr): Expr =&gt; ({ nodo: "Op", op: o, izq, der });</span>
+<span class="ln">const no = (e: Expr): Expr =&gt; ({ nodo: "Not", e });</span>
+<span class="ln">const neg = (e: Expr): Expr =&gt; ({ nodo: "Neg", e });</span>
+<span class="ln">const si = (cond: Expr, entonces: Expr, sino: Expr): Expr =&gt; ({ nodo: "If", cond, entonces, sino });</span>
+<span class="ln"></span>
+<span class="ln">const pruebas: [string, Expr][] = [</span>
+<span class="ln">  ["(1 + 2) * 3", op("*", op("+", num(1), num(2)), num(3))],</span>
+<span class="ln">  ["1 - 2 - 3", op("-", op("-", num(1), num(2)), num(3))],</span>
+<span class="ln">  ["1 - (2 - 3)", op("-", num(1), op("-", num(2), num(3)))],</span>
+<span class="ln">  ["if 3 &gt; 2 then 1 + 2 else 1 / 0", si(op("&gt;", num(3), num(2)), op("+", num(1), num(2)), op("/", num(1), num(0)))],</span>
+<span class="ln">  ["false &amp;&amp; 1 / 0 == 0", si(bool(false), op("==", op("/", num(1), num(0)), num(0)), bool(false))],</span>
+<span class="ln">  ["not (1 &lt; 2) || 3 == 3", si(no(op("&lt;", num(1), num(2))), bool(true), op("==", num(3), num(3)))],</span>
+<span class="ln">  ["-7 / 2", op("/", neg(num(7)), num(2))],</span>
+<span class="ln">  ["1 / 0", op("/", num(1), num(0))],</span>
+<span class="ln">  ["1 + true", op("+", num(1), bool(true))],</span>
+<span class="ln">  ["if 1 then 2 else 3", si(num(1), num(2), num(3))],</span>
+<span class="ln">  ["if true then 1 else (1 + true)", si(bool(true), num(1), op("+", num(1), bool(true)))],</span>
+<span class="ln">];</span>
+<span class="ln"></span>
+<span class="ln">for (const [texto, arbol] of pruebas) {</span>
+<span class="ln">  try {</span>
+<span class="ln">    console.log(`${texto.padEnd(34)} =&gt; ${evaluar(arbol)}`);</span>
+<span class="ln">  } catch (error) {</span>
+<span class="ln">    if (!(error instanceof ErrorCeiba)) throw error;</span>
+<span class="ln">    console.log(`${texto.padEnd(34)} =&gt; ${error.message}`);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 99 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Corre <code>node ceiba01.ts</code>.</span></li><li><span>Cambia en <code>delta</code> la línea de <code>"/"</code> para que devuelva <code>n1 / n2</code> sin <code>Math.trunc</code> y corre de nuevo; mira el resultado de <code>-7 / 2</code>. Deshaz el cambio.</span></li><li><span>Agrega a <code>pruebas</code> la línea <code>["(1 + 2) * 3 == 9", op("==", op("*", op("+", num(1), num(2)), num(3)), num(9))]</code> y corre otra vez.</span></li></ol><p><b>Qué observar:</b> cada línea de la salida es el valor del árbol, o el mensaje del primer nodo atascado. <code>if 3 &gt; 2 then 1 + 2 else 1 / 0</code> da 3, y <code>false &amp;&amp; 1 / 0 == 0</code> da <code>false</code>: la división por cero está en una rama que no se evalúa. En cambio <code>1 / 0</code> da el error de dominio, <code>1 + true</code> y <code>if 1 then 2 else 3</code> dan errores de tipo, y <code>if true then 1 else (1 + true)</code> da 1, porque el error está en la rama que no se visita (la comprobación es dinámica). <code>-7 / 2</code> da −3, truncado hacia cero. En el paso 3, sin <code>Math.trunc</code>, el resultado es −3.5, que no es un entero: <code>delta</code> dejaría de ser una operación sobre enteros, y por eso el redondeo es parte de la definición del operador y no un detalle del lenguaje anfitrión.</p></div></section>
+<section><h2>Booleanos, condicionales y errores en tiempo de ejecución</h2><div class="prose"><p>El condicional es el único constructor que no evalúa todos sus hijos. <code>if c then a else b</code> evalúa primero <code>c</code>; si da <code>true</code> evalúa <code>a</code> y nunca toca <code>b</code>; si da <code>false</code> evalúa <code>b</code> y nunca toca <code>a</code>. La figura lo dibuja, y también muestra que <code>&amp;&amp;</code> y <code>||</code> heredan esa conducta por ser azúcar de <code>if</code>: <code>a &amp;&amp; b</code> no evalúa <code>b</code> cuando <code>a</code> es falso.</p></div><figure class="fig fig-esquema" id="03-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 490" style="min-width:760px" role="img" aria-label="El condicional solo evalúa una rama. Árbol de «if 3 &gt; 2 then 1 + 2 else 1 / 0». Primero se evalúa la condición, 3 &gt; 2, que da true. Con true se evalúa solo la rama entonces, 1 + 2, que da 3. La rama sino, 1 / 0, que daría un error de división por cero, aparece atenuada: nunca se evalúa y por eso el programa no falla. Abajo, la misma idea para a &amp;&amp; b, que se traduce a if a then b else false.">
+<defs><marker id="c3d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c3d3-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--c-enl)"/></marker></defs>
+<path d="M401.0 66.0L197.0 136.0" class="ln "/>
+<text x="299.0" y="104.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">cond</text>
+<path d="M197.0 162.0L146.0 232.0" class="ln "/>
+<text x="171.5" y="200.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">izq</text>
+<path d="M197.0 162.0L248.0 232.0" class="ln "/>
+<text x="222.5" y="200.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">der</text>
+<path d="M401.0 66.0L401.0 136.0" class="ln "/>
+<text x="401.0" y="104.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">entonces</text>
+<path d="M401.0 162.0L350.0 232.0" class="ln "/>
+<text x="375.5" y="200.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">izq</text>
+<path d="M401.0 162.0L452.0 232.0" class="ln "/>
+<text x="426.5" y="200.0" class="t t-s t-m " text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">der</text>
+<path d="M401.0 66.0L605.0 136.0" class="ln apagado"/>
+<text x="503.0" y="104.0" class="t t-s t-m apagado" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">sino</text>
+<path d="M605.0 162.0L554.0 232.0" class="ln apagado"/>
+<text x="579.5" y="200.0" class="t t-s t-m apagado" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">izq</text>
+<path d="M605.0 162.0L656.0 232.0" class="ln apagado"/>
+<text x="630.5" y="200.0" class="t t-s t-m apagado" text-anchor="middle" style="paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">der</text>
+<rect x="384.0" y="40.0" width="34.0" height="26.0" rx="7" class="c-tra"/>
+<text x="401.0" y="57.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">If</text>
+<rect x="167.4" y="136.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="197.0" y="153.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "&gt;"</text>
+<rect x="120.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="146.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 3</text>
+<rect x="222.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="248.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="371.4" y="136.0" width="59.2" height="26.0" rx="7" class="c-red"/>
+<text x="401.0" y="153.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Op "+"</text>
+<rect x="324.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="350.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="426.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl"/>
+<text x="452.0" y="249.0" class="t t-b t-mono" text-anchor="middle" style="font-size:12px">Num 2</text>
+<rect x="575.4" y="136.0" width="59.2" height="26.0" rx="7" class="c-red apagado"/>
+<text x="605.0" y="153.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:12px">Op "/"</text>
+<rect x="528.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl apagado"/>
+<text x="554.0" y="249.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:12px">Num 1</text>
+<rect x="630.0" y="232.0" width="52.0" height="26.0" rx="7" class="c-enl apagado"/>
+<text x="656.0" y="249.0" class="t t-b t-mono apagado" text-anchor="middle" style="font-size:12px">Num 0</text>
+<text x="14.0" y="24.0" class="t t-b t-mono" text-anchor="start" style="font-size:14px">if 3 &gt; 2 then 1 + 2 else 1 / 0</text>
+<text x="257.0" y="153.0" class="t t-b t-mono k-enl" text-anchor="start" style="font-size:13px">→ true</text>
+<text x="457.0" y="153.0" class="t t-b t-mono k-enl" text-anchor="start" style="font-size:13px">→ 3</text>
+<text x="583.0" y="272.0" class="t" text-anchor="middle"></text>
+<rect x="500.0" y="274.0" width="210.0" height="44.0" rx="7" class="caja" style="stroke-dasharray:4 4"/>
+<text x="605.0" y="292.0" class="t t-s t-b k-warm" text-anchor="middle">nunca se evalúa:</text>
+<text x="605.0" y="308.0" class="t t-s t-m" text-anchor="middle">no hay error de división por cero</text>
+<text x="401.0" y="28.0" class="t" text-anchor="middle"></text>
+<rect x="14.0" y="350.0" width="872.0" height="128.0" rx="7" class="caja" style="fill:none"/>
+<text x="30.0" y="372.0" class="t t-xs t-b k-red" text-anchor="start">LOS OPERADORES LÓGICOS SON UN if</text>
+<text x="30.0" y="398.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">a &amp;&amp; b</text>
+<text x="120.0" y="398.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<text x="220.0" y="398.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">if a then b else false</text>
+<text x="30.0" y="420.0" class="t t-s" text-anchor="start">Si a es false, el resultado es false sin mirar b: ese es el cortocircuito.</text>
+<text x="30.0" y="446.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">a || b</text>
+<text x="120.0" y="446.0" class="t t-s t-m" text-anchor="start">se traduce a</text>
+<text x="220.0" y="446.0" class="t t-mono t-b" text-anchor="start" style="font-size:13px">if a then true else b</text>
+<text x="30.0" y="466.0" class="t t-s" text-anchor="start">Si a es true, el resultado es true sin mirar b.</text>
+</svg></div><figcaption><b>El condicional evalúa una sola rama.</b> Arriba, <code>if 3 &gt; 2 then 1 + 2 else 1 / 0</code>: la condición vale <code>true</code>, solo se visita la rama <code>then</code> (en color) y la rama <code>else</code>, que dividiría por cero, queda sin tocar. Abajo, las dos traducciones: <code>a &amp;&amp; b</code> es <code>if a then b else false</code> y <code>a || b</code> es <code>if a then true else b</code>.</figcaption></figure><div class="prose"><p>Esa propiedad se llama <b>evaluación en cortocircuito</b> (<i>short-circuit evaluation</i>), y no es un detalle: <code>false &amp;&amp; 1 / 0 == 0</code> vale <code>false</code> en Ceiba, porque la división nunca se ejecuta. Los lenguajes que evalúan los dos lados de <code>&amp;&amp;</code> dan un error en el mismo programa. Y nada de lo anterior es lo que hacen <code>+</code> o <code>*</code>, que sí evalúan sus dos operandos.</p><p>¿Qué pasa con un programa sin sentido, como <code>1 + true</code>? Ceiba 0.1 no tiene un verificador de tipos: el programa se acepta y falla cuando el evaluador llega al nodo. Hay dos fuentes de fallo, y las dos están en <code>delta</code>, <code>entero</code> y <code>booleano</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">const tipo = (v: Valor): string =&gt; (typeof v === "number" ? "int" : "bool");</span>
+<span class="ln"></span>
+<span class="ln">function entero(v: Valor): number {</span>
+<span class="ln">  if (typeof v !== "number") throw new ErrorCeiba(`Error de tipo: se esperaba int y llegó ${tipo(v)}`);</span>
+<span class="ln">  return v;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">// dentro de delta</span>
+<span class="ln">case "/":</span>
+<span class="ln">  if (n2 === 0) throw new ErrorCeiba("Error: división por cero");</span>
+<span class="ln">  return Math.trunc(n1 / n2);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El <b>error de tipo</b> (<code>1 + true</code>, <code>not 3</code>, <code>if 1 then 2 else 3</code>) es un valor del tipo equivocado donde la operación espera otro. El <b>error de dominio</b> (<code>1 / 0</code>) es un valor del tipo correcto, pero fuera de lo que la operación puede calcular. Cuando ocurre alguno, se dice que la expresión está <b>atascada</b> (<i>stuck</i>): no tiene valor, y <code>evaluar</code> lanza una excepción.</p><p>Como la comprobación ocurre cuando se ejecuta, se llama <b>comprobación dinámica</b> (<i>dynamic checking</i>), y tiene una consecuencia que sorprende: <code>if true then 1 else (1 + true)</code> vale 1, porque el error está en una rama que no se visita. En el capítulo 9 el verificador de tipos rechazará ese programa <b>antes</b> de correr, y Robin Milner resumió lo que se gana con una frase que se demuestra allí: los programas bien tipados «no se atascan» (<i>well-typed programs can't go wrong</i>, 1978). Para eso hay que escribir con precisión qué significa atascarse, y ese es el trabajo de las reglas.</p><p>Dos decisiones de diseño quedan fijadas en <code>delta</code>. La división es entera y <b>trunca hacia cero</b>: <code>-7 / 2</code> vale −3, y <code>%</code> cumple <span class="math">n_1 = n_2 \cdot (n_1 / n_2) + (n_1 \% n_2)</span>, así que <code>-7 % 2</code> vale −1. Es lo que hacen C, Java, JavaScript y OCaml; Python redondea hacia abajo y da −4 y 1. Y <code>==</code> y <code>!=</code> exigen que los dos valores sean del mismo tipo: <code>1 == true</code> es un error y no <code>false</code>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>La división de Ceiba frente a la de Python y la de JavaScript</h3></div><p>El operador <code>/</code> de Ceiba hace lo que la regla de <span class="math">\delta</span> dice. Los lenguajes reales tomaron otras decisiones para el mismo símbolo, y se ven con dos líneas cada uno. Necesitas Python 3 y Node.js.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -c "print(-7 // 2, -7 % 2)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "print(1 / 0)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(Math.trunc(-7 / 2), -7 % 2)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(1 / 0)"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -c "print(-7 // 2, -7 % 2)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "print(1 / 0)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(Math.trunc(-7 / 2), -7 % 2)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(1 / 0)"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Compara las dos primeras salidas: la división entera y el resto de −7 entre 2, en Python y en JavaScript.</span></li><li><span>Mira lo que hace cada lenguaje con <code>1 / 0</code>.</span></li></ol><p><b>Qué observar:</b> Python da −4 y 1 (la división entera redondea hacia abajo y el resto lleva el signo del divisor); JavaScript da −3 y −1 (trunca hacia cero), que es lo que hace <code>delta</code> en Ceiba. En <code>1 / 0</code>, Python lanza <code>ZeroDivisionError</code> y JavaScript responde <code>Infinity</code>: un caso donde <span class="math">\delta</span> no está definida en un lenguaje y sí en el otro, con un valor que en Ceiba ni siquiera existe. Cada lenguaje tiene su propia tabla <span class="math">\delta</span>, y la semántica de <code>/</code> está en esa tabla, no en el símbolo.</p></div></section>
+<section><h2>Reglas de inferencia: la semántica de paso grande (natural)</h2><div class="prose"><p>El evaluador dice qué hace el programa, pero está escrito en TypeScript, y para demostrar algo sobre Ceiba haría falta demostrarlo sobre TypeScript. La <b>semántica operacional</b> (<i>operational semantics</i>) describe el significado con un sistema de reglas más pequeño que el lenguaje. La de <b>paso grande</b> (<i>big-step</i>) o <b>natural</b>, propuesta por Gilles Kahn en 1987, responde con un solo <b>juicio</b> (<i>judgment</i>): «la expresión <span class="math">e</span> evalúa al valor <span class="math">v</span>», que se escribe</p><div class="math-display">e \Downarrow v.</div><p>Un juicio es una afirmación que puede ser verdadera o no. Las <b>reglas de inferencia</b> (<i>inference rules</i>) dicen cuándo lo es. Cada regla tiene arriba sus premisas, que son otros juicios, y abajo su conclusión; si no tiene premisas, es un axioma. Se lee: «si las premisas son verdaderas, la conclusión también».</p></div><div class="enunciado enunciado-definicion" id="c3-def-paso-grande"><p class="enunciado-t"><b>Definición 3.3</b> <span class="nombre">(evaluación de paso grande de Ceiba 0.1)</span></p><p>El juicio <span class="math">e \Downarrow v</span> es la relación más pequeña entre expresiones y valores que cumple estas reglas, con <span class="math">n</span> un entero, <span class="math">b</span> un booleano y <span class="math">v</span>, <span class="math">v_1</span>, <span class="math">v_2</span> valores:</p><div class="math-display">\dfrac{}{\mathrm{Num}\ n \Downarrow n}\;\textsf{E-Num} \qquad \dfrac{}{\mathrm{Bool}\ b \Downarrow b}\;\textsf{E-Bool}</div><div class="math-display">\dfrac{e_1 \Downarrow v_1 \qquad e_2 \Downarrow v_2 \qquad \delta(\oplus, v_1, v_2) = v}{\mathrm{Op}(\oplus, e_1, e_2) \Downarrow v}\;\textsf{E-Op}</div><div class="math-display">\dfrac{e \Downarrow b}{\mathrm{Not}\ e \Downarrow \lnot b}\;\textsf{E-Not} \qquad \dfrac{e \Downarrow n}{\mathrm{Neg}\ e \Downarrow -n}\;\textsf{E-Neg}</div><div class="math-display">\dfrac{e_1 \Downarrow \mathsf{true} \qquad e_2 \Downarrow v}{\mathrm{If}(e_1, e_2, e_3) \Downarrow v}\;\textsf{E-IfV} \qquad \dfrac{e_1 \Downarrow \mathsf{false} \qquad e_3 \Downarrow v}{\mathrm{If}(e_1, e_2, e_3) \Downarrow v}\;\textsf{E-IfF}</div><p>La función parcial <span class="math">\delta</span> define cada operador sobre valores: <span class="math">\delta(\oplus, n_1, n_2)</span> es <span class="math">n_1 + n_2</span>, <span class="math">n_1 - n_2</span> o <span class="math">n_1 \cdot n_2</span> para <code>+</code>, <code>-</code> y <code>*</code>; para <code>/</code> y <code>%</code> está definida solo cuando <span class="math">n_2 \neq 0</span> y da el cociente truncado hacia cero y su resto; para las comparaciones da el booleano correspondiente; y para <code>==</code> y <code>!=</code> está definida cuando los dos valores son del mismo tipo. En cualquier otro caso <span class="math">\delta</span> <b>no está definida</b>.</p></div><div class="prose"><p>Las siete reglas son las seis cláusulas del evaluador (el <code>If</code> tiene dos reglas), escritas al revés. Cada regla dice lo mismo que una línea de <code>evaluar</code>: las premisas son las llamadas recursivas, y la conclusión es el valor devuelto. La figura pone cada regla junto a su código.</p></div><figure class="fig fig-esquema" id="03-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Cada regla de la semántica es un caso de la función evaluar. E-Num: de n se llega a n, y el caso es case Num que devuelve e.n. E-Bool: igual con el caso Bool. E-Op: si e1 se evalúa a v1, e2 a v2 y delta de op, v1, v2 es v, entonces e1 op e2 se evalúa a v; el caso evalúa los dos hijos y llama a delta. E-IfV y E-IfF: según la condición dé true o false se evalúa la rama entonces o la rama sino; el caso If evalúa la condición y elige. E-Not y E-Neg, que no se dibujan, son como E-Op con un solo hijo. Líneas punteadas unen cada regla con su caso.">
+<defs><marker id="c3d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="14.0" y="22.0" class="t t-xs t-b k-red" text-anchor="start">REGLA DE LA SEMÁNTICA</text>
+<text x="500.0" y="22.0" class="t t-xs t-b k-red" text-anchor="start">CASO DE evaluar</text>
+<rect x="14.0" y="44.0" width="420.0" height="60.0" rx="7" class="caja"/>
+<text x="30.0" y="66.0" class="t t-b k-enl" text-anchor="start">E-Num</text>
+<path d="M228.4 84.0L271.6 84.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="250.0" y="101.0" class="t t-mono " text-anchor="middle" style="font-size:12px">n ⇓ n</text>
+<rect x="14.0" y="114.0" width="420.0" height="60.0" rx="7" class="caja"/>
+<text x="30.0" y="136.0" class="t t-b k-enl" text-anchor="start">E-Bool</text>
+<path d="M228.4 154.0L271.6 154.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="250.0" y="171.0" class="t t-mono " text-anchor="middle" style="font-size:12px">b ⇓ b</text>
+<rect x="14.0" y="184.0" width="420.0" height="90.0" rx="7" class="caja"/>
+<text x="30.0" y="206.0" class="t t-b k-red" text-anchor="start">E-Op</text>
+<text x="250.0" y="214.0" class="t t-mono " text-anchor="middle" style="font-size:12px">e₁ ⇓ v₁    e₂ ⇓ v₂    δ(⊕, v₁, v₂) = v</text>
+<path d="M119.1 224.0L380.9 224.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="250.0" y="241.0" class="t t-mono " text-anchor="middle" style="font-size:12px">e₁ ⊕ e₂ ⇓ v</text>
+<rect x="14.0" y="284.0" width="420.0" height="74.0" rx="7" class="caja"/>
+<text x="30.0" y="306.0" class="t t-b k-tra" text-anchor="start">E-IfV</text>
+<text x="250.0" y="314.0" class="t t-mono " text-anchor="middle" style="font-size:12px">e₁ ⇓ true    e₂ ⇓ v</text>
+<path d="M162.2 324.0L337.8 324.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="250.0" y="341.0" class="t t-mono " text-anchor="middle" style="font-size:12px">if e₁ then e₂ else e₃ ⇓ v</text>
+<rect x="14.0" y="368.0" width="420.0" height="74.0" rx="7" class="caja"/>
+<text x="30.0" y="390.0" class="t t-b k-tra" text-anchor="start">E-IfF</text>
+<text x="250.0" y="398.0" class="t t-mono " text-anchor="middle" style="font-size:12px">e₁ ⇓ false    e₃ ⇓ v</text>
+<path d="M162.2 408.0L337.8 408.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="250.0" y="425.0" class="t t-mono " text-anchor="middle" style="font-size:12px">if e₁ then e₂ else e₃ ⇓ v</text>
+<rect x="500.0" y="44.0" width="386.0" height="60.0" rx="7" class="caja"/>
+<text x="514.0" y="68.0" class="t t-mono " text-anchor="start" style="font-size:12px">case "Num":</text>
+<text x="514.0" y="86.0" class="t t-mono " text-anchor="start" style="font-size:12px">  return e.n;</text>
+<path d="M436.0 74.0L498.0 74.0" class="ln" style="stroke:var(--c-enl);stroke-width:2;stroke-dasharray:5 4"/>
+<rect x="500.0" y="114.0" width="386.0" height="60.0" rx="7" class="caja"/>
+<text x="514.0" y="138.0" class="t t-mono " text-anchor="start" style="font-size:12px">case "Bool":</text>
+<text x="514.0" y="156.0" class="t t-mono " text-anchor="start" style="font-size:12px">  return e.b;</text>
+<path d="M436.0 144.0L498.0 144.0" class="ln" style="stroke:var(--c-enl);stroke-width:2;stroke-dasharray:5 4"/>
+<rect x="500.0" y="184.0" width="386.0" height="90.0" rx="7" class="caja"/>
+<text x="514.0" y="208.0" class="t t-mono " text-anchor="start" style="font-size:12px">case "Op":</text>
+<text x="514.0" y="226.0" class="t t-mono " text-anchor="start" style="font-size:12px">  return delta(e.op, evaluar(e.izq),</text>
+<text x="514.0" y="244.0" class="t t-mono " text-anchor="start" style="font-size:12px">                   evaluar(e.der));</text>
+<path d="M436.0 229.0L498.0 229.0" class="ln" style="stroke:var(--c-red);stroke-width:2;stroke-dasharray:5 4"/>
+<rect x="500.0" y="284.0" width="386.0" height="158.0" rx="7" class="caja"/>
+<text x="514.0" y="308.0" class="t t-mono " text-anchor="start" style="font-size:12px">case "If": {</text>
+<text x="514.0" y="326.0" class="t t-mono " text-anchor="start" style="font-size:12px">  const c = evaluar(e.cond);</text>
+<text x="514.0" y="344.0" class="t t-mono " text-anchor="start" style="font-size:12px">  return c</text>
+<text x="514.0" y="362.0" class="t t-mono " text-anchor="start" style="font-size:12px">    ? evaluar(e.entonces)</text>
+<text x="514.0" y="380.0" class="t t-mono " text-anchor="start" style="font-size:12px">    : evaluar(e.sino);</text>
+<text x="514.0" y="398.0" class="t t-mono " text-anchor="start" style="font-size:12px">}</text>
+<path d="M436.0 321.0L498.0 321.0" class="ln" style="stroke:var(--c-tra);stroke-width:2;stroke-dasharray:5 4"/>
+<path d="M436.0 405.0L498.0 405.0" class="ln" style="stroke:var(--c-tra);stroke-width:2;stroke-dasharray:5 4"/>
+<text x="14.0" y="468.0" class="t t-s t-m" text-anchor="start">δ(⊕, v₁, v₂) = v es la condición lateral: la tabla de operaciones primitivas, una función parcial.</text>
+<text x="14.0" y="486.0" class="t t-s t-m" text-anchor="start">El caso If cubre E-IfV y E-IfF. E-Not y E-Neg (no dibujadas) son como E-Op con un solo hijo.</text>
+</svg></div><figcaption><b>Cada regla es un caso del evaluador.</b> A la izquierda, cinco de las siete reglas: <code>E-Num</code>, <code>E-Bool</code>, <code>E-Op</code>, <code>E-IfV</code> y <code>E-IfF</code> (<code>E-Not</code> y <code>E-Neg</code> son como <code>E-Op</code> con un solo hijo); a la derecha, la línea de <code>evaluar</code> que las implementa. Las premisas con <code>⇓</code> son las llamadas recursivas sobre los hijos; la premisa con <span class="math">\delta</span> es la llamada a <code>delta</code>; y las dos reglas del condicional, que son dos conclusiones para una misma forma, son las dos salidas del operador <code>? :</code>.</figcaption></figure><div class="prose"><p>El texto de la definición dice «la más pequeña» por una razón: son todos los pares <span class="math">(e, v)</span> que se pueden <b>construir</b> aplicando las reglas, y ninguno más. Esa cláusula hace que <code>1 / 0 ⇓ v</code> sea falso para todo <span class="math">v</span>, aunque ninguna regla lo diga: no hay manera de construirlo, porque <span class="math">\delta(/, 1, 0)</span> no está definida y <code>E-Op</code> es la única regla para <code>Op</code>. <b>Atascarse es no tener derivación.</b> Nótese también qué no está en la lista: no hay una regla para <code>&amp;&amp;</code> ni para <code>||</code>, porque son azúcar; y no hay regla de error, porque un error no es un valor.</p></div></section>
+<section><h2>Derivaciones: la evaluación como un árbol de pruebas</h2><div class="prose"><p>Un juicio <span class="math">e \Downarrow v</span> es verdadero cuando se puede construir con las reglas, y esa construcción es un objeto con forma de árbol.</p></div><div class="enunciado enunciado-definicion" id="c3-def-derivacion"><p class="enunciado-t"><b>Definición 3.4</b> <span class="nombre">(derivación)</span></p><p>Una <b>derivación</b> (<i>derivation</i>) de <span class="math">e \Downarrow v</span> es un árbol finito cuya raíz es <span class="math">e \Downarrow v</span> y en el que cada nodo es la conclusión de una regla, con sus premisas como hijos. Las hojas son axiomas (<code>E-Num</code> y <code>E-Bool</code>). La derivación de <span class="math">e \Downarrow v</span> existe si y solo si <span class="math">e \Downarrow v</span> es verdadero.</p></div><div class="prose"><p>La derivación de <code>(1 + 2) * 3 ⇓ 9</code> se escribe con las premisas encima de la raya:</p><div class="math-display">\dfrac{\dfrac{\dfrac{}{1 \Downarrow 1}\;\textsf{E-Num} \quad \dfrac{}{2 \Downarrow 2}\;\textsf{E-Num} \quad \delta(+, 1, 2) = 3}{1 + 2 \Downarrow 3}\;\textsf{E-Op} \qquad \dfrac{}{3 \Downarrow 3}\;\textsf{E-Num} \qquad \delta(*, 3, 3) = 9}{(1 + 2) * 3 \Downarrow 9}\;\textsf{E-Op}</div><p>El árbol de derivación tiene <b>la misma forma que el árbol de la expresión</b>: un nodo de la derivación por cada nodo de la expresión que <code>evaluar</code> visita. Por eso la pila de llamadas de la sección anterior y la derivación son el mismo dibujo, uno en el tiempo y otro en el espacio. En el condicional la derivación es más pequeña que el árbol: solo aparece la rama que se evaluó.</p></div><figure class="fig fig-esquema" id="03-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 200" style="min-width:820px" role="img" aria-label="Derivación completa de «if 3 &gt; 2 then 1 + 2 else 1 / 0 ⇓ 3» en la notación clásica, con las premisas arriba y la conclusión abajo de cada barra. Abajo está la conclusión, por la regla E-IfV. Sus dos premisas son 3 &gt; 2 ⇓ true, por E-Op con 3 ⇓ 3 y 2 ⇓ 2 por E-Num y la condición lateral δ(&gt;, 3, 2) = true, y 1 + 2 ⇓ 3, por E-Op con 1 ⇓ 1 y 2 ⇓ 2 por E-Num y la condición δ(+, 1, 2) = 3. La rama 1 / 0 no aparece: no se necesita para derivar el resultado.">
+<defs><marker id="c3d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="14.0" y="22.0" class="t t-xs t-b k-red" text-anchor="start">UNA DERIVACIÓN EN LA NOTACIÓN CLÁSICA</text>
+<path d="M84.5 63.0L120.5 63.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="102.5" y="78.0" class="t t-mono " text-anchor="middle" style="font-size:12px">3 ⇓ 3</text>
+<text x="126.5" y="67.0" class="t t-s t-b k-enl" text-anchor="start">E-Num</text>
+<path d="M183.5 63.0L219.5 63.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="201.5" y="78.0" class="t t-mono " text-anchor="middle" style="font-size:12px">2 ⇓ 2</text>
+<text x="225.5" y="67.0" class="t t-s t-b k-enl" text-anchor="start">E-Num</text>
+<text x="343.7" y="78.0" class="t t-mono " text-anchor="middle" style="font-size:12px">δ(&gt;, 3, 2) = true</text>
+<path d="M84.5 99.0L404.9 99.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="244.7" y="114.0" class="t t-mono " text-anchor="middle" style="font-size:12px">3 &gt; 2 ⇓ true</text>
+<text x="410.9" y="103.0" class="t t-s t-b k-red" text-anchor="start">E-Op</text>
+<path d="M461.3 63.0L497.3 63.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="479.3" y="78.0" class="t t-mono " text-anchor="middle" style="font-size:12px">1 ⇓ 1</text>
+<text x="503.3" y="67.0" class="t t-s t-b k-enl" text-anchor="start">E-Num</text>
+<path d="M560.3 63.0L596.3 63.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="578.3" y="78.0" class="t t-mono " text-anchor="middle" style="font-size:12px">2 ⇓ 2</text>
+<text x="602.3" y="67.0" class="t t-s t-b k-enl" text-anchor="start">E-Num</text>
+<text x="709.7" y="78.0" class="t t-mono " text-anchor="middle" style="font-size:12px">δ(+, 1, 2) = 3</text>
+<path d="M461.3 99.0L760.1 99.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="610.7" y="114.0" class="t t-mono " text-anchor="middle" style="font-size:12px">1 + 2 ⇓ 3</text>
+<text x="766.1" y="103.0" class="t t-s t-b k-red" text-anchor="start">E-Op</text>
+<path d="M84.5 135.0L794.5 135.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="439.5" y="150.0" class="t t-mono " text-anchor="middle" style="font-size:12px">if 3 &gt; 2 then 1 + 2 else 1 / 0 ⇓ 3</text>
+<text x="800.5" y="139.0" class="t t-s t-b k-tra" text-anchor="start">E-IfV</text>
+<text x="14.0" y="184.0" class="t t-s t-m" text-anchor="start">Las hojas son axiomas (sin premisas). Cada barra es la aplicación de una regla; el nombre va a la derecha, con el color de su familia.</text>
+</svg></div><figcaption><b>Derivación de <code>if 3 &gt; 2 then 1 + 2 else 1 / 0 ⇓ 3</code>.</b> La raíz es <code>E-IfV</code>, con dos premisas: la condición <code>3 &gt; 2 ⇓ true</code> (con <code>E-Op</code> y dos <code>E-Num</code>) y la rama <code>then</code>, <code>1 + 2 ⇓ 3</code>. La rama <code>else</code>, <code>1 / 0</code>, <b>no tiene derivación</b> y no hace falta: la regla no la menciona. Por eso la expresión tiene un valor aunque una de sus partes se atasque.</figcaption></figure><div class="prose"><p>Para escribir derivaciones a mano conviene un orden: se mira la forma de la expresión, que decide qué regla aplica; se escriben las premisas; se resuelve cada una con el mismo método, hasta llegar a las hojas. En el laboratorio la máquina lo hace sola, un paso por vez, y el árbol de derivación se va construyendo en el orden en que <code>evaluar</code> lo recorre. Cuando la expresión se atasca, el laboratorio marca el nodo culpable y deja el árbol sin completar, que es exactamente lo que significa «no tiene derivación».</p></div><div class="lab" id="03-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Escribe una expresión de Ceiba y recórrela paso a paso: el laboratorio construye el árbol de derivación una regla por vez</h3></div><p class="hint">Con «Siguiente» se aplica la próxima regla en el orden en que <code>evaluar</code> recorre el árbol; el recuadro de abajo dice qué regla se usó y por qué. Prueba primero <code>(1 + 2) * 3</code>, y después <code>if 3 &gt; 2 then 1 + 2 else 1 / 0</code>, que no visita la rama de la división. Después pruébalo con errores: <code>1 + true</code>, <code>1 / 0</code> y <code>if 1 then 2 else 3</code>, y mira en qué nodo se detiene la derivación y qué mensaje daría <code>evaluar</code>.</p><style>
+[id="03-lab-1"] .l31-e{font:500 .95rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%;min-width:0;box-sizing:border-box}
+[id="03-lab-1"] .l31-lienzo{overflow:auto;max-height:480px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="03-lab-1"] .l31-lienzo svg{display:block;margin:0 auto}
+[id="03-lab-1"] .l31-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="03-lab-1"] .l31-ley i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px;border:2px solid}
+[id="03-lab-1"] .l31-cont{font:600 .82rem var(--f-display);color:var(--muted)}
+</style>
+<div class="opciones">
+  <label>Expresión de Ceiba 0.1
+    <input class="l31-e" id="l31-e" type="text" value="if 3 > 2 then 1 + 2 else 1 / 0" autocomplete="off" spellcheck="false" aria-label="Expresión de Ceiba 0.1">
+  </label>
+  <label>Ejemplo
+    <select id="l31-ej" aria-label="Elegir un ejemplo"></select>
+  </label>
+</div>
+<div class="btns">
+  <button type="button" id="l31-sig" class="primary">Aplicar la siguiente regla</button>
+  <button type="button" id="l31-ant">Deshacer un paso</button>
+  <button type="button" id="l31-fin">Hasta el final</button>
+  <button type="button" id="l31-rei">Reiniciar</button>
+  <span class="l31-cont" id="l31-cont" aria-live="polite"></span>
+</div>
+<div class="l31-ley"><span><i style="background:var(--c-enl-s);border-color:var(--c-enl)"></i>E-Num, E-Bool: axiomas</span><span><i style="background:var(--c-red-s);border-color:var(--c-red)"></i>E-Op, E-Not, E-Neg</span><span><i style="background:var(--c-tra-s);border-color:var(--c-tra)"></i>E-IfV, E-IfF</span><span><i style="background:var(--card);border:2px dashed var(--muted)"></i>pendiente: «e ⇓ ?»</span><span><i style="background:var(--warm-soft);border-color:var(--warm)"></i>sin regla aplicable</span></div>
+<div class="l31-lienzo" id="l31-g"></div>
+<div class="readout texto" id="l31-out" aria-live="polite"><span></span></div>
+<p class="hint">La derivación crece de las hojas a la raíz, en el orden en que <code>evaluar</code> termina cada llamada. El borde grueso marca la regla recién aplicada. Fíjate en el <code>if</code>: la rama que no se elige nunca entra al árbol. Prueba <code>false &amp;&amp; 1 / 0 == 0</code> (el <code>&amp;&amp;</code> se traduce a un <code>if</code>) y <code>1 + true</code>, donde ninguna regla se puede aplicar.</p></div></section>
+<section><h2>Demostrar por inducción estructural que la evaluación es determinista</h2><div class="prose"><p>Ahora se puede formular una propiedad sobre <b>todas</b> las expresiones y demostrarla. La que interesa primero es el <b>determinismo</b> (<i>determinism</i>): un programa no puede tener dos valores distintos. Parece evidente, porque el evaluador es una función, pero la semántica son reglas, y un conjunto de reglas puede ser ambiguo: basta una regla de más, o una <span class="math">\delta</span> que no sea función, para que una expresión tenga dos derivaciones con resultados distintos. El determinismo es una propiedad de las <b>reglas</b>, y se demuestra sobre ellas.</p><p>El primer paso es un <b>lema de inversión</b> (<i>inversion lemma</i>). Dice, para cada forma de expresión, cuál fue la última regla de cualquier derivación de ella.</p></div><div class="enunciado enunciado-lema" id="c3-lema-inversion"><p class="enunciado-t"><b>Lema 3.5</b> <span class="nombre">(inversión)</span></p><p>Si <span class="math">e \Downarrow v</span>, entonces según la forma de <span class="math">e</span>:</p><ol class="steps"><li><span>Si <span class="math">e = \mathrm{Num}\ n</span>, entonces <span class="math">v = n</span>.</span></li><li><span>Si <span class="math">e = \mathrm{Bool}\ b</span>, entonces <span class="math">v = b</span>.</span></li><li><span>Si <span class="math">e = \mathrm{Op}(\oplus, e_1, e_2)</span>, entonces existen <span class="math">v_1</span> y <span class="math">v_2</span> con <span class="math">e_1 \Downarrow v_1</span>, <span class="math">e_2 \Downarrow v_2</span> y <span class="math">\delta(\oplus, v_1, v_2) = v</span>.</span></li><li><span>Si <span class="math">e = \mathrm{Not}\ e_1</span>, entonces <span class="math">e_1 \Downarrow b</span> para algún <span class="math">b</span>, y <span class="math">v = \lnot b</span>.</span></li><li><span>Si <span class="math">e = \mathrm{Neg}\ e_1</span>, entonces <span class="math">e_1 \Downarrow n</span> para algún <span class="math">n</span>, y <span class="math">v = -n</span>.</span></li><li><span>Si <span class="math">e = \mathrm{If}(e_1, e_2, e_3)</span>, entonces <span class="math">e_1 \Downarrow \mathsf{true}</span> y <span class="math">e_2 \Downarrow v</span>, o bien <span class="math">e_1 \Downarrow \mathsf{false}</span> y <span class="math">e_3 \Downarrow v</span>.</span></li></ol></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c3-lema-inversion">Lema 3.5</a></summary><p>Una derivación de <span class="math">e \Downarrow v</span> termina en una regla cuya conclusión tiene la forma de <span class="math">e</span>. Mirando la definición, cada forma de expresión es la conclusión de exactamente una regla, salvo <code>If</code>, que lo es de dos: <code>Num</code> solo de <code>E-Num</code>, <code>Bool</code> de <code>E-Bool</code>, <code>Op</code> de <code>E-Op</code>, <code>Not</code> de <code>E-Not</code>, <code>Neg</code> de <code>E-Neg</code>, e <code>If</code> de <code>E-IfV</code> y <code>E-IfF</code>. Entonces la última regla es la única posible (o una de las dos, en <code>If</code>), y sus premisas son exactamente lo que se afirma en cada punto. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>El lema parece trivial, y no lo es: usa que las reglas son <b>dirigidas por la sintaxis</b> (<i>syntax-directed</i>), es decir, que la forma de la expresión determina qué reglas pueden aplicarse. Si alguien agregara una regla <code>E-Magia</code> que concluyera <code>Num n ⇓ 0</code>, el lema, y el teorema que sigue, dejarían de ser ciertos. Ahora el teorema.</p></div><div class="enunciado enunciado-teorema" id="c3-teo-determinismo"><p class="enunciado-t"><b>Teorema 3.6</b> <span class="nombre">(determinismo de la evaluación)</span></p><p>Si <span class="math">e \Downarrow v_1</span> y <span class="math">e \Downarrow v_2</span>, entonces <span class="math">v_1 = v_2</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c3-teo-determinismo">Teorema 3.6</a></summary><p>Por inducción estructural sobre <span class="math">e</span>. Sea <span class="math">P(e)</span> la propiedad «para todos <span class="math">v_1</span> y <span class="math">v_2</span>, si <span class="math">e \Downarrow v_1</span> y <span class="math">e \Downarrow v_2</span> entonces <span class="math">v_1 = v_2</span>». Hay que probar <span class="math">P(e)</span> para cada constructor, suponiendo <span class="math">P</span> de sus hijos.</p><p><b>Caso <span class="math">e = \mathrm{Num}\ n</span>.</b> Por el lema de inversión (1), <span class="math">v_1 = n</span> y <span class="math">v_2 = n</span>, así que <span class="math">v_1 = v_2</span>. No hay hipótesis de inducción porque no hay hijos.</p><p><b>Caso <span class="math">e = \mathrm{Bool}\ b</span>.</b> Igual, por (2): <span class="math">v_1 = b = v_2</span>.</p><p><b>Caso <span class="math">e = \mathrm{Op}(\oplus, e_1, e_2)</span>.</b> Hipótesis de inducción: <span class="math">P(e_1)</span> y <span class="math">P(e_2)</span>. Por inversión (3), aplicada a cada derivación, existen <span class="math">a_1, a_2</span> con <span class="math">e_1 \Downarrow a_1</span>, <span class="math">e_2 \Downarrow a_2</span> y <span class="math">\delta(\oplus, a_1, a_2) = v_1</span>, y existen <span class="math">b_1, b_2</span> con <span class="math">e_1 \Downarrow b_1</span>, <span class="math">e_2 \Downarrow b_2</span> y <span class="math">\delta(\oplus, b_1, b_2) = v_2</span>. Por <span class="math">P(e_1)</span> aplicada a <span class="math">e_1 \Downarrow a_1</span> y <span class="math">e_1 \Downarrow b_1</span>, resulta <span class="math">a_1 = b_1</span>. Por <span class="math">P(e_2)</span>, <span class="math">a_2 = b_2</span>. Como <span class="math">\delta</span> es una <b>función</b> (da a lo sumo un valor para cada operador y par de valores), <span class="math">v_1 = \delta(\oplus, a_1, a_2) = \delta(\oplus, b_1, b_2) = v_2</span>.</p><p><b>Caso <span class="math">e = \mathrm{Not}\ e_1</span>.</b> Hipótesis: <span class="math">P(e_1)</span>. Por inversión (4), <span class="math">e_1 \Downarrow a</span> con <span class="math">v_1 = \lnot a</span>, y <span class="math">e_1 \Downarrow b</span> con <span class="math">v_2 = \lnot b</span>. Por <span class="math">P(e_1)</span>, <span class="math">a = b</span>, y entonces <span class="math">v_1 = \lnot a = \lnot b = v_2</span>.</p><p><b>Caso <span class="math">e = \mathrm{Neg}\ e_1</span>.</b> Idéntico, con <span class="math">-a</span> en lugar de <span class="math">\lnot a</span>.</p><p><b>Caso <span class="math">e = \mathrm{If}(e_1, e_2, e_3)</span>.</b> Hipótesis: <span class="math">P(e_1)</span>, <span class="math">P(e_2)</span> y <span class="math">P(e_3)</span>. Por inversión (6), cada una de las dos derivaciones usó <code>E-IfV</code> o <code>E-IfF</code>, y hay cuatro combinaciones.</p><ul><li>Las dos usaron <code>E-IfV</code>: <span class="math">e_2 \Downarrow v_1</span> y <span class="math">e_2 \Downarrow v_2</span>. Por <span class="math">P(e_2)</span>, <span class="math">v_1 = v_2</span>.</li><li>Las dos usaron <code>E-IfF</code>: <span class="math">e_3 \Downarrow v_1</span> y <span class="math">e_3 \Downarrow v_2</span>. Por <span class="math">P(e_3)</span>, <span class="math">v_1 = v_2</span>.</li><li>La primera usó <code>E-IfV</code> y la segunda <code>E-IfF</code>: entonces <span class="math">e_1 \Downarrow \mathsf{true}</span> y <span class="math">e_1 \Downarrow \mathsf{false}</span>. Por <span class="math">P(e_1)</span>, <span class="math">\mathsf{true} = \mathsf{false}</span>, que es <b>falso</b>. Este caso es imposible: las dos derivaciones no pueden diferir en la regla, y no hay nada más que probar.</li><li>La primera usó <code>E-IfF</code> y la segunda <code>E-IfV</code>: igual que la anterior.</li></ul><p>En todos los casos posibles <span class="math">v_1 = v_2</span>. Como los seis constructores están cubiertos, <span class="math">P(e)</span> vale para toda expresión <span class="math">e</span>. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>La demostración tiene una forma que se repetirá en todo el curso: un caso por constructor, la hipótesis de inducción sobre los hijos, el lema de inversión para abrir la derivación y, en cada caso, la propiedad de la función auxiliar. Aquí esa función es <span class="math">\delta</span>. Si alguien agrega un operador cuyo <span class="math">\delta</span> no es una función, la prueba falla en el caso <code>Op</code> y en ningún otro: el ejercicio 6 lo muestra con un operador aleatorio. Así se ve para qué sirve la demostración: dice <b>dónde mirar</b> cuando el lenguaje cambia.</p><p>La figura resume la estructura de la prueba: el argumento central usa dos derivaciones de la misma expresión y las comprime hijo por hijo, con la hipótesis de inducción.</p></div><figure class="fig fig-esquema" id="03-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="Esquema de la demostración de determinismo. Arriba, el caso Op: dos derivaciones de e1 op e2 tienen premisas sobre los mismos subárboles; por hipótesis de inducción las dos derivaciones de e1 dan el mismo valor y las dos de e2 también; como delta es una función, el resultado coincide. Abajo, el caso If: una derivación puede terminar en E-IfV y la otra en E-IfF; entonces las premisas dirían e1 ⇓ true y e1 ⇓ false, y por hipótesis de inducción true = false, que es absurdo. Solo quedan los casos en que ambas terminan en la misma regla, y ahí la hipótesis de inducción sobre la rama da el mismo valor.">
+<defs><marker id="c3d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<text x="14.0" y="22.0" class="t t-xs t-b k-red" text-anchor="start">CASO Op: LAS DOS DERIVACIONES CONVERGEN</text>
+<rect x="14.0" y="34.0" width="330.0" height="124.0" rx="7" class="caja"/>
+<text x="179.0" y="56.0" class="t t-s t-b t-m" text-anchor="middle">derivación 1</text>
+<text x="179.0" y="88.0" class="t t-mono " text-anchor="middle" style="font-size:13px">e₁ ⇓ v₁      e₂ ⇓ v₂</text>
+<path d="M34.0 100.0L324.0 100.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="179.0" y="122.0" class="t t-mono " text-anchor="middle" style="font-size:13px">e₁ ⊕ e₂ ⇓ δ(⊕, v₁, v₂)</text>
+<text x="179.0" y="144.0" class="t t-s t-b k-red" text-anchor="middle">E-Op</text>
+<rect x="556.0" y="34.0" width="330.0" height="124.0" rx="7" class="caja"/>
+<text x="721.0" y="56.0" class="t t-s t-b t-m" text-anchor="middle">derivación 2</text>
+<text x="721.0" y="88.0" class="t t-mono " text-anchor="middle" style="font-size:13px">e₁ ⇓ v₁′     e₂ ⇓ v₂′</text>
+<path d="M576.0 100.0L866.0 100.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="721.0" y="122.0" class="t t-mono " text-anchor="middle" style="font-size:13px">e₁ ⊕ e₂ ⇓ δ(⊕, v₁′, v₂′)</text>
+<text x="721.0" y="144.0" class="t t-s t-b k-red" text-anchor="middle">E-Op</text>
+<text x="450.0" y="74.0" class="t t-s t-b k-tra" text-anchor="middle">HI: v₁ = v₁′</text>
+<text x="450.0" y="89.0" class="t t-s t-m" text-anchor="middle">(sobre e₁)</text>
+<text x="450.0" y="108.0" class="t t-s t-b k-tra" text-anchor="middle">HI: v₂ = v₂′</text>
+<text x="450.0" y="123.0" class="t t-s t-m" text-anchor="middle">(sobre e₂)</text>
+<text x="450.0" y="138.0" class="t t-s t-b k-enl" text-anchor="middle">δ es una función: mismos</text>
+<text x="450.0" y="152.0" class="t t-s t-b k-enl" text-anchor="middle">argumentos, mismo resultado</text>
+<text x="14.0" y="196.0" class="t t-xs t-b k-red" text-anchor="start">CASO If: LAS REGLAS PUEDEN DIFERIR, PERO ENTONCES LA PREMISA SE CONTRADICE</text>
+<rect x="14.0" y="208.0" width="330.0" height="124.0" rx="7" class="caja"/>
+<text x="179.0" y="230.0" class="t t-s t-b t-m" text-anchor="middle">derivación 1 termina en E-IfV</text>
+<text x="179.0" y="262.0" class="t t-mono " text-anchor="middle" style="font-size:13px">e₁ ⇓ true      e₂ ⇓ v</text>
+<path d="M34.0 274.0L324.0 274.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="179.0" y="296.0" class="t t-mono " text-anchor="middle" style="font-size:13px">if e₁ then e₂ else e₃ ⇓ v</text>
+<text x="179.0" y="318.0" class="t t-s t-b k-tra" text-anchor="middle">E-IfV</text>
+<rect x="556.0" y="208.0" width="330.0" height="124.0" rx="7" class="caja"/>
+<text x="721.0" y="230.0" class="t t-s t-b t-m" text-anchor="middle">derivación 2 termina en E-IfF</text>
+<text x="721.0" y="262.0" class="t t-mono " text-anchor="middle" style="font-size:13px">e₁ ⇓ false     e₃ ⇓ v′</text>
+<path d="M576.0 274.0L866.0 274.0" class="ln" style="stroke:var(--ink);stroke-width:1.2"/>
+<text x="721.0" y="296.0" class="t t-mono " text-anchor="middle" style="font-size:13px">if e₁ then e₂ else e₃ ⇓ v′</text>
+<text x="721.0" y="318.0" class="t t-s t-b k-tra" text-anchor="middle">E-IfF</text>
+<text x="450.0" y="248.0" class="t t-s t-b k-tra" text-anchor="middle">HI sobre e₁:</text>
+<text x="450.0" y="263.0" class="t t-s t-m" text-anchor="middle">true = false</text>
+<text x="450.0" y="282.0" class="t t-s t-b k-tra" text-anchor="middle">absurdo</text>
+<rect x="300.0" y="346.0" width="300.0" height="52.0" rx="7" class="c-apl"/>
+<text x="450.0" y="368.0" class="t t-b k-warm" text-anchor="middle">ese caso no ocurre</text>
+<text x="450.0" y="386.0" class="t t-s" text-anchor="middle">true ≠ false: un valor no es dos</text>
+<text x="14.0" y="424.0" class="t t-s t-m" text-anchor="start">Si las dos terminan en E-IfV (o las dos en E-IfF), la hipótesis de inducción sobre la rama elegida da v = v′.</text>
+<text x="14.0" y="444.0" class="t t-s t-m" text-anchor="start">Las demás formas (Num, Bool, Not, Neg) tienen una sola regla y se resuelven como Op.</text>
+</svg></div><figcaption><b>Cómo se demuestra el determinismo.</b> Se parte de dos derivaciones de la misma expresión, con valores <span class="math">v_1</span> y <span class="math">v_2</span>. En cada nodo, el lema de inversión dice que las dos derivaciones usaron la misma regla (o, en el <code>If</code>, una contradicción), y la hipótesis de inducción identifica los valores de los hijos, uno por uno. Con <span class="math">\delta</span> función, los valores de la raíz coinciden.</figcaption></figure><div class="prose"><p>Falta un último paso para cerrar el círculo: que lo que se demostró sobre las reglas valga para el programa. Es el teorema de <b>adecuación</b> (<i>adequacy</i>), que justifica llamar a las reglas «la semántica» del evaluador.</p></div><div class="enunciado enunciado-teorema" id="c3-teo-adecuacion"><p class="enunciado-t"><b>Teorema 3.7</b> <span class="nombre">(adecuación del evaluador)</span></p><p>Para toda expresión <span class="math">e</span> y todo valor <span class="math">v</span> (con enteros dentro del rango exacto de <code>number</code>), <code>evaluar(e)</code> devuelve <span class="math">v</span> si y solo si <span class="math">e \Downarrow v</span>. En particular, <code>evaluar(e)</code> lanza una excepción si y solo si no existe <span class="math">v</span> con <span class="math">e \Downarrow v</span>.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c3-teo-adecuacion">Teorema 3.7</a></summary><p>Por inducción estructural sobre <span class="math">e</span>, en las dos direcciones a la vez. Caso <code>Num n</code>: <code>evaluar</code> devuelve <span class="math">n</span>, y <code>E-Num</code> da <span class="math">\mathrm{Num}\ n \Downarrow n</span>; por inversión (1), es el único valor. <code>Bool</code> es igual. Caso <code>Op</code><span class="math">(\oplus, e_1, e_2)</span>: <code>evaluar(e)</code> evalúa <code>evaluar(e1)</code> y <code>evaluar(e2)</code>, y devuelve <span class="math">v</span> si y solo si las dos devuelven valores <span class="math">v_1</span> y <span class="math">v_2</span> y <code>delta</code> devuelve <span class="math">v</span> con ellos. Por hipótesis de inducción, esto ocurre si y solo si <span class="math">e_1 \Downarrow v_1</span> y <span class="math">e_2 \Downarrow v_2</span>, y por la definición de <code>delta</code>, si y solo si <span class="math">\delta(\oplus, v_1, v_2) = v</span>. Por <code>E-Op</code> y por inversión (3), es lo mismo que <span class="math">e \Downarrow v</span>. <code>Not</code> y <code>Neg</code> son análogos. Caso <code>If</code><span class="math">(e_1, e_2, e_3)</span>: <code>evaluar(e)</code> devuelve <span class="math">v</span> si y solo si <code>evaluar(e1)</code> devuelve <code>true</code> y <code>evaluar(e2)</code> devuelve <span class="math">v</span>, o <code>evaluar(e1)</code> devuelve <code>false</code> y <code>evaluar(e3)</code> devuelve <span class="math">v</span>. Por hipótesis de inducción y por inversión (6), es lo mismo que <span class="math">e \Downarrow v</span>. La segunda afirmación sale de la primera y de la proposición de terminación: <code>evaluar</code> termina, y si no devuelve ningún valor es que lanzó una excepción. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Con la adecuación, el determinismo de las reglas y el hecho de que <code>evaluar</code> sea una función dicen lo mismo desde dos lados, y la segunda mirada tiene un valor propio. Las reglas se pueden leer, discutir y demostrar sin abrir el intérprete, y el intérprete se puede probar contra ellas. Esa es la función de una semántica formal, y el capítulo 7 la lleva al caso completo, con entornos y con los pasos pequeños de una máquina.</p></div><div class="lab" id="03-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Agrega un operador nuevo a Ceiba: escribe su regla, su caso en el intérprete, y pruébalo en vivo</h3></div><p class="hint">Elige un preajuste (<code>**</code>, <code>%%</code> o <code>&lt;=&gt;</code>) o escribe el tuyo: un símbolo, un nivel de precedencia, una asociatividad, un tipo de resultado y el cuerpo de <span class="math">\delta</span>. El laboratorio muestra la regla de inferencia que resulta, el caso que habría que agregar a <code>delta</code> en TypeScript y la derivación de lo que escribas. El preajuste <code>&lt;?&gt;</code> devuelve un número al azar: el laboratorio advierte que su <span class="math">\delta</span> no es una función y muestra por qué se rompe el determinismo.</p><style>
+[id="03-lab-2"] .l32-e,[id="03-lab-2"] .l32-t{font:500 .9rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%;min-width:0;box-sizing:border-box}
+[id="03-lab-2"] textarea.l32-t{font-size:.84rem;line-height:1.45;resize:vertical}
+[id="03-lab-2"] .l32-lienzo{overflow:auto;max-height:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+[id="03-lab-2"] .l32-lienzo svg{display:block;margin:0 auto}
+[id="03-lab-2"] .l32-regla{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:grid;gap:8px;overflow-x:auto}
+[id="03-lab-2"] .l32-frac{display:inline-grid;justify-items:center;font:500 .9rem var(--f-mono);min-width:0}
+[id="03-lab-2"] .l32-frac .l32-p{padding:0 8px 4px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+[id="03-lab-2"] .l32-frac .l32-c{padding:4px 8px 0;white-space:nowrap}
+[id="03-lab-2"] .l32-fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+[id="03-lab-2"] .l32-nom{font:700 .8rem var(--f-display);color:var(--c-red)}
+[id="03-lab-2"] .l32-cod{margin:0;font:500 .8rem/1.5 var(--f-mono);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:pre}
+[id="03-lab-2"] .l32-chips{display:flex;flex-wrap:wrap;gap:6px}
+[id="03-lab-2"] .l32-chips button{font:600 .8rem var(--f-mono);padding:5px 9px}
+[id="03-lab-2"] .l32-tit{font:700 .72rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+</style>
+<div class="opciones">
+  <label>Operador de partida
+    <select id="l32-pre" aria-label="Elegir un operador de partida"></select>
+  </label>
+  <label>Símbolo
+    <input class="l32-e" id="l32-sim" type="text" maxlength="3" value="**" autocomplete="off" spellcheck="false" aria-label="Símbolo del operador nuevo">
+  </label>
+  <label>Nivel de precedencia
+    <select id="l32-niv" aria-label="Nivel de precedencia"></select>
+  </label>
+  <label>Asociatividad
+    <select id="l32-aso" aria-label="Asociatividad"><option value="i">izquierda</option><option value="d">derecha</option><option value="n">ninguna</option></select>
+  </label>
+  <label>Resultado
+    <select id="l32-res" aria-label="Tipo del resultado"><option value="int">int</option><option value="bool">bool</option></select>
+  </label>
+</div>
+<label style="display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)">Condición lateral δ en palabras (se muestra en la regla)
+  <input class="l32-t" id="l32-pal" type="text" autocomplete="off" aria-label="Descripción de la condición lateral">
+</label>
+<label style="display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)"><span>Tu caso del intérprete: el cuerpo de una función de <code>a</code> y <code>b</code> (enteros) que devuelve el valor; <code>error("…")</code> detiene la evaluación</span>
+  <textarea class="l32-t" id="l32-cod" rows="4" spellcheck="false" autocomplete="off" aria-label="Cuerpo de la función delta"></textarea>
+</label>
+<label style="display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)">Expresión de prueba
+  <input class="l32-e" id="l32-e" type="text" autocomplete="off" spellcheck="false" aria-label="Expresión de prueba">
+</label>
+<div class="l32-chips" id="l32-ch" aria-label="Pruebas sugeridas"></div>
+<div class="l32-tit">La regla nueva y el caso que la implementa</div>
+<div class="l32-regla" id="l32-reg"></div>
+<pre class="l32-cod" id="l32-ts"></pre>
+<div class="l32-tit">La derivación de la expresión de prueba</div>
+<div class="l32-lienzo" id="l32-g"></div>
+<div class="readout texto" id="l32-out" aria-live="polite"><span></span></div>
+<p class="hint">El intérprete de arriba es el de la página: lo que escribes entra de verdad en <code>delta</code> y en el analizador, con el nivel y la asociatividad que elijas. Prueba <code>2 ** 3 ** 2</code> con asociatividad derecha (512) y con izquierda (64); prueba <code>-7 %% 3</code> contra <code>-7 % 3</code>; y elige «Elige uno al azar»: <code>delta</code> deja de ser una función y el teorema de determinismo deja de valer.</p></div><div class="caso"><b>Un caso real</b><p>Una distribuidora de la región tenía un pequeño motor de reglas para calcular descuentos: <code>si plan == "premium" entonces 100 / cuotas sino 0</code>. Funcionó hasta que alguien probó una cuenta sin cuotas, y el motor cayó con una división por cero en una regla cuyo <code>sino</code> ni siquiera aplicaba a esa cuenta. El motor evaluaba las dos ramas antes de elegir una, y el error estaba en la que se iba a descartar. La corrección fue la de esta sección: evaluar primero la condición y después <b>solo</b> la rama elegida. Con la semántica escrita como reglas (<code>E-IfV</code> y <code>E-IfF</code>), el equipo la usó como especificación para las pruebas.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto.</b> Una hoja de cálculo evalúa expresiones de Ceiba 0.1: en <code>=SI(A1=0; 0; 1/A1)</code> la división solo se calcula cuando <code>A1</code> no es cero, porque <code>SI</code> evalúa una sola rama, igual que el <code>If</code> de este capítulo. Python hace lo mismo en <code>0 if a == 0 else 1 / a</code>. Las bases de datos SQL (<i>Structured Query Language</i>) evalúan <code>CASE WHEN … THEN … ELSE … END</code> de la misma manera, aunque con matices sobre el orden. Y las semánticas formales de lenguajes reales (la de WebAssembly, por ejemplo) se publican con reglas de este estilo, con premisas y conclusión, que los implementadores leen como especificación.</p></div></section>
+<section><h2>Ejercicios</h2><div class="ejercicio" id="c3-ejr-1"><p class="enunciado-t"><b>Ejercicio 3.1</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Construye la derivación de <code>if 1 &lt; 2 then 10 % 4 else 0 ⇓ 2</code>, escribiendo el nombre de cada regla usada.</p></div><details class="pista"><summary>Pista</summary><p>La raíz es un <code>If</code>: ¿cuál de las dos reglas aplica, según lo que valga la condición? Después hace falta una derivación para la condición y otra para la rama elegida, y cada una usa <code>E-Op</code> con dos axiomas.</p></details><details class="solucion"><summary>Solución</summary><p>La condición <code>1 &lt; 2</code> tiene derivación con <code>E-Op</code>: <code>1 ⇓ 1</code> y <code>2 ⇓ 2</code> por <code>E-Num</code>, y <span class="math">\delta(&lt;, 1, 2) = \mathsf{true}</span>. Por <code>E-IfV</code>, falta derivar la rama <code>then</code>, <code>10 % 4 ⇓ 2</code>: <code>E-Op</code> con <code>10 ⇓ 10</code> y <code>4 ⇓ 4</code> por <code>E-Num</code> y <span class="math">\delta(\%, 10, 4) = 10 - 4 \cdot 2 = 2</span>. Por <code>E-IfV</code>, el <code>If</code> evalúa a 2. La rama <code>else</code>, <code>0</code>, no aparece en la derivación.</p></details><div class="ejercicio" id="c3-ejr-2"><p class="enunciado-t"><b>Ejercicio 3.2</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>Calcula el valor de cada expresión, o di que se atasca y por qué: <code>-7 % 2</code>, <code>7 / -2</code>, <code>not (1 == 1) || 2 &gt; 3</code>, <code>1 == true</code>, <code>-(3 - 5)</code>.</p></div><details class="pista"><summary>Pista</summary><p>Recuerda cómo trunca <code>/</code> y cuál es el resto que va con ese cociente. Un atasco es un error de tipo o de dominio.</p></details><details class="solucion"><summary>Solución</summary><p><code>-7 % 2</code> vale −1, porque −7 / 2 trunca a −3 y −7 − 2·(−3) = −1. <code>7 / -2</code> da −3. <code>not (1 == 1) || 2 &gt; 3</code> es <code>if not true then true else (2 &gt; 3)</code>, que vale <code>false</code>. <code>1 == true</code> se atasca: <code>==</code> exige valores del mismo tipo y aquí son <code>int</code> y <code>bool</code>. <code>-(3 - 5)</code> vale 2.</p></details><div class="ejercicio" id="c3-ejr-3"><p class="enunciado-t"><b>Ejercicio 3.3</b> <span class="nivel" aria-label="Dificultad 1 de 3">★☆☆</span></p><p>¿Cuáles de estas expresiones tienen valor y cuáles no? <code>if true then 1 else (1 + true)</code>, <code>(1 + true) * 0</code>, <code>if false &amp;&amp; (1 / 0 == 0) then 1 else 2</code>, <code>true || (1 &lt; true)</code>.</p></div><details class="pista"><summary>Pista</summary><p>Para cada una, pregunta qué nodos se visitan. Un nodo que no se visita no se puede atascar.</p></details><details class="solucion"><summary>Solución</summary><p>La primera vale 1: la rama con el error no se visita. La segunda se atasca: <code>*</code> evalúa sus dos operandos, y <code>1 + true</code> es un error de tipo, aunque se multiplique por cero. La tercera vale 2: <code>false &amp;&amp; …</code> es <code>if false then … else false</code>, que no evalúa el lado derecho y da <code>false</code>. La cuarta vale <code>true</code>: <code>true || e</code> es <code>if true then true else e</code>.</p></details><div class="ejercicio" id="c3-ejr-4"><p class="enunciado-t"><b>Ejercicio 3.4</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Demuestra por inducción estructural que toda derivación de <span class="math">e \Downarrow v</span> tiene a lo sumo <span class="math">|e|</span> nodos, donde <span class="math">|e|</span> es el número de nodos de <span class="math">e</span>.</p></div><details class="pista"><summary>Pista</summary><p>Cuenta los nodos de la derivación en cada caso: un nodo para la conclusión más los de las premisas que son derivaciones. Las premisas con <span class="math">\delta</span> no son nodos. En el <code>If</code> las premisas son dos, no tres.</p></details><details class="solucion"><summary>Solución</summary><p>Sea <span class="math">d(\pi)</span> el número de nodos de una derivación <span class="math">\pi</span> de <span class="math">e \Downarrow v</span>. Caso <code>Num</code> o <code>Bool</code>: la derivación es un axioma, <span class="math">d = 1 = |e|</span>. Caso <code>Op</code><span class="math">(\oplus, e_1, e_2)</span>: por el lema de inversión la derivación termina en <code>E-Op</code>, con derivaciones <span class="math">\pi_1</span> y <span class="math">\pi_2</span> de los hijos; por hipótesis de inducción <span class="math">d(\pi_i) \le |e_i|</span>, y <span class="math">d = 1 + d(\pi_1) + d(\pi_2) \le 1 + |e_1| + |e_2| = |e|</span>. <code>Not</code> y <code>Neg</code>: <span class="math">d = 1 + d(\pi_1) \le 1 + |e_1| = |e|</span>. Caso <code>If</code><span class="math">(e_1, e_2, e_3)</span>: por inversión hay una derivación <span class="math">\pi_1</span> de <span class="math">e_1</span> y una <span class="math">\pi_2</span> de <span class="math">e_2</span> (o de <span class="math">e_3</span>); <span class="math">d = 1 + d(\pi_1) + d(\pi_2) \le 1 + |e_1| + |e_2| \le |e|</span>, porque falta el tamaño de la rama que no se evalúa. Es un caso donde la desigualdad es estricta.</p></details><div class="ejercicio" id="c3-ejr-5"><p class="enunciado-t"><b>Ejercicio 3.5</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Agrega a Ceiba el operador <code>**</code> (potencia, <code>2 ** 3</code> vale 8) con la regla de <span class="math">\delta</span> y el caso de TypeScript. ¿Qué hay que decidir para el exponente negativo? ¿Cambia la demostración del determinismo?</p></div><details class="pista"><summary>Pista</summary><p>Define <span class="math">\delta(**, n_1, n_2)</span> con una condición sobre <span class="math">n_2</span> y decide qué hace el intérprete cuando no se cumple. Mira qué propiedad de <span class="math">\delta</span> usa la demostración.</p></details><details class="solucion"><summary>Solución</summary><p>La regla es <code>E-Op</code> con <span class="math">\delta(**, n_1, n_2) = n_1^{n_2}</span>, definida solo cuando <span class="math">n_2 \ge 0</span> (con exponente negativo no hay resultado entero, y se elige un atasco, como con la división por cero). El caso: <code>case "**": if (n2 &lt; 0) throw new ErrorCeiba("Error: exponente negativo"); return n1 ** n2;</code>. La demostración del determinismo no cambia: el caso <code>Op</code> vale para cualquier <span class="math">\delta</span> que sea una función. Hay que agregar <code>**</code> a la gramática del capítulo 2 con su nivel y asociatividad (a la derecha, por convención), pero eso es sintaxis y no afecta a la semántica.</p></details><div class="ejercicio" id="c3-ejr-6"><p class="enunciado-t"><b>Ejercicio 3.6</b> <span class="nivel" aria-label="Dificultad 2 de 3">★★☆</span></p><p>Agrega una constante <code>rand</code> con la regla <span class="math">\dfrac{}{\mathsf{rand} \Downarrow n}</span> para todo entero <span class="math">n</span>. ¿Se rompe el determinismo? ¿En qué paso de la demostración? ¿Qué pasa con <code>evaluar</code>?</p></div><details class="pista"><summary>Pista</summary><p>Piensa en una derivación de <code>rand ⇓ 1</code> y otra de <code>rand ⇓ 2</code>. Mira el lema de inversión y busca el caso que dejaría de ser cierto. Compara con la proposición de adecuación.</p></details><details class="solucion"><summary>Solución</summary><p>Se rompe en el caso de la propia constante: <code>rand ⇓ 1</code> y <code>rand ⇓ 2</code> son dos derivaciones de valores distintos, y el teorema es falso. Con la constante nueva, el lema de inversión dice «<span class="math">v</span> es cualquier entero» y no «<span class="math">v = n</span>»; ninguna hipótesis de inducción lo corrige porque <code>rand</code> no tiene hijos. En los demás casos la demostración sigue funcionando (si los hijos fueran deterministas), y en el <code>If</code> se hereda el problema. <code>evaluar</code> no puede cumplir la adecuación con una función: devuelve un solo número por llamada, y las reglas dicen que cualquiera es válido. Por eso los lenguajes con aleatoriedad la tratan como un <b>efecto</b> (capítulo 12) y no como una constante.</p></details><div class="ejercicio" id="c3-ejr-7"><p class="enunciado-t"><b>Ejercicio 3.7</b> <span class="nivel" aria-label="Dificultad 3 de 3">★★★</span></p><p>Supón que <code>&amp;&amp;</code> no es azúcar y tiene sus propias reglas: <span class="math">\dfrac{e_1 \Downarrow \mathsf{false}}{e_1 \,\&amp;\&amp;\, e_2 \Downarrow \mathsf{false}}</span> y <span class="math">\dfrac{e_1 \Downarrow \mathsf{true} \quad e_2 \Downarrow b}{e_1 \,\&amp;\&amp;\, e_2 \Downarrow b}</span>. Demuestra que <code>e1 &amp;&amp; e2</code> y <code>if e1 then e2 else false</code> tienen exactamente los mismos valores, y escribe la regla que haría de <code>&amp;&amp;</code> un operador estricto (que evalúa los dos lados). ¿Qué cambia en <code>false &amp;&amp; 1 / 0 == 0</code>?</p></div><details class="pista"><summary>Pista</summary><p>Para la equivalencia, aplica el lema de inversión a cada lado y compara. Para la regla estricta, ponla dentro de <code>E-Op</code>: ¿qué premisas tiene?</p></details><details class="solucion"><summary>Solución</summary><p>Si <code>e1 &amp;&amp; e2 ⇓ v</code>, por las reglas nuevas hay dos casos: <span class="math">e_1 \Downarrow \mathsf{false}</span> y <span class="math">v = \mathsf{false}</span>, que es <code>E-IfF</code> con la rama <code>false ⇓ false</code>; o <span class="math">e_1 \Downarrow \mathsf{true}</span> y <span class="math">e_2 \Downarrow b</span> con <span class="math">v = b</span>, que es <code>E-IfV</code> con <span class="math">e_2 \Downarrow v</span>. Recíprocamente, por inversión (6) un valor de <code>if e1 then e2 else false</code> sale de uno de esos dos casos, y se reconstruye con las reglas de <code>&amp;&amp;</code>. Para el operador estricto, <span class="math">\delta(\&amp;\&amp;, b_1, b_2) = b_1 \wedge b_2</span> dentro de <code>E-Op</code>, que exige <span class="math">e_1 \Downarrow b_1</span> y <span class="math">e_2 \Downarrow b_2</span>. Entonces <code>false &amp;&amp; 1 / 0 == 0</code> se atasca, porque <code>E-Op</code> necesita un valor para el lado derecho y <code>1 / 0</code> no lo tiene; con la regla en cortocircuito vale <code>false</code>. Dos reglas distintas para el mismo símbolo dan dos lenguajes distintos.</p></details></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Un intérprete es una función recursiva sobre el árbol, con una cláusula por constructor, y cada cláusula es una regla de la semántica. Ceiba 0.1 es una calculadora de enteros y booleanos: la expresión es lo que se calcula, el valor es lo ya calculado, y <code>evaluar(e: Expr): Valor</code> los relaciona. La semántica de paso grande dice lo mismo con reglas de inferencia, <span class="math">e \Downarrow v</span>, donde una expresión atascada (<code>1 / 0</code>, <code>1 + true</code>) es la que no tiene derivación, y el condicional evalúa solo una rama. Con las reglas se demuestra, por inducción estructural y con un lema de inversión, que cada expresión tiene a lo sumo un valor, y la prueba señala exactamente qué se rompería si <span class="math">\delta</span> dejara de ser una función. El evaluador, además, es fiel a las reglas: devuelve <span class="math">v</span> si y solo si <span class="math">e \Downarrow v</span>.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre una expresión y un valor?</summary><p>Una expresión es un cálculo pendiente, como <code>1 + 2</code>; un valor es un resultado que ya no se reduce, como <code>3</code>. En Ceiba 0.1 los valores son los enteros y los booleanos.</p></details><details><summary>¿Por qué <code>evaluar</code> siempre termina?</summary><p>Porque cada llamada recursiva es sobre un hijo, un árbol más pequeño, y no hay cadenas infinitas hacia abajo. Hace a lo sumo una llamada por nodo.</p></details><details><summary>¿Qué significa que una expresión se atasque?</summary><p>Que no existe ningún valor <span class="math">v</span> con <span class="math">e \Downarrow v</span>: ninguna derivación la concluye, porque <span class="math">\delta</span> no está definida (<code>1 / 0</code>) o el tipo no es el esperado (<code>1 + true</code>).</p></details><details><summary>¿Cómo se lee una regla de inferencia?</summary><p>Las premisas están arriba de la raya y la conclusión abajo: si las premisas son verdaderas, la conclusión también. Una regla sin premisas es un axioma.</p></details><details><summary>¿Qué dice el lema de inversión y para qué se usa en la prueba del determinismo?</summary><p>Dice cuál fue la última regla de cualquier derivación según la forma de la expresión. Se usa para abrir las dos derivaciones y aplicar la hipótesis de inducción a los hijos.</p></details><details><summary>¿En qué caso de la prueba del determinismo se usa que <span class="math">\delta</span> es una función?</summary><p>En el caso <code>Op</code>: las dos derivaciones dan los mismos valores para los hijos, y hace falta que <span class="math">\delta</span> dé un solo resultado para esos valores.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la semántica de paso pequeño (<i>small-step</i>) y en qué se diferencia de la de paso grande sobre programas que no terminan?<small>Pista: busca «small-step vs big-step semantics non-termination».</small></li><li>¿Qué es la semántica denotacional y cómo difiere de una semántica operacional?<small>Pista: busca «denotational semantics Scott Strachey».</small></li><li>¿Qué es la semántica operacional estructural de Plotkin y por qué se volvió la forma estándar de definir lenguajes?<small>Pista: busca «structural operational semantics Plotkin 1981».</small></li><li>¿Cómo representa OCaml un <code>int</code> de 63 bits, con un bit reservado para distinguirlo de un puntero, y qué pasa al desbordarlo?<small>Pista: busca «OCaml 63-bit integers tagged representation».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.plai.org/" target="_blank" rel="noopener">Programming Languages: Application and Interpretation (Shriram Krishnamurthi) <small>el libro libre que construye el intérprete de una calculadora y lo extiende capítulo a capítulo, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Operational_semantics" target="_blank" rel="noopener">Operational semantics en Wikipedia <small>paso grande, paso pequeño y sus variantes, con referencias a los textos originales, en inglés</small></a><a class="vid" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Types and Programming Languages (Benjamin Pierce) <small>el capítulo 3 es un modelo de este: lenguaje de expresiones, semántica y demostraciones por inducción, en inglés</small></a><a class="vid" href="https://es.wikipedia.org/wiki/Sem%C3%A1ntica_operacional" target="_blank" rel="noopener">Semántica operacional en Wikipedia <small>una introducción breve, en castellano</small></a><a class="vid" href="https://www.typescriptlang.org/play" target="_blank" rel="noopener">TypeScript Playground <small>para correr y modificar los fragmentos del capítulo sin instalar nada, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="03-lab-1"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Ceiba: analizador, azúcar, evaluador y dibujo de árboles (se repite en cada laboratorio para que sean autónomos) ===== */
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  class ErrCeiba extends Error{}
+  const errSint=m=>new ErrCeiba('Error de sintaxis: '+m);
+  const PAL=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const SIMB2=['->','::','==','!=','<=','>=','&&','||'];
+  const SIMB1='+-*/%<>=()[],';
+  /* tabla de operadores binarios: símbolo -> [nivel, asociatividad] ('i' izquierda, 'd' derecha, 'n' ninguna) */
+  const TABLA_CEIBA={'||':[1,'d'],'&&':[2,'d'],'==':[3,'n'],'!=':[3,'n'],'<':[3,'n'],'<=':[3,'n'],'>':[3,'n'],'>=':[3,'n'],'::':[4,'d'],'+':[5,'i'],'-':[5,'i'],'*':[6,'i'],'/':[6,'i'],'%':[6,'i']};
+  const copiaTabla=t=>JSON.parse(JSON.stringify(t));
+
+  /* ---- análisis léxico: fichas con posición; una línea sin sangría fuera de paréntesis genera la ficha virtual «sep» ---- */
+  function lex(src,extra){
+    const multi=[...(extra||[]).filter(s=>s.length>1),...SIMB2].sort((a,b)=>b.length-a.length);
+    const uno=new Set([...SIMB1,...(extra||[]).filter(s=>s.length===1)]);
+    const T=[];let i=0,lin=0,col=0,prof=0,ini=true;
+    const meter=(t,v,n)=>{
+      if(col===0&&!ini&&prof===0&&t!=='eof')T.push({t:'sep',v:'',i});
+      T.push({t,v,i});ini=false;i+=n;col+=n;
+      if(v==='('||v==='[')prof++;if((v===')'||v===']')&&prof>0)prof--;
+    };
+    while(i<src.length){
+      const c=src[i];
+      if(c==='\n'){i++;lin++;col=0;continue;}
+      if(c==='\r'){i++;continue;}
+      if(c===' '||c==='\t'){i++;col++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;meter('num',src.slice(i,j),j-i);continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);meter(PAL.has(w)?'kw':'id',w,j-i);continue;}
+      const m=multi.find(s=>src.startsWith(s,i));
+      if(m){meter('sym',m,m.length);continue;}
+      if(uno.has(c)){meter('sym',c,1);continue;}
+      throw errSint(`carácter inesperado «${c}»`);
+    }
+    T.push({t:'eof',v:'',i:src.length});
+    return T;
+  }
+  const descT=t=>t.t==='eof'?'el fin del texto':t.t==='sep'?'una línea nueva sin sangría':'«'+t.v+'»';
+
+  /* ---- análisis sintáctico por descenso recursivo con escalada de precedencia (la tabla es un parámetro) ---- */
+  function analizar(src,tabla,extra){
+    tabla=tabla||TABLA_CEIBA;
+    const ops=Object.keys(tabla).filter(s=>!/^[A-Za-z]/.test(s));
+    const T=lex(src,[...(extra||[]),...ops]);let p=0;
+    const ver=()=>T[p],sig=()=>T[p++];
+    const es=(t,v)=>T[p].t===t&&(v===undefined||T[p].v===v);
+    const esperar=(t,v)=>{if(!es(t,v))throw errSint(`se esperaba «${v}» y llegó ${descT(T[p])}`);return sig();};
+    const nombre=()=>{if(!es('id'))throw errSint(`se esperaba un nombre y llegó ${descT(T[p])}`);return sig().v;};
+    function cabecera(){ // let [rec] nombre {param} =
+      const rec=es('kw','rec')?(sig(),true):false,nom=nombre(),params=[];
+      while(es('id'))params.push(sig().v);
+      esperar('sym','=');return {rec,nom,params};
+    }
+    function expr(){
+      if(es('kw','let')){sig();const h=cabecera(),v=expr();esperar('kw','in');const c=expr();return {nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};}
+      if(es('kw','fun')){sig();const ps=[];while(es('id'))ps.push(sig().v);if(!ps.length)throw errSint(`se esperaba un parámetro después de «fun» y llegó ${descT(ver())}`);esperar('sym','->');return {nodo:'Fun',params:ps,cuerpo:expr()};}
+      if(es('kw','if')){sig();const c=expr();esperar('kw','then');const a=expr();esperar('kw','else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+      return bin(0);
+    }
+    const esOp=t=>t.t==='sym'&&tabla[t.v]!==undefined;
+    function bin(min){
+      let izq=unario();
+      for(;;){
+        const t=ver();if(!esOp(t))break;
+        const [niv,aso]=tabla[t.v];if(niv<min)break;
+        sig();
+        const der=bin(aso==='d'?niv:niv+1);
+        izq={nodo:'Op',op:t.v,izq,der};
+        if(aso==='n'){const s=ver();if(esOp(s)&&tabla[s.v][0]===niv)throw errSint(`«${t.v}» no es asociativo: «a ${t.v} b ${s.v} c» no se puede leer sin paréntesis`);}
+      }
+      return izq;
+    }
+    function unario(){
+      if(es('kw','not')){sig();return {nodo:'Not',e:unario()};}
+      if(es('sym','-')){sig();return {nodo:'Neg',e:unario()};}
+      return aplic();
+    }
+    const empiezaAtomo=t=>t.t==='num'||t.t==='id'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&(t.v==='('||t.v==='['));
+    function aplic(){
+      const f=atomo(),args=[];
+      while(empiezaAtomo(ver()))args.push(atomo());
+      return args.length?{nodo:'App',fn:f,args}:f;
+    }
+    function atomo(){
+      const t=ver();
+      if(t.t==='num'){sig();return {nodo:'Num',n:Number(t.v)};}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){sig();return {nodo:'Bool',b:t.v==='true'};}
+      if(t.t==='id'){sig();return {nodo:'Var',nombre:t.v};}
+      if(t.t==='sym'&&t.v==='('){sig();const e=expr();esperar('sym',')');return e;}
+      if(t.t==='sym'&&t.v==='['){
+        sig();const items=[];
+        if(!es('sym',']')){items.push(expr());while(es('sym',',')){sig();items.push(expr());}}
+        esperar('sym',']');return items.length?{nodo:'Lista',items}:{nodo:'Nil'};
+      }
+      if(t.t==='kw'&&['let','fun','if'].includes(t.v))throw errSint(`«${t.v}» no puede ser un operando suelto: ponlo entre paréntesis, «(${t.v} …)»`);
+      throw errSint(`se esperaba una expresión y llegó ${descT(t)}`);
+    }
+    /* programa: { declaración } expresión; una declaración termina en una línea sin sangría o en el siguiente «let» */
+    function programa(){
+      const decls=[];let final=null;
+      while(es('sep'))sig();
+      while(!es('eof')){
+        if(es('kw','let')){
+          sig();const h=cabecera(),v=expr();
+          if(es('kw','in')){sig();const c=expr();final={nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};break;}
+          decls.push({...h,v});
+          if(es('sep')){while(es('sep'))sig();}
+          else if(!es('kw','let')&&!es('eof'))throw errSint(`la declaración de «${h.nom}» debe terminar con una línea nueva sin sangría; llegó ${descT(ver())}`);
+        }else{final=expr();break;}
+      }
+      if(final===null)throw errSint(decls.length?'el programa termina en una declaración: falta la expresión final':'no hay nada que analizar: escribe una expresión');
+      while(es('sep'))sig();
+      if(!es('eof'))throw errSint(`sobra ${descT(ver())} después de la expresión`);
+      return decls.reduceRight((cuerpo,d)=>({nodo:d.rec?'LetRec':'Let',nombre:d.nom,params:d.params,valor:d.v,cuerpo}),final);
+    }
+    return {programa:programa(),fichas:T.filter(t=>t.t!=='eof'&&t.t!=='sep').length};
+  }
+
+  /* ---- azúcar: del árbol de superficie al núcleo (los nombres de nodo son los del curso) ---- */
+  const FUN=(p,c)=>({nodo:'Fun',param:p,cuerpo:c});
+  const curry=(ps,c)=>ps.reduceRight((a,p)=>FUN(p,a),c);
+  function quitarAzucar(e){
+    const q=quitarAzucar;
+    switch(e.nodo){
+      case 'Num':case 'Bool':case 'Var':case 'Nil':return e;
+      case 'Op':
+        if(e.op==='&&')return {nodo:'If',cond:q(e.izq),entonces:q(e.der),sino:{nodo:'Bool',b:false}};
+        if(e.op==='||')return {nodo:'If',cond:q(e.izq),entonces:{nodo:'Bool',b:true},sino:q(e.der)};
+        if(e.op==='::')return {nodo:'Cons',cabeza:q(e.izq),cola:q(e.der)};
+        return {nodo:'Op',op:e.op,izq:q(e.izq),der:q(e.der)};
+      case 'Not':case 'Neg':return {nodo:e.nodo,e:q(e.e)};
+      case 'If':return {nodo:'If',cond:q(e.cond),entonces:q(e.entonces),sino:q(e.sino)};
+      case 'Let':case 'LetRec':return {nodo:e.nodo,nombre:e.nombre,valor:curry(e.params,q(e.valor)),cuerpo:q(e.cuerpo)};
+      case 'Fun':return curry(e.params,q(e.cuerpo));
+      case 'App':return e.args.reduce((f,a)=>({nodo:'App',fn:f,arg:q(a)}),q(e.fn));
+      case 'Lista':return e.items.reduceRight((cola,x)=>({nodo:'Cons',cabeza:q(x),cola}),{nodo:'Nil'});
+    }
+    throw new Error('nodo desconocido '+e.nodo);
+  }
+  const parsear=(src,tabla,extra)=>quitarAzucar(analizar(src,tabla,extra).programa);
+
+  /* ---- mostrar un árbol como texto de Ceiba, con los paréntesis mínimos ---- */
+  function mostrar(e,p,tabla){
+    tabla=tabla||TABLA_CEIBA;p=p||0;
+    const par=(s,nivel)=>nivel<p?'('+s+')':s;
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':{const [n,a]=tabla[e.op]||[5,'i'];return par(mostrar(e.izq,a==='i'?n:n+1,tabla)+' '+e.op+' '+mostrar(e.der,a==='d'?n:n+1,tabla),n);}
+      case 'Cons':return par(mostrar(e.cabeza,5,tabla)+' :: '+mostrar(e.cola,4,tabla),4);
+      case 'Not':return par('not '+mostrar(e.e,200,tabla),100);
+      case 'Neg':return par('-'+mostrar(e.e,200,tabla),100);
+      case 'If':return par('if '+mostrar(e.cond,0,tabla)+' then '+mostrar(e.entonces,0,tabla)+' else '+mostrar(e.sino,0,tabla),0);
+      case 'Let':return par('let '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'LetRec':return par('let rec '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'Fun':return par('fun '+e.param+' -> '+mostrar(e.cuerpo,0,tabla),0);
+      case 'App':return par(mostrar(e.fn,200,tabla)+' '+mostrar(e.arg,201,tabla),200);
+    }
+    return '?';
+  }
+  /* con todos los paréntesis: deja ver cómo agrupó el analizador */
+  function totalmente(e){
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':return '('+totalmente(e.izq)+' '+e.op+' '+totalmente(e.der)+')';
+      case 'Cons':return '('+totalmente(e.cabeza)+' :: '+totalmente(e.cola)+')';
+      case 'Not':return '(not '+totalmente(e.e)+')';
+      case 'Neg':return '(-'+totalmente(e.e)+')';
+      case 'If':return '(if '+totalmente(e.cond)+' then '+totalmente(e.entonces)+' else '+totalmente(e.sino)+')';
+      case 'Let':return '(let '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'LetRec':return '(let rec '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'Fun':return '(fun '+(e.param!==undefined?e.param:e.params.join(' '))+' -> '+totalmente(e.cuerpo)+')';
+      case 'App':return '('+totalmente(e.fn)+' '+(e.args?e.args.map(totalmente).join(' '):totalmente(e.arg))+')';
+      case 'Lista':return '['+e.items.map(totalmente).join(', ')+']';
+    }
+    return '?';
+  }
+  /* el término con los constructores del curso, p. ej. Op("-", Num 1, Num 2) */
+  function termino(e){
+    const t=termino;
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var "'+e.nombre+'"';
+      case 'Nil':return 'Nil';
+      case 'Op':return 'Op("'+e.op+'", '+t(e.izq)+', '+t(e.der)+')';
+      case 'Cons':return 'Cons('+t(e.cabeza)+', '+t(e.cola)+')';
+      case 'Not':case 'Neg':return e.nodo+'('+t(e.e)+')';
+      case 'If':return 'If('+t(e.cond)+', '+t(e.entonces)+', '+t(e.sino)+')';
+      case 'Let':case 'LetRec':return e.nodo+'("'+e.nombre+'", '+t(e.valor)+', '+t(e.cuerpo)+')';
+      case 'Fun':return 'Fun("'+(e.param||e.params.join(' '))+'", '+t(e.cuerpo)+')';
+      case 'App':return 'App('+t(e.fn)+', '+t(e.arg)+')';
+    }
+    return '?';
+  }
+
+  /* ---- Ceiba 0.1: valores, δ, evaluar y derivaciones ---- */
+  const tipoDe=v=>typeof v==='number'?'int':'bool';
+  const mostrarV=v=>String(v);
+  const trunc=Math.trunc;
+  function deltaBase(op,v1,v2){
+    const aritm=['+','-','*','/','%','<','<=','>','>='];
+    if(aritm.includes(op)){
+      if(typeof v1!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v1)}`);
+      if(typeof v2!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v2)}`);
+      switch(op){
+        case '+':return v1+v2;case '-':return v1-v2;case '*':return v1*v2;
+        case '/':if(v2===0)throw new ErrCeiba('Error: división por cero');return trunc(v1/v2);
+        case '%':if(v2===0)throw new ErrCeiba('Error: división por cero');return v1-v2*trunc(v1/v2);
+        case '<':return v1<v2;case '<=':return v1<=v2;case '>':return v1>v2;case '>=':return v1>=v2;
+      }
+    }
+    if(op==='=='||op==='!='){
+      if(tipoDe(v1)!==tipoDe(v2))throw new ErrCeiba(`Error de tipo: se esperaba ${tipoDe(v1)} y llegó ${tipoDe(v2)}`);
+      return op==='=='?v1===v2:v1!==v2;
+    }
+    throw new ErrCeiba('Error: operador desconocido '+op);
+  }
+  let delta=deltaBase; /* el laboratorio de operadores nuevos lo reemplaza */
+  function fallaIf(v){if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);}
+  function evaluar(e){
+    switch(e.nodo){
+      case 'Num':return e.n;
+      case 'Bool':return e.b;
+      case 'Op':return delta(e.op,evaluar(e.izq),evaluar(e.der));
+      case 'Not':{const v=evaluar(e.e);if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);return !v;}
+      case 'Neg':{const v=evaluar(e.e);if(typeof v!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v)}`);return -v;}
+      case 'If':{const c=evaluar(e.cond);fallaIf(c);return c?evaluar(e.entonces):evaluar(e.sino);}
+      default:throw new ErrCeiba(`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`);
+    }
+  }
+  /* derivación: {regla, e, v, hijos, lado, err, culpable}; si algo falla, el nodo lleva err y no hay valor */
+  function derivar(e){
+    const nodo=(regla,hijos,v,lado)=>({regla,e,v,hijos,lado,err:null});
+    const mal=(regla,hijos,err,culpable)=>({regla,e,v:undefined,hijos,lado:'',err,culpable:!!culpable});
+    const hereda=(regla,hijos)=>{const h=hijos.find(x=>x.err);return h?mal(regla,hijos,h.err,false):null;};
+    switch(e.nodo){
+      case 'Num':return nodo('E-Num',[],e.n);
+      case 'Bool':return nodo('E-Bool',[],e.b);
+      case 'Op':{
+        const a=derivar(e.izq);let r=hereda('E-Op',[a]);if(r)return r;
+        const b=derivar(e.der);r=hereda('E-Op',[a,b]);if(r)return r;
+        try{const v=delta(e.op,a.v,b.v);return nodo('E-Op',[a,b],v,`δ(${e.op}, ${mostrarV(a.v)}, ${mostrarV(b.v)}) = ${mostrarV(v)}`);}
+        catch(x){if(!(x instanceof ErrCeiba))throw x;return mal('E-Op',[a,b],x.message,true);}
+      }
+      case 'Not':case 'Neg':{
+        const a=derivar(e.e);const r=hereda(e.nodo==='Not'?'E-Not':'E-Neg',[a]);if(r)return r;
+        const regla=e.nodo==='Not'?'E-Not':'E-Neg',tipo=e.nodo==='Not'?'boolean':'number';
+        if(typeof a.v!==tipo)return mal(regla,[a],`Error de tipo: se esperaba ${e.nodo==='Not'?'bool':'int'} y llegó ${tipoDe(a.v)}`,true);
+        return nodo(regla,[a],e.nodo==='Not'?!a.v:-a.v);
+      }
+      case 'If':{
+        const c=derivar(e.cond);let r=hereda('E-If',[c]);if(r)return r;
+        if(typeof c.v!=='boolean')return mal('E-If',[c],`Error de tipo: se esperaba bool y llegó ${tipoDe(c.v)}`,true);
+        const regla=c.v?'E-IfV':'E-IfF',rama=derivar(c.v?e.entonces:e.sino);
+        r=hereda(regla,[c,rama]);if(r)return r;
+        return nodo(regla,[c,rama],rama.v);
+      }
+      default:return mal('—',[],`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`,true);
+    }
+  }
+  const postorden=(n,l=[])=>{n.hijos.forEach(h=>postorden(h,l));l.push(n);return l;};
+  const contar=n=>1+n.hijos.reduce((s,h)=>s+contar(h),0);
+  const altura=n=>1+(n.hijos.length?Math.max(...n.hijos.map(altura)):0);
+
+  /* ---- dibujo de árboles en SVG ---- */
+  const CW=7.3; /* ancho de un carácter monoespaciado de 12 px */
+  function disponerArbol(n,hijosDe,medir,gx,gy,prof,lim){
+    const m=medir(n);n._w=m.w;n._h=m.h;n._prof=prof||0;
+    const hs=(lim!==undefined&&n._prof>=lim)?[]:hijosDe(n);
+    n._plegado=hijosDe(n).length>0&&hs.length===0;
+    n._hs=hs;hs.forEach(h=>disponerArbol(h,hijosDe,medir,gx,gy,n._prof+1,lim));
+    const tot=hs.reduce((s,h)=>s+h._sub,0)+gx*Math.max(0,hs.length-1);
+    n._sub=Math.max(n._w,tot);n._tot=tot;n._gx=gx;
+    return n;
+  }
+  function ubicar(n,x0,y0,gy){
+    n._cx=x0+n._sub/2;n._y=y0;
+    let x=x0+(n._sub-n._tot)/2;
+    n._hs.forEach(h=>{ubicar(h,x,y0+n._h+gy,gy);x+=h._sub+n._gx;});
+  }
+  function cajaArbol(n,a){a.push(n);n._hs.forEach(h=>cajaArbol(h,a));return a;}
+
+  const COLORES={ /* clase -> [relleno, borde] con las variables del sitio */
+    val:['var(--c-enl-s)','var(--c-enl)'],op:['var(--c-red-s)','var(--c-red)'],ctl:['var(--c-tra-s)','var(--c-tra)'],
+    nom:['var(--c-fis-s)','var(--c-fis)'],fun:['var(--c-apl-s)','var(--c-apl)'],neutro:['var(--card)','var(--muted)'],mal:['var(--warm-soft)','var(--warm)']};
+  const claseNodo=e=>({Num:'val',Bool:'val',Nil:'val',Var:'nom',Op:'op',Not:'op',Neg:'op',If:'ctl',Let:'nom',LetRec:'nom',Fun:'fun',App:'fun',Cons:'val',Lista:'val'}[e.nodo]||'neutro');
+  function etiquetaAst(e){
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var '+e.nombre;
+      case 'Op':return 'Op "'+e.op+'"';
+      case 'Let':return 'Let '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'LetRec':return 'LetRec '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'Fun':return 'Fun '+(e.param!==undefined?e.param:e.params.join(' '));
+      default:return e.nodo;
+    }
+  }
+  function hijosAst(e){
+    switch(e.nodo){
+      case 'Op':return [['izq',e.izq],['der',e.der]];
+      case 'Not':case 'Neg':return [['e',e.e]];
+      case 'If':return [['cond',e.cond],['entonces',e.entonces],['sino',e.sino]];
+      case 'Let':case 'LetRec':return [['valor',e.valor],['cuerpo',e.cuerpo]];
+      case 'Fun':return [['cuerpo',e.cuerpo]];
+      case 'App':return e.args?[['fn',e.fn],...e.args.map((a,i)=>['arg'+(i+1),a])]:[['fn',e.fn],['arg',e.arg]];
+      case 'Cons':return [['cabeza',e.cabeza],['cola',e.cola]];
+      case 'Lista':return e.items.map((x,i)=>['#'+(i+1),x]);
+    }
+    return [];
+  }
+  const nodosAst=e=>1+hijosAst(e).reduce((s,[,h])=>s+nodosAst(h),0);
+  const profAst=e=>1+Math.max(0,...hijosAst(e).map(([,h])=>profAst(h)));
+  /* dibuja un AST; lim = profundidad máxima visible (undefined: todo) */
+  function svgAst(raiz,lim,aria,pref){
+    const N=x=>({e:x,hijos:hijosAst(x)});
+    const mk=(x,et)=>{const o={e:x,et,hs:hijosAst(x).map(([k,h])=>mk(h,k))};return o;};
+    const R=mk(raiz,'');
+    const medir=n=>({w:Math.max(34,etiquetaAst(n.e).length*CW+16),h:26});
+    disponerArbol(R,n=>n.hs,medir,26,40,0,lim);ubicar(R,10,10,40);
+    const todos=cajaArbol(R,[]);
+    const W=R._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+22;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de sintaxis abstracta')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{
+      const x1=n._cx,y1=n._y+n._h,x2=c._cx,y2=c._y;
+      h+=`<path d="M${x1.toFixed(1)} ${y1}L${x2.toFixed(1)} ${y2}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;
+      if(c.et){const lx=x1+(x2-x1)*.5,ly=y1+(y2-y1)*.5+3;h+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" style="font:500 10px var(--f-display);fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">${ESC(c.et)}</text>`;}
+    }));
+    todos.forEach(n=>{
+      const [f,b]=COLORES[claseNodo(n.e)],t=etiquetaAst(n.e);
+      h+=`<g><title>${ESC(mostrarCorto(n.e))}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${f};stroke:${b};stroke-width:1.5"/><text x="${n._cx.toFixed(1)}" y="${n._y+17}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(t)}</text>`;
+      if(n._plegado){const k=n.hs.reduce((s,c)=>s+nodosAst(c.e),0);h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+n._h+14}" text-anchor="middle" style="font:600 10px var(--f-display);fill:var(--muted)">⋯ +${k}</text>`;}
+      h+='</g>';
+    });
+    return h+'</svg>';
+  }
+  function mostrarCorto(e){try{const s=mostrar(e);return s.length>80?s.slice(0,77)+'…':s;}catch(x){return e.nodo;}}
+
+  /* derivación: cada nodo muestra la regla y «e ⇓ v»; visibles(n) decide cuáles se dibujan; estado(n) = 'hecho'|'pend'|'mal' */
+  function textoNodo(n,st){
+    const s=mostrarCorto(n.e);
+    return s+' ⇓ '+(st==='pend'?'?':n.err?'✗':n.v===undefined?'?':mostrarV(n.v));
+  }
+  function svgDeriv(raiz,vis,estado,aria,pref){
+    const medir=n=>({w:Math.max(76,Math.max(textoNodo(n,estado(n)).length*CW+16,n.regla.length*6.4+16)),h:40});
+    const hijosVis=n=>n.hijos.filter(vis);
+    disponerArbol(raiz,hijosVis,medir,12,36,0,undefined);ubicar(raiz,10,10,36);
+    const todos=cajaArbol(raiz,[]);
+    const W=raiz._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+16;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de derivación')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{h+=`<path d="M${c._cx.toFixed(1)} ${c._y}L${n._cx.toFixed(1)} ${n._y+n._h}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;}));
+    todos.forEach(n=>{
+      const st=estado(n),foco=st==='foco',col=st==='mal'?COLORES.mal:st==='pend'?['var(--card)','var(--muted)']:COLORES[n.regla==='E-Op'||n.regla==='E-Not'||n.regla==='E-Neg'?'op':n.regla.startsWith('E-If')?'ctl':'val'];
+      const regla=st==='pend'?'…':n.regla;
+      h+=`<g><title>${ESC(n.e?mostrar(n.e):'')}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${col[0]};stroke:${foco?'var(--accent)':col[1]};stroke-width:${st==='pend'?1.2:foco?3.4:1.8}${st==='pend'?';stroke-dasharray:4 3':''}"/>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+14}" text-anchor="middle" style="font:700 10px var(--f-display);fill:${col[1]};letter-spacing:.04em">${ESC(regla)}</text>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+31}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(textoNodo(n,st))}</text></g>`;
+    });
+    return h+'</svg>';
+  }
+  const EJ=[['if 3 > 2 then 1 + 2 else 1 / 0','if 3 > 2 then 1 + 2 else 1 / 0'],['(1 + 2) * 3','(1 + 2) * 3'],['1 - 2 - 3','1 - 2 - 3'],['1 - 2 * 3 - 4','1 - 2 * 3 - 4'],['false && 1 / 0 == 0 (cortocircuito)','false && 1 / 0 == 0'],['true || 1 / 0 == 0','true || 1 / 0 == 0'],['not (1 < 2) || 3 == 3','not (1 < 2) || 3 == 3'],['- (2 + 3) * 4','- (2 + 3) * 4'],['-7 / 2 y -7 % 3','(-7 / 2) * 10 + -7 % 3'],['10 / (5 - 5): división por cero','10 / (5 - 5)'],['1 + true: error de tipo','1 + true'],['if 1 then 2 else 3: error de tipo','if 1 then 2 else 3'],['let x = 1 in x: llega en el capítulo 4','let x = 1 in x']];
+  const sel=q('#l31-ej');EJ.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e[0];sel.appendChild(o);});
+  let D=null,orden=[],k=0,idx=null,culp=null,msgSint=null;
+  function preparar(){
+    const src=q('#l31-e').value;D=null;msgSint=null;k=0;
+    try{
+      const e=parsear(src);D=derivar(e);
+      const todo=postorden(D),i=todo.findIndex(n=>n.culpable);
+      orden=i>=0?todo.slice(0,i+1):todo;culp=i>=0?todo[i]:null;
+      idx=new Map(orden.map((n,j)=>[n,j]));
+    }catch(x){if(!(x instanceof ErrCeiba))throw x;msgSint=x.message;}
+    pintar();
+  }
+  function contiene(n,meta){ /* ¿meta está en el subárbol de n (o es n)? */
+    return n===meta||n.hijos.some(h=>contiene(h,meta));
+  }
+  function describir(n){
+    const E=mostrar(n.e),V=n.v===undefined?'':String(n.v);
+    switch(n.regla){
+      case 'E-Num':return `<b>E-Num</b> es un axioma (no tiene premisas): un número ya es un valor, así que <code>${ESC(E)} ⇓ ${V}</code>.`;
+      case 'E-Bool':return `<b>E-Bool</b> es un axioma: <code>${ESC(E)}</code> ya es un valor, así que <code>${ESC(E)} ⇓ ${V}</code>.`;
+      case 'E-Op':return n.err?`<b>E-Op</b> no se puede aplicar a <code>${ESC(E)}</code>: las premisas valen, pero la condición lateral <code>δ(${ESC(n.e.op)}, ${n.hijos.map(h=>h.v).join(', ')})</code> no está definida, así que no hay regla que concluya un valor.`:`<b>E-Op</b>: los dos operandos ya valen ${n.hijos.map(h=>'<code>'+h.v+'</code>').join(' y ')}, y la condición lateral es <code>${ESC(n.lado)}</code>. Por eso <code>${ESC(E)} ⇓ ${V}</code>.`;
+      case 'E-Not':case 'E-Neg':return n.err?`<b>${n.regla}</b> no se puede aplicar a <code>${ESC(E)}</code>: el operando no tiene el tipo que la regla pide.`:`<b>${n.regla}</b>: el operando vale <code>${n.hijos[0].v}</code>, así que <code>${ESC(E)} ⇓ ${V}</code>.`;
+      case 'E-IfV':return `<b>E-IfV</b>: la condición dio <code>true</code>, así que solo se evalúa la rama «entonces» (<code>${ESC(mostrar(n.e.entonces))}</code>), que dio <code>${V}</code>. La rama «sino» (<code>${ESC(mostrar(n.e.sino))}</code>) no se evalúa: no está en la derivación.`;
+      case 'E-IfF':return `<b>E-IfF</b>: la condición dio <code>false</code>, así que solo se evalúa la rama «sino» (<code>${ESC(mostrar(n.e.sino))}</code>), que dio <code>${V}</code>. La rama «entonces» (<code>${ESC(mostrar(n.e.entonces))}</code>) no se evalúa.`;
+      case 'E-If':return `<b>E-If</b> no se puede aplicar a <code>${ESC(E)}</code>: la condición no es un booleano, y ni E-IfV ni E-IfF lo permiten.`;
+    }
+    return ESC(n.err||'');
+  }
+  function pintar(){
+    const g=q('#l31-g'),s=q('#l31-out span');
+    if(msgSint){g.innerHTML='';q('#l31-cont').textContent='';s.innerHTML=`<b class="warn">${ESC(msgSint)}</b> Sin árbol no hay derivación.`;
+      ['sig','ant','fin','rei'].forEach(i=>q('#l31-'+i).disabled=true);return;}
+    if(D.err&&!culp){g.innerHTML='';s.innerHTML=ESC(D.err);return;}
+    const N=orden.length,fin=k>=N,ult=k<N?orden[k]:(culp||null),foco=k>0?orden[k-1]:null;
+    const hecho=n=>idx.has(n)&&idx.get(n)<k;
+    const vis=n=>hecho(n)||(ult&&contiene(n,ult));
+    const estado=n=>hecho(n)?(n.err?'mal':n===foco?'foco':'hecho'):'pend';
+    g.innerHTML=svgDeriv(D,vis,estado,'Árbol de derivación parcial: '+k+' de '+N+' reglas aplicadas');
+    q('#l31-cont').textContent=`${k} de ${N} reglas`;
+    q('#l31-sig').disabled=k>=N;q('#l31-fin').disabled=k>=N;q('#l31-ant').disabled=k<=0;q('#l31-rei').disabled=k<=0;
+    let m;
+    if(k===0)m=`Expresión: <code>${ESC(mostrar(D.e))}</code>. La derivación completa tendría ${culp?'al menos ':''}${N} regla${N===1?'':'s'} (una por nodo que se evalúa) y altura ${altura(D)}. Pulsa «Aplicar la siguiente regla»: el primer paso es siempre una hoja.`;
+    else{
+      m=describir(foco);
+      if(fin){
+        if(culp)m+=` <b class="warn">La evaluación se detiene aquí: ${ESC(culp.err)}.</b> No hay árbol de derivación completo, porque ninguna regla permite concluir; los nodos punteados quedaron pendientes.`;
+        else m+=` <b class="ok">Derivación completa:</b> <code>${ESC(mostrar(D.e))} ⇓ ${D.v}</code>, con ${N} reglas y altura ${altura(D)}.`;
+      }
+    }
+    s.innerHTML=m;
+  }
+  q('#l31-sig').addEventListener('click',()=>{if(k<orden.length){k++;pintar();}});
+  q('#l31-ant').addEventListener('click',()=>{if(k>0){k--;pintar();}});
+  q('#l31-fin').addEventListener('click',()=>{k=orden.length;pintar();});
+  q('#l31-rei').addEventListener('click',()=>{k=0;pintar();});
+  q('#l31-e').addEventListener('input',preparar);
+  sel.addEventListener('change',()=>{q('#l31-e').value=EJ[sel.value][1];preparar();});
+  preparar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="03-lab-2"]');
+  const q=s=>raiz.querySelector(s);
+  /* ===== Ceiba: analizador, azúcar, evaluador y dibujo de árboles (se repite en cada laboratorio para que sean autónomos) ===== */
+  const ESC=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  class ErrCeiba extends Error{}
+  const errSint=m=>new ErrCeiba('Error de sintaxis: '+m);
+  const PAL=new Set(['let','rec','in','fun','if','then','else','true','false','not']);
+  const SIMB2=['->','::','==','!=','<=','>=','&&','||'];
+  const SIMB1='+-*/%<>=()[],';
+  /* tabla de operadores binarios: símbolo -> [nivel, asociatividad] ('i' izquierda, 'd' derecha, 'n' ninguna) */
+  const TABLA_CEIBA={'||':[1,'d'],'&&':[2,'d'],'==':[3,'n'],'!=':[3,'n'],'<':[3,'n'],'<=':[3,'n'],'>':[3,'n'],'>=':[3,'n'],'::':[4,'d'],'+':[5,'i'],'-':[5,'i'],'*':[6,'i'],'/':[6,'i'],'%':[6,'i']};
+  const copiaTabla=t=>JSON.parse(JSON.stringify(t));
+
+  /* ---- análisis léxico: fichas con posición; una línea sin sangría fuera de paréntesis genera la ficha virtual «sep» ---- */
+  function lex(src,extra){
+    const multi=[...(extra||[]).filter(s=>s.length>1),...SIMB2].sort((a,b)=>b.length-a.length);
+    const uno=new Set([...SIMB1,...(extra||[]).filter(s=>s.length===1)]);
+    const T=[];let i=0,lin=0,col=0,prof=0,ini=true;
+    const meter=(t,v,n)=>{
+      if(col===0&&!ini&&prof===0&&t!=='eof')T.push({t:'sep',v:'',i});
+      T.push({t,v,i});ini=false;i+=n;col+=n;
+      if(v==='('||v==='[')prof++;if((v===')'||v===']')&&prof>0)prof--;
+    };
+    while(i<src.length){
+      const c=src[i];
+      if(c==='\n'){i++;lin++;col=0;continue;}
+      if(c==='\r'){i++;continue;}
+      if(c===' '||c==='\t'){i++;col++;continue;}
+      if(c==='-'&&src[i+1]==='-'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+      if(/[0-9]/.test(c)){let j=i;while(j<src.length&&/[0-9]/.test(src[j]))j++;meter('num',src.slice(i,j),j-i);continue;}
+      if(/[A-Za-z_]/.test(c)){let j=i;while(j<src.length&&/[A-Za-z0-9_']/.test(src[j]))j++;const w=src.slice(i,j);meter(PAL.has(w)?'kw':'id',w,j-i);continue;}
+      const m=multi.find(s=>src.startsWith(s,i));
+      if(m){meter('sym',m,m.length);continue;}
+      if(uno.has(c)){meter('sym',c,1);continue;}
+      throw errSint(`carácter inesperado «${c}»`);
+    }
+    T.push({t:'eof',v:'',i:src.length});
+    return T;
+  }
+  const descT=t=>t.t==='eof'?'el fin del texto':t.t==='sep'?'una línea nueva sin sangría':'«'+t.v+'»';
+
+  /* ---- análisis sintáctico por descenso recursivo con escalada de precedencia (la tabla es un parámetro) ---- */
+  function analizar(src,tabla,extra){
+    tabla=tabla||TABLA_CEIBA;
+    const ops=Object.keys(tabla).filter(s=>!/^[A-Za-z]/.test(s));
+    const T=lex(src,[...(extra||[]),...ops]);let p=0;
+    const ver=()=>T[p],sig=()=>T[p++];
+    const es=(t,v)=>T[p].t===t&&(v===undefined||T[p].v===v);
+    const esperar=(t,v)=>{if(!es(t,v))throw errSint(`se esperaba «${v}» y llegó ${descT(T[p])}`);return sig();};
+    const nombre=()=>{if(!es('id'))throw errSint(`se esperaba un nombre y llegó ${descT(T[p])}`);return sig().v;};
+    function cabecera(){ // let [rec] nombre {param} =
+      const rec=es('kw','rec')?(sig(),true):false,nom=nombre(),params=[];
+      while(es('id'))params.push(sig().v);
+      esperar('sym','=');return {rec,nom,params};
+    }
+    function expr(){
+      if(es('kw','let')){sig();const h=cabecera(),v=expr();esperar('kw','in');const c=expr();return {nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};}
+      if(es('kw','fun')){sig();const ps=[];while(es('id'))ps.push(sig().v);if(!ps.length)throw errSint(`se esperaba un parámetro después de «fun» y llegó ${descT(ver())}`);esperar('sym','->');return {nodo:'Fun',params:ps,cuerpo:expr()};}
+      if(es('kw','if')){sig();const c=expr();esperar('kw','then');const a=expr();esperar('kw','else');const b=expr();return {nodo:'If',cond:c,entonces:a,sino:b};}
+      return bin(0);
+    }
+    const esOp=t=>t.t==='sym'&&tabla[t.v]!==undefined;
+    function bin(min){
+      let izq=unario();
+      for(;;){
+        const t=ver();if(!esOp(t))break;
+        const [niv,aso]=tabla[t.v];if(niv<min)break;
+        sig();
+        const der=bin(aso==='d'?niv:niv+1);
+        izq={nodo:'Op',op:t.v,izq,der};
+        if(aso==='n'){const s=ver();if(esOp(s)&&tabla[s.v][0]===niv)throw errSint(`«${t.v}» no es asociativo: «a ${t.v} b ${s.v} c» no se puede leer sin paréntesis`);}
+      }
+      return izq;
+    }
+    function unario(){
+      if(es('kw','not')){sig();return {nodo:'Not',e:unario()};}
+      if(es('sym','-')){sig();return {nodo:'Neg',e:unario()};}
+      return aplic();
+    }
+    const empiezaAtomo=t=>t.t==='num'||t.t==='id'||(t.t==='kw'&&(t.v==='true'||t.v==='false'))||(t.t==='sym'&&(t.v==='('||t.v==='['));
+    function aplic(){
+      const f=atomo(),args=[];
+      while(empiezaAtomo(ver()))args.push(atomo());
+      return args.length?{nodo:'App',fn:f,args}:f;
+    }
+    function atomo(){
+      const t=ver();
+      if(t.t==='num'){sig();return {nodo:'Num',n:Number(t.v)};}
+      if(t.t==='kw'&&(t.v==='true'||t.v==='false')){sig();return {nodo:'Bool',b:t.v==='true'};}
+      if(t.t==='id'){sig();return {nodo:'Var',nombre:t.v};}
+      if(t.t==='sym'&&t.v==='('){sig();const e=expr();esperar('sym',')');return e;}
+      if(t.t==='sym'&&t.v==='['){
+        sig();const items=[];
+        if(!es('sym',']')){items.push(expr());while(es('sym',',')){sig();items.push(expr());}}
+        esperar('sym',']');return items.length?{nodo:'Lista',items}:{nodo:'Nil'};
+      }
+      if(t.t==='kw'&&['let','fun','if'].includes(t.v))throw errSint(`«${t.v}» no puede ser un operando suelto: ponlo entre paréntesis, «(${t.v} …)»`);
+      throw errSint(`se esperaba una expresión y llegó ${descT(t)}`);
+    }
+    /* programa: { declaración } expresión; una declaración termina en una línea sin sangría o en el siguiente «let» */
+    function programa(){
+      const decls=[];let final=null;
+      while(es('sep'))sig();
+      while(!es('eof')){
+        if(es('kw','let')){
+          sig();const h=cabecera(),v=expr();
+          if(es('kw','in')){sig();const c=expr();final={nodo:h.rec?'LetRec':'Let',nombre:h.nom,params:h.params,valor:v,cuerpo:c};break;}
+          decls.push({...h,v});
+          if(es('sep')){while(es('sep'))sig();}
+          else if(!es('kw','let')&&!es('eof'))throw errSint(`la declaración de «${h.nom}» debe terminar con una línea nueva sin sangría; llegó ${descT(ver())}`);
+        }else{final=expr();break;}
+      }
+      if(final===null)throw errSint(decls.length?'el programa termina en una declaración: falta la expresión final':'no hay nada que analizar: escribe una expresión');
+      while(es('sep'))sig();
+      if(!es('eof'))throw errSint(`sobra ${descT(ver())} después de la expresión`);
+      return decls.reduceRight((cuerpo,d)=>({nodo:d.rec?'LetRec':'Let',nombre:d.nom,params:d.params,valor:d.v,cuerpo}),final);
+    }
+    return {programa:programa(),fichas:T.filter(t=>t.t!=='eof'&&t.t!=='sep').length};
+  }
+
+  /* ---- azúcar: del árbol de superficie al núcleo (los nombres de nodo son los del curso) ---- */
+  const FUN=(p,c)=>({nodo:'Fun',param:p,cuerpo:c});
+  const curry=(ps,c)=>ps.reduceRight((a,p)=>FUN(p,a),c);
+  function quitarAzucar(e){
+    const q=quitarAzucar;
+    switch(e.nodo){
+      case 'Num':case 'Bool':case 'Var':case 'Nil':return e;
+      case 'Op':
+        if(e.op==='&&')return {nodo:'If',cond:q(e.izq),entonces:q(e.der),sino:{nodo:'Bool',b:false}};
+        if(e.op==='||')return {nodo:'If',cond:q(e.izq),entonces:{nodo:'Bool',b:true},sino:q(e.der)};
+        if(e.op==='::')return {nodo:'Cons',cabeza:q(e.izq),cola:q(e.der)};
+        return {nodo:'Op',op:e.op,izq:q(e.izq),der:q(e.der)};
+      case 'Not':case 'Neg':return {nodo:e.nodo,e:q(e.e)};
+      case 'If':return {nodo:'If',cond:q(e.cond),entonces:q(e.entonces),sino:q(e.sino)};
+      case 'Let':case 'LetRec':return {nodo:e.nodo,nombre:e.nombre,valor:curry(e.params,q(e.valor)),cuerpo:q(e.cuerpo)};
+      case 'Fun':return curry(e.params,q(e.cuerpo));
+      case 'App':return e.args.reduce((f,a)=>({nodo:'App',fn:f,arg:q(a)}),q(e.fn));
+      case 'Lista':return e.items.reduceRight((cola,x)=>({nodo:'Cons',cabeza:q(x),cola}),{nodo:'Nil'});
+    }
+    throw new Error('nodo desconocido '+e.nodo);
+  }
+  const parsear=(src,tabla,extra)=>quitarAzucar(analizar(src,tabla,extra).programa);
+
+  /* ---- mostrar un árbol como texto de Ceiba, con los paréntesis mínimos ---- */
+  function mostrar(e,p,tabla){
+    tabla=tabla||TABLA_CEIBA;p=p||0;
+    const par=(s,nivel)=>nivel<p?'('+s+')':s;
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':{const [n,a]=tabla[e.op]||[5,'i'];return par(mostrar(e.izq,a==='i'?n:n+1,tabla)+' '+e.op+' '+mostrar(e.der,a==='d'?n:n+1,tabla),n);}
+      case 'Cons':return par(mostrar(e.cabeza,5,tabla)+' :: '+mostrar(e.cola,4,tabla),4);
+      case 'Not':return par('not '+mostrar(e.e,200,tabla),100);
+      case 'Neg':return par('-'+mostrar(e.e,200,tabla),100);
+      case 'If':return par('if '+mostrar(e.cond,0,tabla)+' then '+mostrar(e.entonces,0,tabla)+' else '+mostrar(e.sino,0,tabla),0);
+      case 'Let':return par('let '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'LetRec':return par('let rec '+e.nombre+' = '+mostrar(e.valor,0,tabla)+' in '+mostrar(e.cuerpo,0,tabla),0);
+      case 'Fun':return par('fun '+e.param+' -> '+mostrar(e.cuerpo,0,tabla),0);
+      case 'App':return par(mostrar(e.fn,200,tabla)+' '+mostrar(e.arg,201,tabla),200);
+    }
+    return '?';
+  }
+  /* con todos los paréntesis: deja ver cómo agrupó el analizador */
+  function totalmente(e){
+    switch(e.nodo){
+      case 'Num':return String(e.n);
+      case 'Bool':return String(e.b);
+      case 'Var':return e.nombre;
+      case 'Nil':return '[]';
+      case 'Op':return '('+totalmente(e.izq)+' '+e.op+' '+totalmente(e.der)+')';
+      case 'Cons':return '('+totalmente(e.cabeza)+' :: '+totalmente(e.cola)+')';
+      case 'Not':return '(not '+totalmente(e.e)+')';
+      case 'Neg':return '(-'+totalmente(e.e)+')';
+      case 'If':return '(if '+totalmente(e.cond)+' then '+totalmente(e.entonces)+' else '+totalmente(e.sino)+')';
+      case 'Let':return '(let '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'LetRec':return '(let rec '+e.nombre+(e.params&&e.params.length?' '+e.params.join(' '):'')+' = '+totalmente(e.valor)+' in '+totalmente(e.cuerpo)+')';
+      case 'Fun':return '(fun '+(e.param!==undefined?e.param:e.params.join(' '))+' -> '+totalmente(e.cuerpo)+')';
+      case 'App':return '('+totalmente(e.fn)+' '+(e.args?e.args.map(totalmente).join(' '):totalmente(e.arg))+')';
+      case 'Lista':return '['+e.items.map(totalmente).join(', ')+']';
+    }
+    return '?';
+  }
+  /* el término con los constructores del curso, p. ej. Op("-", Num 1, Num 2) */
+  function termino(e){
+    const t=termino;
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var "'+e.nombre+'"';
+      case 'Nil':return 'Nil';
+      case 'Op':return 'Op("'+e.op+'", '+t(e.izq)+', '+t(e.der)+')';
+      case 'Cons':return 'Cons('+t(e.cabeza)+', '+t(e.cola)+')';
+      case 'Not':case 'Neg':return e.nodo+'('+t(e.e)+')';
+      case 'If':return 'If('+t(e.cond)+', '+t(e.entonces)+', '+t(e.sino)+')';
+      case 'Let':case 'LetRec':return e.nodo+'("'+e.nombre+'", '+t(e.valor)+', '+t(e.cuerpo)+')';
+      case 'Fun':return 'Fun("'+(e.param||e.params.join(' '))+'", '+t(e.cuerpo)+')';
+      case 'App':return 'App('+t(e.fn)+', '+t(e.arg)+')';
+    }
+    return '?';
+  }
+
+  /* ---- Ceiba 0.1: valores, δ, evaluar y derivaciones ---- */
+  const tipoDe=v=>typeof v==='number'?'int':'bool';
+  const mostrarV=v=>String(v);
+  const trunc=Math.trunc;
+  function deltaBase(op,v1,v2){
+    const aritm=['+','-','*','/','%','<','<=','>','>='];
+    if(aritm.includes(op)){
+      if(typeof v1!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v1)}`);
+      if(typeof v2!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v2)}`);
+      switch(op){
+        case '+':return v1+v2;case '-':return v1-v2;case '*':return v1*v2;
+        case '/':if(v2===0)throw new ErrCeiba('Error: división por cero');return trunc(v1/v2);
+        case '%':if(v2===0)throw new ErrCeiba('Error: división por cero');return v1-v2*trunc(v1/v2);
+        case '<':return v1<v2;case '<=':return v1<=v2;case '>':return v1>v2;case '>=':return v1>=v2;
+      }
+    }
+    if(op==='=='||op==='!='){
+      if(tipoDe(v1)!==tipoDe(v2))throw new ErrCeiba(`Error de tipo: se esperaba ${tipoDe(v1)} y llegó ${tipoDe(v2)}`);
+      return op==='=='?v1===v2:v1!==v2;
+    }
+    throw new ErrCeiba('Error: operador desconocido '+op);
+  }
+  let delta=deltaBase; /* el laboratorio de operadores nuevos lo reemplaza */
+  function fallaIf(v){if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);}
+  function evaluar(e){
+    switch(e.nodo){
+      case 'Num':return e.n;
+      case 'Bool':return e.b;
+      case 'Op':return delta(e.op,evaluar(e.izq),evaluar(e.der));
+      case 'Not':{const v=evaluar(e.e);if(typeof v!=='boolean')throw new ErrCeiba(`Error de tipo: se esperaba bool y llegó ${tipoDe(v)}`);return !v;}
+      case 'Neg':{const v=evaluar(e.e);if(typeof v!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v)}`);return -v;}
+      case 'If':{const c=evaluar(e.cond);fallaIf(c);return c?evaluar(e.entonces):evaluar(e.sino);}
+      default:throw new ErrCeiba(`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`);
+    }
+  }
+  /* derivación: {regla, e, v, hijos, lado, err, culpable}; si algo falla, el nodo lleva err y no hay valor */
+  function derivar(e){
+    const nodo=(regla,hijos,v,lado)=>({regla,e,v,hijos,lado,err:null});
+    const mal=(regla,hijos,err,culpable)=>({regla,e,v:undefined,hijos,lado:'',err,culpable:!!culpable});
+    const hereda=(regla,hijos)=>{const h=hijos.find(x=>x.err);return h?mal(regla,hijos,h.err,false):null;};
+    switch(e.nodo){
+      case 'Num':return nodo('E-Num',[],e.n);
+      case 'Bool':return nodo('E-Bool',[],e.b);
+      case 'Op':{
+        const a=derivar(e.izq);let r=hereda('E-Op',[a]);if(r)return r;
+        const b=derivar(e.der);r=hereda('E-Op',[a,b]);if(r)return r;
+        try{const v=delta(e.op,a.v,b.v);return nodo('E-Op',[a,b],v,`δ(${e.op}, ${mostrarV(a.v)}, ${mostrarV(b.v)}) = ${mostrarV(v)}`);}
+        catch(x){if(!(x instanceof ErrCeiba))throw x;return mal('E-Op',[a,b],x.message,true);}
+      }
+      case 'Not':case 'Neg':{
+        const a=derivar(e.e);const r=hereda(e.nodo==='Not'?'E-Not':'E-Neg',[a]);if(r)return r;
+        const regla=e.nodo==='Not'?'E-Not':'E-Neg',tipo=e.nodo==='Not'?'boolean':'number';
+        if(typeof a.v!==tipo)return mal(regla,[a],`Error de tipo: se esperaba ${e.nodo==='Not'?'bool':'int'} y llegó ${tipoDe(a.v)}`,true);
+        return nodo(regla,[a],e.nodo==='Not'?!a.v:-a.v);
+      }
+      case 'If':{
+        const c=derivar(e.cond);let r=hereda('E-If',[c]);if(r)return r;
+        if(typeof c.v!=='boolean')return mal('E-If',[c],`Error de tipo: se esperaba bool y llegó ${tipoDe(c.v)}`,true);
+        const regla=c.v?'E-IfV':'E-IfF',rama=derivar(c.v?e.entonces:e.sino);
+        r=hereda(regla,[c,rama]);if(r)return r;
+        return nodo(regla,[c,rama],rama.v);
+      }
+      default:return mal('—',[],`Error: Ceiba 0.1 todavía no tiene «${e.nodo}» (variables, funciones y listas llegan en los capítulos 4 y 5)`,true);
+    }
+  }
+  const postorden=(n,l=[])=>{n.hijos.forEach(h=>postorden(h,l));l.push(n);return l;};
+  const contar=n=>1+n.hijos.reduce((s,h)=>s+contar(h),0);
+  const altura=n=>1+(n.hijos.length?Math.max(...n.hijos.map(altura)):0);
+
+  /* ---- dibujo de árboles en SVG ---- */
+  const CW=7.3; /* ancho de un carácter monoespaciado de 12 px */
+  function disponerArbol(n,hijosDe,medir,gx,gy,prof,lim){
+    const m=medir(n);n._w=m.w;n._h=m.h;n._prof=prof||0;
+    const hs=(lim!==undefined&&n._prof>=lim)?[]:hijosDe(n);
+    n._plegado=hijosDe(n).length>0&&hs.length===0;
+    n._hs=hs;hs.forEach(h=>disponerArbol(h,hijosDe,medir,gx,gy,n._prof+1,lim));
+    const tot=hs.reduce((s,h)=>s+h._sub,0)+gx*Math.max(0,hs.length-1);
+    n._sub=Math.max(n._w,tot);n._tot=tot;n._gx=gx;
+    return n;
+  }
+  function ubicar(n,x0,y0,gy){
+    n._cx=x0+n._sub/2;n._y=y0;
+    let x=x0+(n._sub-n._tot)/2;
+    n._hs.forEach(h=>{ubicar(h,x,y0+n._h+gy,gy);x+=h._sub+n._gx;});
+  }
+  function cajaArbol(n,a){a.push(n);n._hs.forEach(h=>cajaArbol(h,a));return a;}
+
+  const COLORES={ /* clase -> [relleno, borde] con las variables del sitio */
+    val:['var(--c-enl-s)','var(--c-enl)'],op:['var(--c-red-s)','var(--c-red)'],ctl:['var(--c-tra-s)','var(--c-tra)'],
+    nom:['var(--c-fis-s)','var(--c-fis)'],fun:['var(--c-apl-s)','var(--c-apl)'],neutro:['var(--card)','var(--muted)'],mal:['var(--warm-soft)','var(--warm)']};
+  const claseNodo=e=>({Num:'val',Bool:'val',Nil:'val',Var:'nom',Op:'op',Not:'op',Neg:'op',If:'ctl',Let:'nom',LetRec:'nom',Fun:'fun',App:'fun',Cons:'val',Lista:'val'}[e.nodo]||'neutro');
+  function etiquetaAst(e){
+    switch(e.nodo){
+      case 'Num':return 'Num '+e.n;
+      case 'Bool':return 'Bool '+e.b;
+      case 'Var':return 'Var '+e.nombre;
+      case 'Op':return 'Op "'+e.op+'"';
+      case 'Let':return 'Let '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'LetRec':return 'LetRec '+e.nombre+(e.params&&e.params.length?' ('+e.params.join(' ')+')':'');
+      case 'Fun':return 'Fun '+(e.param!==undefined?e.param:e.params.join(' '));
+      default:return e.nodo;
+    }
+  }
+  function hijosAst(e){
+    switch(e.nodo){
+      case 'Op':return [['izq',e.izq],['der',e.der]];
+      case 'Not':case 'Neg':return [['e',e.e]];
+      case 'If':return [['cond',e.cond],['entonces',e.entonces],['sino',e.sino]];
+      case 'Let':case 'LetRec':return [['valor',e.valor],['cuerpo',e.cuerpo]];
+      case 'Fun':return [['cuerpo',e.cuerpo]];
+      case 'App':return e.args?[['fn',e.fn],...e.args.map((a,i)=>['arg'+(i+1),a])]:[['fn',e.fn],['arg',e.arg]];
+      case 'Cons':return [['cabeza',e.cabeza],['cola',e.cola]];
+      case 'Lista':return e.items.map((x,i)=>['#'+(i+1),x]);
+    }
+    return [];
+  }
+  const nodosAst=e=>1+hijosAst(e).reduce((s,[,h])=>s+nodosAst(h),0);
+  const profAst=e=>1+Math.max(0,...hijosAst(e).map(([,h])=>profAst(h)));
+  /* dibuja un AST; lim = profundidad máxima visible (undefined: todo) */
+  function svgAst(raiz,lim,aria,pref){
+    const N=x=>({e:x,hijos:hijosAst(x)});
+    const mk=(x,et)=>{const o={e:x,et,hs:hijosAst(x).map(([k,h])=>mk(h,k))};return o;};
+    const R=mk(raiz,'');
+    const medir=n=>({w:Math.max(34,etiquetaAst(n.e).length*CW+16),h:26});
+    disponerArbol(R,n=>n.hs,medir,26,40,0,lim);ubicar(R,10,10,40);
+    const todos=cajaArbol(R,[]);
+    const W=R._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+22;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de sintaxis abstracta')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{
+      const x1=n._cx,y1=n._y+n._h,x2=c._cx,y2=c._y;
+      h+=`<path d="M${x1.toFixed(1)} ${y1}L${x2.toFixed(1)} ${y2}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;
+      if(c.et){const lx=x1+(x2-x1)*.5,ly=y1+(y2-y1)*.5+3;h+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" style="font:500 10px var(--f-display);fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round">${ESC(c.et)}</text>`;}
+    }));
+    todos.forEach(n=>{
+      const [f,b]=COLORES[claseNodo(n.e)],t=etiquetaAst(n.e);
+      h+=`<g><title>${ESC(mostrarCorto(n.e))}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${f};stroke:${b};stroke-width:1.5"/><text x="${n._cx.toFixed(1)}" y="${n._y+17}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(t)}</text>`;
+      if(n._plegado){const k=n.hs.reduce((s,c)=>s+nodosAst(c.e),0);h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+n._h+14}" text-anchor="middle" style="font:600 10px var(--f-display);fill:var(--muted)">⋯ +${k}</text>`;}
+      h+='</g>';
+    });
+    return h+'</svg>';
+  }
+  function mostrarCorto(e){try{const s=mostrar(e);return s.length>80?s.slice(0,77)+'…':s;}catch(x){return e.nodo;}}
+
+  /* derivación: cada nodo muestra la regla y «e ⇓ v»; visibles(n) decide cuáles se dibujan; estado(n) = 'hecho'|'pend'|'mal' */
+  function textoNodo(n,st){
+    const s=mostrarCorto(n.e);
+    return s+' ⇓ '+(st==='pend'?'?':n.err?'✗':n.v===undefined?'?':mostrarV(n.v));
+  }
+  function svgDeriv(raiz,vis,estado,aria,pref){
+    const medir=n=>({w:Math.max(76,Math.max(textoNodo(n,estado(n)).length*CW+16,n.regla.length*6.4+16)),h:40});
+    const hijosVis=n=>n.hijos.filter(vis);
+    disponerArbol(raiz,hijosVis,medir,12,36,0,undefined);ubicar(raiz,10,10,36);
+    const todos=cajaArbol(raiz,[]);
+    const W=raiz._sub+20,H=Math.max(...todos.map(n=>n._y+n._h))+16;
+    let h=`<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:${W.toFixed(0)}px;max-width:none;height:auto" role="img" aria-label="${ESC(aria||'Árbol de derivación')}">`;
+    todos.forEach(n=>n._hs.forEach(c=>{h+=`<path d="M${c._cx.toFixed(1)} ${c._y}L${n._cx.toFixed(1)} ${n._y+n._h}" style="stroke:var(--muted);stroke-width:1.3;fill:none"/>`;}));
+    todos.forEach(n=>{
+      const st=estado(n),foco=st==='foco',col=st==='mal'?COLORES.mal:st==='pend'?['var(--card)','var(--muted)']:COLORES[n.regla==='E-Op'||n.regla==='E-Not'||n.regla==='E-Neg'?'op':n.regla.startsWith('E-If')?'ctl':'val'];
+      const regla=st==='pend'?'…':n.regla;
+      h+=`<g><title>${ESC(n.e?mostrar(n.e):'')}</title><rect x="${(n._cx-n._w/2).toFixed(1)}" y="${n._y}" width="${n._w.toFixed(1)}" height="${n._h}" rx="7" style="fill:${col[0]};stroke:${foco?'var(--accent)':col[1]};stroke-width:${st==='pend'?1.2:foco?3.4:1.8}${st==='pend'?';stroke-dasharray:4 3':''}"/>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+14}" text-anchor="middle" style="font:700 10px var(--f-display);fill:${col[1]};letter-spacing:.04em">${ESC(regla)}</text>`;
+      h+=`<text x="${n._cx.toFixed(1)}" y="${n._y+31}" text-anchor="middle" style="font:600 12px var(--f-mono);fill:var(--ink)">${ESC(textoNodo(n,st))}</text></g>`;
+    });
+    return h+'</svg>';
+  }
+  const NIV=[[1,'como ||'],[2,'como &&'],[3,'como las comparaciones'],[4,'como ::'],[5,'como + y -'],[6,'como * / %'],[7,'nivel nuevo, sobre * / %']];
+  const PRE=[
+    {n:'Potencia  **',sim:'**',niv:7,aso:'d',res:'int',pal:'n₁ elevado a n₂ (error si n₂ < 0)',cod:"if (b < 0) error('exponente negativo');\nreturn a ** b;",e:'2 ** 3 ** 2',ch:['2 ** 3 ** 2','2 * 3 ** 2','2 ** -1','(2 ** 3) ** 2']},
+    {n:'Módulo no negativo  %%',sim:'%%',niv:6,aso:'i',res:'int',pal:'resto de n₁ entre n₂, siempre en 0 … |n₂|-1',cod:"if (b === 0) error('división por cero');\nconst m = Math.abs(b);\nreturn ((a % m) + m) % m;",e:'-7 %% 3',ch:['-7 %% 3','-7 % 3','7 %% 0','10 %% 4 %% 3']},
+    {n:'Comparador  <=>',sim:'<=>',niv:3,aso:'n',res:'int',pal:'-1, 0 o 1 según n₁ < n₂, n₁ = n₂ o n₁ > n₂',cod:"return a < b ? -1 : a > b ? 1 : 0;",e:'3 <=> 5',ch:['3 <=> 5','5 <=> 5','1 + 2 <=> 4','1 <=> 2 <=> 3']},
+    {n:'Elige uno al azar  <?>',sim:'<?>',niv:5,aso:'i',res:'int',pal:'n₁ o n₂, a la suerte',cod:"return Math.random() < 0.5 ? a : b;",e:'1 <?> 2',ch:['1 <?> 2','10 <?> 20 <?> 30']}
+  ];
+  const sp=q('#l32-pre');PRE.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p.n;sp.appendChild(o);});
+  const sn=q('#l32-niv');NIV.forEach(n=>{const o=document.createElement('option');o.value=n[0];o.textContent='nivel '+n[0]+': '+n[1];sn.appendChild(o);});
+  function cargar(i){
+    const p=PRE[i];q('#l32-sim').value=p.sim;sn.value=p.niv;q('#l32-aso').value=p.aso;q('#l32-res').value=p.res;q('#l32-pal').value=p.pal;q('#l32-cod').value=p.cod;q('#l32-e').value=p.e;
+    const ch=q('#l32-ch');ch.innerHTML='';p.ch.forEach(c=>{const b=document.createElement('button');b.type='button';b.textContent=c;b.addEventListener('click',()=>{q('#l32-e').value=c;pintar();});ch.appendChild(b);});
+    pintar();
+  }
+  const reservados=new Set(['->','=','--','::','&&','||','==','!=','<','<=','>','>=','+','-','*','/','%']);
+  function pintar(){
+    const sim=q('#l32-sim').value.trim(),niv=Number(sn.value),aso=q('#l32-aso').value,res=q('#l32-res').value,pal=q('#l32-pal').value,cod=q('#l32-cod').value,src=q('#l32-e').value;
+    const sal=q('#l32-out span'),g=q('#l32-g');
+    delta=deltaBase;
+    if(!/^[-+*\/%<>=!&|^@~?]{1,3}$/.test(sim)||reservados.has(sim)){
+      q('#l32-reg').innerHTML='';q('#l32-ts').textContent='';g.innerHTML='';
+      sal.innerHTML=`<b class="warn">El símbolo «${ESC(sim)}» no sirve.</b> Usa de 1 a 3 caracteres entre <code>+ - * / % &lt; &gt; = ! &amp; | ^ @ ~ ?</code> y que no sea un operador que Ceiba ya tiene.`;return;
+    }
+    let f;
+    try{f=new Function('a','b','error','"use strict";'+cod);}catch(x){
+      q('#l32-reg').innerHTML='';q('#l32-ts').textContent='';g.innerHTML='';
+      sal.innerHTML=`<b class="warn">Tu caso no es JavaScript válido:</b> ${ESC(x.message)}`;return;
+    }
+    const error=m=>{throw new ErrCeiba('Error: '+m);};
+    const esperado=res==='int'?'number':'boolean';
+    delta=(op,v1,v2)=>{
+      if(op!==sim)return deltaBase(op,v1,v2);
+      if(typeof v1!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v1)}`);
+      if(typeof v2!=='number')throw new ErrCeiba(`Error de tipo: se esperaba int y llegó ${tipoDe(v2)}`);
+      let r;
+      try{r=f(v1,v2,error);}catch(x){if(x instanceof ErrCeiba)throw x;throw new ErrCeiba('Error interno de tu caso: '+x.message);}
+      if(typeof r!==esperado)throw new ErrCeiba(`Error interno de tu caso: devolvió ${typeof r==='undefined'?'nada (¿falta return?)':'un '+typeof r}, y el resultado declarado es ${res}`);
+      return r;
+    };
+    /* regla */
+    const regla=`<div class="l32-fila"><span class="l32-nom">E-Op</span><span class="l32-frac"><span class="l32-p">e₁ ⇓ n₁ &nbsp;&nbsp; e₂ ⇓ n₂ &nbsp;&nbsp; δ(${ESC(sim)}, n₁, n₂) = v</span><span class="l32-c">e₁ ${ESC(sim)} e₂ ⇓ v</span></span></div>
+      <div class="l32-fila"><span><b>δ(${ESC(sim)}, n₁, n₂)</b> = ${ESC(pal||'…')}</span></div>`;
+    q('#l32-reg').innerHTML=regla;
+    q('#l32-ts').textContent=`// en la función delta: una rama más; la regla E-Op no cambia\ncase "${sim}": {\n${cod.split('\n').map(l=>'  '+l).join('\n')}\n}`;
+    /* analizar y derivar */
+    const tabla=copiaTabla(TABLA_CEIBA);tabla[sim]=[niv,aso];
+    let e;
+    try{e=quitarAzucar(analizar(src,tabla).programa);}catch(x){
+      if(!(x instanceof ErrCeiba))throw x;
+      g.innerHTML='';sal.innerHTML=`<b class="warn">${ESC(x.message)}</b>`;return;
+    }
+    const D=derivar(e);
+    g.innerHTML=svgDeriv(D,()=>true,n=>n.err?'mal':'hecho','Derivación de la expresión de prueba');
+    let m=`Con tu operador, <code>${ESC(mostrar(e,0,tabla))}</code> se lee <code>${ESC(totalmente(e))}</code>. `;
+    if(D.err)m+=`<b class="warn">${ESC(D.err)}</b> No hay derivación completa.`;
+    else m+=`Valor: <b class="big">${D.v}</b>, con una derivación de ${contar(D)} reglas y altura ${altura(D)}.`;
+    /* ¿delta sigue siendo una función? */
+    let rara=null;
+    (function ver(n){n.hijos.forEach(ver);if(!rara&&n.regla==='E-Op'&&n.e.op===sim&&!n.err){const a=n.hijos[0].v,b=n.hijos[1].v,vistos=new Set();for(let i=0;i<24;i++){try{vistos.add(delta(sim,a,b));}catch(x){}}if(vistos.size>1)rara=[a,b,[...vistos]];}})(D);
+    if(rara)m+=` <b class="warn">Ojo: δ(${ESC(sim)}, ${rara[0]}, ${rara[1]}) devolvió ${rara[2].join(' y ')} en llamadas distintas.</b> Eso ya no es una función, y la demostración de determinismo usaba que δ lo es: la expresión puede tener más de un valor.`;
+    sal.innerHTML=m;
+  }
+  ['#l32-sim','#l32-pal','#l32-cod','#l32-e'].forEach(s=>q(s).addEventListener('input',pintar));
+  ['#l32-niv','#l32-aso','#l32-res'].forEach(s=>q(s).addEventListener('change',pintar));
+  sp.addEventListener('change',()=>cargar(Number(sp.value)));
+  cargar(0);
+})();
+</script>
+</body>
+</html>
