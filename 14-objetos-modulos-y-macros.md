@@ -255,7 +255,7 @@ end
 - `subir`: si $n \mathrel{R} l$, es decir $n = |l|$, entonces $n + 1 = |(\,) :: l|$, luego $(n + 1) \mathrel{R} ((\,) :: l)$.
 - `leer`: si $n \mathrel{R} l$, entonces `leer n` $= n = |l| =$ `leer l`; los resultados, de tipo `int`, son **iguales**, no solo relacionados.
 
-Ahora, por inducción estructural sobre el cliente $C$ (de primer orden, así que todo subtérmino y toda variable ligada con `let` tiene tipo `t`, `int` o `bool`): cada subtérmino de tipo `t` evalúa, en las dos implementaciones, a valores $x \mathrel{R} y$; cada subtérmino de tipo `int` o `bool` evalúa al mismo valor. Las constantes y los operadores sobre enteros dan lo mismo en ambos lados. Un `crear ()` da valores relacionados por el primer punto; un `subir c` toma, por hipótesis inductiva, $c_1 \mathrel{R} c_2$ y da valores relacionados por el segundo; un `leer c` da enteros iguales por el tercero. Como el cliente no puede mirar dentro de `t` (la interfaz no lo permite), no hay otra manera de construir o consumir un `t`. El valor final de $C$, de tipo `int`, es igual en ambos. $\blacksquare$
+Ahora, por inducción estructural sobre el cliente $C$ (de primer orden, así que todo subtérmino y toda variable ligada con `let` tiene tipo `t`, `int` o `bool`): cada subtérmino de tipo `t` evalúa, en las dos implementaciones, a valores $x \mathrel{R} y$; cada subtérmino de tipo `int` o `bool` evalúa al mismo valor. Las constantes y los operadores sobre enteros dan lo mismo en ambos lados. Un `crear ()` da valores relacionados por el primer punto; un `subir c` toma, por hipótesis inductiva, $c_1 \mathrel{R} c_2$ y da valores relacionados por el segundo; un `leer c` da enteros iguales por el tercero. Como el cliente no puede mirar dentro de `t` (la interfaz no lo permite), no hay otra manera de construir o consumir un `t`. El valor final de $C$, de tipo `int`, es igual en ambos.
 
 ∎
 
@@ -304,7 +304,7 @@ Con higiene, `intercambiar tmp y` funciona aunque el usuario tenga su propia `tm
 
 **Demostración · [Proposición 14.4](https://aaramirez.github.io/lenguajes-de-programacion/14-objetos-modulos-y-macros.html#c14-prop-higiene).** Con higiene, cada ligador de la plantilla $c$ se renombra a un nombre fresco, es decir, que no ocurre en el programa ni en la macro; por tanto ningún nombre libre de los argumentos queda ligado por la plantilla, y la expansión $c[x := a]$ es una sustitución que evita captura. La sustitución que evita captura respeta $=_\alpha$ (es la propiedad de la sustitución del [capítulo 4](https://aaramirez.github.io/lenguajes-de-programacion/04-ligaduras-y-alcance.html), por inducción sobre $c$): si $a =_\alpha a'$, entonces $c[x := a] =_\alpha c[x := a']$. El renombre de un ligador del programa fuera de la macro no toca la plantilla. Se concluye por la congruencia de $=_\alpha$ con los contextos.
 
-Sin higiene basta un contraejemplo: con `macro por_dos e = let n = 2 in n * e`, el programa `let n = 10 in por_dos (n + 1)` se expande a `let n = 10 in let n = 2 in n * (n + 1)`, que vale 6; el programa `let k = 10 in por_dos (k + 1)`, que es el mismo salvo el nombre `k`, vale 22. Son $\alpha$-equivalentes y tienen valores distintos. $\blacksquare$
+Sin higiene basta un contraejemplo: con `macro por_dos e = let n = 2 in n * e`, el programa `let n = 10 in por_dos (n + 1)` se expande a `let n = 10 in let n = 2 in n * (n + 1)`, que vale 6; el programa `let k = 10 in por_dos (k + 1)`, que es el mismo salvo el nombre `k`, vale 22. Son $\alpha$-equivalentes y tienen valores distintos.
 
 ∎
 

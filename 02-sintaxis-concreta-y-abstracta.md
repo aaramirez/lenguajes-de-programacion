@@ -324,7 +324,7 @@ Y un primer teorema, con la demostración por inducción estructural que será e
 
 **Proposición 2.6** (hojas y operadores). En toda expresión formada solo con `Num` y `Op`, el número de hojas es el número de nodos `Op` más uno.
 
-**Demostración · [Proposición 2.6](https://aaramirez.github.io/lenguajes-de-programacion/02-sintaxis-concreta-y-abstracta.html#c2-prop-hojas).** Por inducción estructural sobre $e$. Sea $h(e)$ el número de hojas y $o(e)$ el de nodos `Op`. **Caso base**, $e = \mathrm{Num}\ n$: tiene una hoja y ningún `Op`, y $1 = 0 + 1$. **Caso inductivo**, $e = \mathrm{Op}(\oplus, e_1, e_2)$, con las hipótesis $h(e_1) = o(e_1) + 1$ y $h(e_2) = o(e_2) + 1$. Las hojas de $e$ son las de $e_1$ y las de $e_2$: $h(e) = h(e_1) + h(e_2) = o(e_1) + o(e_2) + 2$. Los `Op` de $e$ son los de los dos hijos más la raíz: $o(e) = o(e_1) + o(e_2) + 1$. Entonces $h(e) = o(e) + 1$. $\blacksquare$
+**Demostración · [Proposición 2.6](https://aaramirez.github.io/lenguajes-de-programacion/02-sintaxis-concreta-y-abstracta.html#c2-prop-hojas).** Por inducción estructural sobre $e$. Sea $h(e)$ el número de hojas y $o(e)$ el de nodos `Op`. **Caso base**, $e = \mathrm{Num}\ n$: tiene una hoja y ningún `Op`, y $1 = 0 + 1$. **Caso inductivo**, $e = \mathrm{Op}(\oplus, e_1, e_2)$, con las hipótesis $h(e_1) = o(e_1) + 1$ y $h(e_2) = o(e_2) + 1$. Las hojas de $e$ son las de $e_1$ y las de $e_2$: $h(e) = h(e_1) + h(e_2) = o(e_1) + o(e_2) + 2$. Los `Op` de $e$ son los de los dos hijos más la raíz: $o(e) = o(e_1) + o(e_2) + 1$. Entonces $h(e) = o(e) + 1$.
 
 ∎
 

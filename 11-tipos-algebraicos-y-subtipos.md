@@ -201,7 +201,7 @@ La función $\mathrm{util}(P, q)$ se calcula por casos sobre el primer patrón d
 
 *Caso 3.* Un valor que encaja con $q = (\_, q_2, \dots)$ empieza con algún constructor $c$ de la firma. Por el caso 2 aplicado a cada $c$, existe un valor sin fila si y solo si existe para algún $c$. La disyunción recorre toda la firma, así que no se pierde ninguno. La medida decrece en cada llamada: $q$ no cambia de tamaño ($\_$ mide 0, igual que los $a$ comodines), pero como la firma está completa, cada constructor $c$ aparece en alguna fila de la primera columna, y esa fila pierde su $c$ al especializar; las demás filas no crecen. Así $s$ baja en 1 como mínimo.
 
-*Caso 4.* Sea $\Sigma$ el conjunto de constructores de la primera columna de $P$, que no cubre la firma: hay un constructor $c_0 \notin \Sigma$. (Si el tipo tiene infinitos valores, como los enteros, la firma nunca está completa.) Una fila de $P$ con constructor en la primera columna no puede encajar con un valor que empiece con $c_0$; solo encajan las filas con comodín, que son las de $D(P)$. Si existe un vector $(v_2, \dots)$ sin fila de $D(P)$ que encaje con $(q_2, \dots)$, entonces $(c_0(\dots), v_2, \dots)$ encaja con $q$ y con ninguna fila de $P$. Recíprocamente, si existe un valor sin fila para $(P, q)$, sus componentes $(v_2, \dots)$ no encajan con ninguna fila de $D(P)$ (si encajaran con una, esa fila, con su comodín, habría encajado con el valor completo) y encajan con $(q_2, \dots)$. La medida decrece: $q$ pierde una columna (que medía 0), y $D(P)$ descarta filas y la primera columna, que solo tenía comodines, así que $s$ no crece y $n$ baja en 1. $\blacksquare$
+*Caso 4.* Sea $\Sigma$ el conjunto de constructores de la primera columna de $P$, que no cubre la firma: hay un constructor $c_0 \notin \Sigma$. (Si el tipo tiene infinitos valores, como los enteros, la firma nunca está completa.) Una fila de $P$ con constructor en la primera columna no puede encajar con un valor que empiece con $c_0$; solo encajan las filas con comodín, que son las de $D(P)$. Si existe un vector $(v_2, \dots)$ sin fila de $D(P)$ que encaje con $(q_2, \dots)$, entonces $(c_0(\dots), v_2, \dots)$ encaja con $q$ y con ninguna fila de $P$. Recíprocamente, si existe un valor sin fila para $(P, q)$, sus componentes $(v_2, \dots)$ no encajan con ninguna fila de $D(P)$ (si encajaran con una, esa fila, con su comodín, habría encajado con el valor completo) y encajan con $(q_2, \dots)$. La medida decrece: $q$ pierde una columna (que medía 0), y $D(P)$ descarta filas y la primera columna, que solo tenía comodines, así que $s$ no crece y $n$ baja en 1.
 
 ∎
 
@@ -343,7 +343,7 @@ Como los valores se construyen por una cantidad finita de constructores, se razo
 **Demostración · [Teorema 11.3](https://aaramirez.github.io/lenguajes-de-programacion/11-tipos-algebraicos-y-subtipos.html#c11-teo-arbol).** Por inducción estructural sobre $t$. Para `Hoja`: $\texttt{tamano} = 0$ y $2^0 - 1 = 0$, así que $0 \le 0$. Para $t = \texttt{Nodo}(l, x, r)$ suponemos, por hipótesis de inducción, que $\texttt{tamano}(l) \le 2^{h_l} - 1$ y $\texttt{tamano}(r) \le 2^{h_r} - 1$, donde $h_l$ y $h_r$ son las alturas. Sea $m = \max(h_l, h_r)$, de modo que $\texttt{altura}(t) = 1 + m$ y $2^{h_l}, 2^{h_r} \le 2^m$. Entonces
 
 $$
-\texttt{tamano}(t) = 1 + \texttt{tamano}(l) + \texttt{tamano}(r) \le 1 + (2^{h_l} - 1) + (2^{h_r} - 1) \le 1 + 2 \cdot 2^m - 2 = 2^{m+1} - 1 = 2^{\texttt{altura}(t)} - 1. \qquad \blacksquare
+\texttt{tamano}(t) = 1 + \texttt{tamano}(l) + \texttt{tamano}(r) \le 1 + (2^{h_l} - 1) + (2^{h_r} - 1) \le 1 + 2 \cdot 2^m - 2 = 2^{m+1} - 1 = 2^{\texttt{altura}(t)} - 1.
 $$
 
 ∎
@@ -413,7 +413,7 @@ El tipo del argumento se invierte (contravariante) y el del resultado se conserv
 
 **Teorema 11.4** (la regla S-Flecha es correcta). Si cada tipo denota el conjunto de sus valores, con $\llbracket A \to B \rrbracket = \{ f \mid \forall v \in \llbracket A \rrbracket.\ f\,v \in \llbracket B \rrbracket \}$, entonces $T_1 <: S_1$ y $S_2 <: T_2$ implican $\llbracket S_1 \to S_2 \rrbracket \subseteq \llbracket T_1 \to T_2 \rrbracket$.
 
-**Demostración · [Teorema 11.4](https://aaramirez.github.io/lenguajes-de-programacion/11-tipos-algebraicos-y-subtipos.html#c11-teo-flecha).** Sea $f \in \llbracket S_1 \to S_2 \rrbracket$ y sea $v \in \llbracket T_1 \rrbracket$. Como $T_1 <: S_1$, $\llbracket T_1 \rrbracket \subseteq \llbracket S_1 \rrbracket$, así que $v \in \llbracket S_1 \rrbracket$. Por la definición de $f$, $f\,v \in \llbracket S_2 \rrbracket$. Como $S_2 <: T_2$, $f\,v \in \llbracket T_2 \rrbracket$. Como $v$ era cualquiera, $f \in \llbracket T_1 \to T_2 \rrbracket$. $\blacksquare$
+**Demostración · [Teorema 11.4](https://aaramirez.github.io/lenguajes-de-programacion/11-tipos-algebraicos-y-subtipos.html#c11-teo-flecha).** Sea $f \in \llbracket S_1 \to S_2 \rrbracket$ y sea $v \in \llbracket T_1 \rrbracket$. Como $T_1 <: S_1$, $\llbracket T_1 \rrbracket \subseteq \llbracket S_1 \rrbracket$, así que $v \in \llbracket S_1 \rrbracket$. Por la definición de $f$, $f\,v \in \llbracket S_2 \rrbracket$. Como $S_2 <: T_2$, $f\,v \in \llbracket T_2 \rrbracket$. Como $v$ era cualquiera, $f \in \llbracket T_1 \to T_2 \rrbracket$.
 
 ∎
 

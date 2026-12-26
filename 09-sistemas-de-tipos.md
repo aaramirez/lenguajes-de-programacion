@@ -265,19 +265,19 @@ Un contexto $\Gamma$ es una función de variables a tipos con dominio finito. Es
 8. $e = \mathsf{nil}[\tau']$ implica $\tau = \tau'\ \mathsf{list}$; $e = e_1 :: e_2$ implica $\tau = \tau'\ \mathsf{list}$ con $\Gamma \vdash e_1 : \tau'$ y $\Gamma \vdash e_2 : \tau'\ \mathsf{list}$.
 9. $e = \mathtt{cabeza}\ e_1$ implica $\Gamma \vdash e_1 : \tau\ \mathsf{list}$; $e = \mathtt{cola}\ e_1$ implica $\tau = \tau'\ \mathsf{list}$ y $\Gamma \vdash e_1 : \tau'\ \mathsf{list}$; $e = \mathtt{es\_vacia}\ e_1$ implica $\tau = \mathsf{bool}$ y $\Gamma \vdash e_1 : \tau'\ \mathsf{list}$ para algún $\tau'$.
 
-**Demostración · [Lema 9.2](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-lema-inversion).** Para cada forma sintáctica hay una sola regla de tipado cuya conclusión tiene esa forma (salvo $\mathsf{error}$, que se excluye). La última regla de cualquier derivación de $\Gamma \vdash e : \tau$ es por tanto esa regla, y sus premisas y su conclusión son exactamente lo que dice el enunciado. $\blacksquare$
+**Demostración · [Lema 9.2](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-lema-inversion).** Para cada forma sintáctica hay una sola regla de tipado cuya conclusión tiene esa forma (salvo $\mathsf{error}$, que se excluye). La última regla de cualquier derivación de $\Gamma \vdash e : \tau$ es por tanto esa regla, y sus premisas y su conclusión son exactamente lo que dice el enunciado.
 
 ∎
 
 **Lema 9.3** (formas canónicas). Si $v$ es un valor y $\Gamma \vdash v : \tau$, entonces: si $\tau = \mathsf{int}$, $v$ es un número $n$; si $\tau = \mathsf{bool}$, $v$ es $\mathsf{true}$ o $\mathsf{false}$; si $\tau = \tau_1 \to \tau_2$, $v = \mathbf{fun}\ (x : \tau_1) \to e$ para algún $x$ y $e$; si $\tau = \tau'\ \mathsf{list}$, $v = \mathsf{nil}[\tau']$ o $v = v_1 :: v_2$.
 
-**Demostración · [Lema 9.3](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-lema-canonicas).** Los valores son $n$, $b$, una función, $\mathsf{nil}[\tau']$ o $v_1 :: v_2$. Por el lema de inversión, $n$ solo tiene tipo $\mathsf{int}$, $b$ solo $\mathsf{bool}$, una función $\mathbf{fun}\ (x : \tau_1) \to e$ solo tipos de la forma $\tau_1 \to \tau_2$, y $\mathsf{nil}[\tau']$ y $v_1 :: v_2$ solo tipos de la forma $\tau'\ \mathsf{list}$. Leído al revés, es el enunciado. $\blacksquare$
+**Demostración · [Lema 9.3](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-lema-canonicas).** Los valores son $n$, $b$, una función, $\mathsf{nil}[\tau']$ o $v_1 :: v_2$. Por el lema de inversión, $n$ solo tiene tipo $\mathsf{int}$, $b$ solo $\mathsf{bool}$, una función $\mathbf{fun}\ (x : \tau_1) \to e$ solo tipos de la forma $\tau_1 \to \tau_2$, y $\mathsf{nil}[\tau']$ y $v_1 :: v_2$ solo tipos de la forma $\tau'\ \mathsf{list}$. Leído al revés, es el enunciado.
 
 ∎
 
 **Lema 9.4** (debilitamiento). Si $\Gamma \vdash e : \tau$ y $\Gamma \subseteq \Gamma'$, entonces $\Gamma' \vdash e : \tau$.
 
-**Demostración · [Lema 9.4](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-lema-debil).** Por inducción sobre la derivación. En `T-Var`, $\Gamma'$ da a $x$ el mismo tipo que $\Gamma$. En las reglas sin ligadores se aplica la hipótesis de inducción a cada premisa, con el mismo $\Gamma'$, y se rearma con la misma regla. En las reglas con ligadores, si $\Gamma \subseteq \Gamma'$ entonces $\Gamma, x : \tau_1 \subseteq \Gamma', x : \tau_1$ (y lo mismo con $f$ y $x$): se aplica la hipótesis con ese contexto y se rearma. $\blacksquare$
+**Demostración · [Lema 9.4](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-lema-debil).** Por inducción sobre la derivación. En `T-Var`, $\Gamma'$ da a $x$ el mismo tipo que $\Gamma$. En las reglas sin ligadores se aplica la hipótesis de inducción a cada premisa, con el mismo $\Gamma'$, y se rearma con la misma regla. En las reglas con ligadores, si $\Gamma \subseteq \Gamma'$ entonces $\Gamma, x : \tau_1 \subseteq \Gamma', x : \tau_1$ (y lo mismo con $f$ y $x$): se aplica la hipótesis con ese contexto y se rearma.
 
 ∎
 
@@ -293,7 +293,7 @@ Un contexto $\Gamma$ es una función de variables a tipos con dominio finito. Es
 
 *`T-LetRec`.* Igual que `T-Let`, con los ligadores $f$ y $y$: cada uno que coincida con $x$ tapa la sustitución, y los demás se permutan con $x : \sigma$.
 
-*El resto.* En `T-Num`, `T-Bool` y `T-Nil` no hay nada que sustituir. En `T-Op`, `T-If`, `T-App`, `T-Cons`, `T-Cabeza`, `T-Cola` y `T-EsVacia` se aplica la hipótesis de inducción a cada premisa, que usan el mismo contexto $\Gamma, x : \sigma$, y se rearma con la misma regla. $\blacksquare$
+*El resto.* En `T-Num`, `T-Bool` y `T-Nil` no hay nada que sustituir. En `T-Op`, `T-If`, `T-App`, `T-Cons`, `T-Cabeza`, `T-Cola` y `T-EsVacia` se aplica la hipótesis de inducción a cada premisa, que usan el mismo contexto $\Gamma, x : \sigma$, y se rearma con la misma regla.
 
 ∎
 
@@ -321,7 +321,7 @@ Con estos cuatro lemas se demuestran los teoremas. Para el progreso, la observac
 
 *`T-Cabeza`, `T-Cola`, `T-EsVacia`.* La que se evalúa es $e_1$ con $\varnothing \vdash e_1 : \tau\ \mathsf{list}$. Si es un valor, es $\mathsf{nil}[\tau]$ o $v_1 :: v_2$ (formas canónicas), y la regla correspondiente de listas aplica; para `cabeza nil` y `cola nil` la que aplica da $\mathsf{error}$.
 
-*`T-Error`.* $e = \mathsf{error}$. $\blacksquare$
+*`T-Error`.* $e = \mathsf{error}$.
 
 ∎
 
@@ -345,13 +345,13 @@ Con estos cuatro lemas se demuestran los teoremas. Para el progreso, la observac
 
 *`P-Cabeza`, `P-Cola`.* Por inversión, $\varnothing \vdash v_1 :: v_2 : \tau'\ \mathsf{list}$ da $\varnothing \vdash v_1 : \tau'$ y $\varnothing \vdash v_2 : \tau'\ \mathsf{list}$, que son los tipos de `cabeza` y de `cola`. En `P-Cabeza` con $\tau = \tau'$ y en `P-Cola` con $\tau = \tau'\ \mathsf{list}$.
 
-*`P-EsVacia`.* El resultado es un booleano, y el tipo de `es_vacia` es $\mathsf{bool}$. $\blacksquare$
+*`P-EsVacia`.* El resultado es un booleano, y el tipo de `es_vacia` es $\mathsf{bool}$.
 
 ∎
 
 **Corolario 9.8** (seguridad de tipos). Si $\varnothing \vdash e : \tau$ y $e \to^* e'$, entonces $e'$ no está atascado.
 
-**Demostración · [Corolario 9.8](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-cor-seguridad).** Se demuestra, por inducción sobre el número de pasos de $e \to^* e'$, la afirmación «$e'$ tiene tipo $\tau$ y no está atascado». Con cero pasos, $e' = e$: tiene tipo $\tau$ por hipótesis, y el progreso da que es un valor, $\mathsf{error}$ o da un paso, es decir, no está atascado. Si $e \to^* e'' \to e'$, la hipótesis de inducción dice que $\varnothing \vdash e'' : \tau$. La preservación aplicada al paso $e'' \to e'$ da $\varnothing \vdash e' : \tau$, y el progreso aplicado a $e'$ da que no está atascado. $\blacksquare$
+**Demostración · [Corolario 9.8](https://aaramirez.github.io/lenguajes-de-programacion/09-sistemas-de-tipos.html#c9-cor-seguridad).** Se demuestra, por inducción sobre el número de pasos de $e \to^* e'$, la afirmación «$e'$ tiene tipo $\tau$ y no está atascado». Con cero pasos, $e' = e$: tiene tipo $\tau$ por hipótesis, y el progreso da que es un valor, $\mathsf{error}$ o da un paso, es decir, no está atascado. Si $e \to^* e'' \to e'$, la hipótesis de inducción dice que $\varnothing \vdash e'' : \tau$. La preservación aplicada al paso $e'' \to e'$ da $\varnothing \vdash e' : \tau$, y el progreso aplicado a $e'$ da que no está atascado.
 
 ∎
 

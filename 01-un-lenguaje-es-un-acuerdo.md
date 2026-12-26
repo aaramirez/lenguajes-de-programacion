@@ -43,7 +43,7 @@ La semántica por recursión estructural invita a demostrar propiedades por **in
 
 **Proposición 1.3** (el tamaño de toda expresión es impar). Para toda expresión $e$ de la gramática anterior, $\mathsf{tam}(e)$ es impar.
 
-**Demostración · [Proposición 1.3](https://aaramirez.github.io/lenguajes-de-programacion/01-un-lenguaje-es-un-acuerdo.html#c1-tam-impar).** Por inducción estructural sobre $e$. Si $e = n$, entonces $\mathsf{tam}(e) = 1$, que es impar. Si $e = e_1 \circ e_2$, la hipótesis inductiva dice que $\mathsf{tam}(e_1) = 2a + 1$ y $\mathsf{tam}(e_2) = 2b + 1$ para algunos enteros $a$ y $b$. Entonces $\mathsf{tam}(e) = (2a + 1) + (2b + 1) + 1 = 2(a + b + 1) + 1$, que es impar. $\blacksquare$
+**Demostración · [Proposición 1.3](https://aaramirez.github.io/lenguajes-de-programacion/01-un-lenguaje-es-un-acuerdo.html#c1-tam-impar).** Por inducción estructural sobre $e$. Si $e = n$, entonces $\mathsf{tam}(e) = 1$, que es impar. Si $e = e_1 \circ e_2$, la hipótesis inductiva dice que $\mathsf{tam}(e_1) = 2a + 1$ y $\mathsf{tam}(e_2) = 2b + 1$ para algunos enteros $a$ y $b$. Entonces $\mathsf{tam}(e) = (2a + 1) + (2b + 1) + 1 = 2(a + b + 1) + 1$, que es impar.
 
 ∎
 

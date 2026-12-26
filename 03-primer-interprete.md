@@ -64,7 +64,7 @@ Dos propiedades de esta definición importan para lo que sigue. Primera: `evalua
 
 **Proposición 3.2** (terminación del evaluador). Para toda expresión $e$ de Ceiba 0.1, `evaluar(e)` termina: devuelve un valor o lanza una excepción, y hace en total a lo sumo una llamada por nodo de $e$.
 
-**Demostración · [Proposición 3.2](https://aaramirez.github.io/lenguajes-de-programacion/03-primer-interprete.html#c3-prop-terminacion).** Por inducción estructural sobre $e$, con $|e|$ el número de nodos (la función `tamano` del capítulo anterior). Si $e$ es `Num` o `Bool`, la función responde sin llamadas recursivas: una llamada, y $|e| = 1$. Si $e$ tiene hijos $e_1$ (y $e_2$, $e_3$ si los hay), `evaluar(e)` llama a `evaluar` solo sobre los hijos que necesita, a lo sumo uno por hijo, y después llama a `delta`, `entero` o `booleano`, que no son recursivas y terminan. Por hipótesis de inducción cada llamada sobre $e_i$ termina con a lo sumo $|e_i|$ llamadas, y la excepción de una llamada interrumpe todo sin más trabajo. El total es a lo sumo $1 + \sum |e_i| = |e|$. $\blacksquare$
+**Demostración · [Proposición 3.2](https://aaramirez.github.io/lenguajes-de-programacion/03-primer-interprete.html#c3-prop-terminacion).** Por inducción estructural sobre $e$, con $|e|$ el número de nodos (la función `tamano` del capítulo anterior). Si $e$ es `Num` o `Bool`, la función responde sin llamadas recursivas: una llamada, y $|e| = 1$. Si $e$ tiene hijos $e_1$ (y $e_2$, $e_3$ si los hay), `evaluar(e)` llama a `evaluar` solo sobre los hijos que necesita, a lo sumo uno por hijo, y después llama a `delta`, `entero` o `booleano`, que no son recursivas y terminan. Por hipótesis de inducción cada llamada sobre $e_i$ termina con a lo sumo $|e_i|$ llamadas, y la excepción de una llamada interrumpe todo sin más trabajo. El total es a lo sumo $1 + \sum |e_i| = |e|$.
 
 ∎
 
@@ -324,7 +324,7 @@ El primer paso es un **lema de inversión** (*inversion lemma*). Dice, para cada
 5. Si $e = \mathrm{Neg}\ e_1$, entonces $e_1 \Downarrow n$ para algún $n$, y $v = -n$.
 6. Si $e = \mathrm{If}(e_1, e_2, e_3)$, entonces $e_1 \Downarrow \mathsf{true}$ y $e_2 \Downarrow v$, o bien $e_1 \Downarrow \mathsf{false}$ y $e_3 \Downarrow v$.
 
-**Demostración · [Lema 3.5](https://aaramirez.github.io/lenguajes-de-programacion/03-primer-interprete.html#c3-lema-inversion).** Una derivación de $e \Downarrow v$ termina en una regla cuya conclusión tiene la forma de $e$. Mirando la definición, cada forma de expresión es la conclusión de exactamente una regla, salvo `If`, que lo es de dos: `Num` solo de `E-Num`, `Bool` de `E-Bool`, `Op` de `E-Op`, `Not` de `E-Not`, `Neg` de `E-Neg`, e `If` de `E-IfV` y `E-IfF`. Entonces la última regla es la única posible (o una de las dos, en `If`), y sus premisas son exactamente lo que se afirma en cada punto. $\blacksquare$
+**Demostración · [Lema 3.5](https://aaramirez.github.io/lenguajes-de-programacion/03-primer-interprete.html#c3-lema-inversion).** Una derivación de $e \Downarrow v$ termina en una regla cuya conclusión tiene la forma de $e$. Mirando la definición, cada forma de expresión es la conclusión de exactamente una regla, salvo `If`, que lo es de dos: `Num` solo de `E-Num`, `Bool` de `E-Bool`, `Op` de `E-Op`, `Not` de `E-Not`, `Neg` de `E-Neg`, e `If` de `E-IfV` y `E-IfF`. Entonces la última regla es la única posible (o una de las dos, en `If`), y sus premisas son exactamente lo que se afirma en cada punto.
 
 ∎
 
@@ -351,7 +351,7 @@ El lema parece trivial, y no lo es: usa que las reglas son **dirigidas por la si
 - La primera usó `E-IfV` y la segunda `E-IfF`: entonces $e_1 \Downarrow \mathsf{true}$ y $e_1 \Downarrow \mathsf{false}$. Por $P(e_1)$, $\mathsf{true} = \mathsf{false}$, que es **falso**. Este caso es imposible: las dos derivaciones no pueden diferir en la regla, y no hay nada más que probar.
 - La primera usó `E-IfF` y la segunda `E-IfV`: igual que la anterior.
 
-En todos los casos posibles $v_1 = v_2$. Como los seis constructores están cubiertos, $P(e)$ vale para toda expresión $e$. $\blacksquare$
+En todos los casos posibles $v_1 = v_2$. Como los seis constructores están cubiertos, $P(e)$ vale para toda expresión $e$.
 
 ∎
 
@@ -365,7 +365,7 @@ Falta un último paso para cerrar el círculo: que lo que se demostró sobre las
 
 **Teorema 3.7** (adecuación del evaluador). Para toda expresión $e$ y todo valor $v$ (con enteros dentro del rango exacto de `number`), `evaluar(e)` devuelve $v$ si y solo si $e \Downarrow v$. En particular, `evaluar(e)` lanza una excepción si y solo si no existe $v$ con $e \Downarrow v$.
 
-**Demostración · [Teorema 3.7](https://aaramirez.github.io/lenguajes-de-programacion/03-primer-interprete.html#c3-teo-adecuacion).** Por inducción estructural sobre $e$, en las dos direcciones a la vez. Caso `Num n`: `evaluar` devuelve $n$, y `E-Num` da $\mathrm{Num}\ n \Downarrow n$; por inversión (1), es el único valor. `Bool` es igual. Caso `Op`$(\oplus, e_1, e_2)$: `evaluar(e)` evalúa `evaluar(e1)` y `evaluar(e2)`, y devuelve $v$ si y solo si las dos devuelven valores $v_1$ y $v_2$ y `delta` devuelve $v$ con ellos. Por hipótesis de inducción, esto ocurre si y solo si $e_1 \Downarrow v_1$ y $e_2 \Downarrow v_2$, y por la definición de `delta`, si y solo si $\delta(\oplus, v_1, v_2) = v$. Por `E-Op` y por inversión (3), es lo mismo que $e \Downarrow v$. `Not` y `Neg` son análogos. Caso `If`$(e_1, e_2, e_3)$: `evaluar(e)` devuelve $v$ si y solo si `evaluar(e1)` devuelve `true` y `evaluar(e2)` devuelve $v$, o `evaluar(e1)` devuelve `false` y `evaluar(e3)` devuelve $v$. Por hipótesis de inducción y por inversión (6), es lo mismo que $e \Downarrow v$. La segunda afirmación sale de la primera y de la proposición de terminación: `evaluar` termina, y si no devuelve ningún valor es que lanzó una excepción. $\blacksquare$
+**Demostración · [Teorema 3.7](https://aaramirez.github.io/lenguajes-de-programacion/03-primer-interprete.html#c3-teo-adecuacion).** Por inducción estructural sobre $e$, en las dos direcciones a la vez. Caso `Num n`: `evaluar` devuelve $n$, y `E-Num` da $\mathrm{Num}\ n \Downarrow n$; por inversión (1), es el único valor. `Bool` es igual. Caso `Op`$(\oplus, e_1, e_2)$: `evaluar(e)` evalúa `evaluar(e1)` y `evaluar(e2)`, y devuelve $v$ si y solo si las dos devuelven valores $v_1$ y $v_2$ y `delta` devuelve $v$ con ellos. Por hipótesis de inducción, esto ocurre si y solo si $e_1 \Downarrow v_1$ y $e_2 \Downarrow v_2$, y por la definición de `delta`, si y solo si $\delta(\oplus, v_1, v_2) = v$. Por `E-Op` y por inversión (3), es lo mismo que $e \Downarrow v$. `Not` y `Neg` son análogos. Caso `If`$(e_1, e_2, e_3)$: `evaluar(e)` devuelve $v$ si y solo si `evaluar(e1)` devuelve `true` y `evaluar(e2)` devuelve $v$, o `evaluar(e1)` devuelve `false` y `evaluar(e3)` devuelve $v$. Por hipótesis de inducción y por inversión (6), es lo mismo que $e \Downarrow v$. La segunda afirmación sale de la primera y de la proposición de terminación: `evaluar` termina, y si no devuelve ningún valor es que lanzó una excepción.
 
 ∎
 

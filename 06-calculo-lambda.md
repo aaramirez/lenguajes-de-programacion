@@ -285,7 +285,7 @@ $$
 
 **Teorema 6.9** (del punto fijo). Para todo término $F$ existe un término $X$ tal que $X =_\beta F\,X$. En concreto, $X = Y\,F$.
 
-**Demostración · [Teorema 6.9](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-teo-ptofijo).** Sea $W = (\lambda x.\,F\,(x\,x))\,(\lambda x.\,F\,(x\,x))$. Por `Beta` con $f := F$, $Y\,F \to_\beta W$. Por `Beta` otra vez, con $x := \lambda x.\,F\,(x\,x)$, se obtiene $W \to_\beta F\,((\lambda x.\,F\,(x\,x))\,(\lambda x.\,F\,(x\,x))) = F\,W$. Entonces $Y\,F \to_\beta W \to_\beta F\,W$. Por otro lado $Y\,F \to_\beta W$ implica $F\,(Y\,F) \to_\beta F\,W$ por `App-D`. Los dos extremos, $Y\,F$ y $F\,(Y\,F)$, llegan a $F\,W$, así que $Y\,F =_\beta F\,(Y\,F)$. $\blacksquare$
+**Demostración · [Teorema 6.9](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-teo-ptofijo).** Sea $W = (\lambda x.\,F\,(x\,x))\,(\lambda x.\,F\,(x\,x))$. Por `Beta` con $f := F$, $Y\,F \to_\beta W$. Por `Beta` otra vez, con $x := \lambda x.\,F\,(x\,x)$, se obtiene $W \to_\beta F\,((\lambda x.\,F\,(x\,x))\,(\lambda x.\,F\,(x\,x))) = F\,W$. Entonces $Y\,F \to_\beta W \to_\beta F\,W$. Por otro lado $Y\,F \to_\beta W$ implica $F\,(Y\,F) \to_\beta F\,W$ por `App-D`. Los dos extremos, $Y\,F$ y $F\,(Y\,F)$, llegan a $F\,W$, así que $Y\,F =_\beta F\,(Y\,F)$.
 
 ∎
 
@@ -352,7 +352,7 @@ Una propiedad así se llama **confluencia** (*confluence*) o propiedad del diama
 
 **Corolario 6.11** (unicidad de la forma normal y consistencia). (a) Si $M \to_\beta^* N_1$ y $M \to_\beta^* N_2$ con $N_1$ y $N_2$ formas normales, entonces $N_1 =_\alpha N_2$. (b) $\textsf{true} \neq_\beta \textsf{false}$.
 
-**Demostración · [Corolario 6.11](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-cor-unica).** (a) Por el teorema existe $P$ al que llegan los dos. Como $N_1$ no tiene redexes, $N_1 \to_\beta^* P$ solo puede ser la secuencia vacía: $P = N_1$. Igual, $P = N_2$. (b) Si $\textsf{true} =_\beta \textsf{false}$, por el teorema aplicado a la equivalencia (ejercicio 7) tendrían un reducto común. Pero las dos son formas normales distintas, y por (a) eso es imposible. $\blacksquare$
+**Demostración · [Corolario 6.11](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-cor-unica).** (a) Por el teorema existe $P$ al que llegan los dos. Como $N_1$ no tiene redexes, $N_1 \to_\beta^* P$ solo puede ser la secuencia vacía: $P = N_1$. Igual, $P = N_2$. (b) Si $\textsf{true} =_\beta \textsf{false}$, por el teorema aplicado a la equivalencia (ejercicio 7) tendrían un reducto común. Pero las dos son formas normales distintas, y por (a) eso es imposible.
 
 ∎
 
@@ -380,7 +380,7 @@ El plan de la demostración tiene tres etapas y cada una tiene su lema (la figur
 
 **Lema 6.13** (reflexividad y variables libres). (a) Para todo $M$, $M \Rightarrow M$. (b) Si $M \Rightarrow M'$, entonces $\mathrm{FV}(M') \subseteq \mathrm{FV}(M)$.
 
-**Demostración · [Lema 6.13](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-refl).** (a) Por inducción en $M$: $x \Rightarrow x$ por `Var`; $\lambda x.\,M \Rightarrow \lambda x.\,M$ por `Abs` con la hipótesis; $M\,N \Rightarrow M\,N$ por `App`. (b) Por inducción en la derivación. Para `Var`, `Abs` y `App` es inmediato. Para `Beta-par`, $\mathrm{FV}(M'[x := N']) \subseteq (\mathrm{FV}(M') \setminus \{x\}) \cup \mathrm{FV}(N') \subseteq (\mathrm{FV}(M) \setminus \{x\}) \cup \mathrm{FV}(N) = \mathrm{FV}((\lambda x.\,M)\,N)$. $\blacksquare$
+**Demostración · [Lema 6.13](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-refl).** (a) Por inducción en $M$: $x \Rightarrow x$ por `Var`; $\lambda x.\,M \Rightarrow \lambda x.\,M$ por `Abs` con la hipótesis; $M\,N \Rightarrow M\,N$ por `App`. (b) Por inducción en la derivación. Para `Var`, `Abs` y `App` es inmediato. Para `Beta-par`, $\mathrm{FV}(M'[x := N']) \subseteq (\mathrm{FV}(M') \setminus \{x\}) \cup \mathrm{FV}(N') \subseteq (\mathrm{FV}(M) \setminus \{x\}) \cup \mathrm{FV}(N) = \mathrm{FV}((\lambda x.\,M)\,N)$.
 
 ∎
 
@@ -388,7 +388,7 @@ El plan de la demostración tiene tres etapas y cada una tiene su lema (la figur
 
 **Demostración · [Lema 6.14](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-inclusion).** Primera parte, por inducción en la derivación de $M \to_\beta N$. `Beta`: $(\lambda x.\,M)\,N \to_\beta M[x := N]$ es un caso de `Beta-par` con $M \Rightarrow M$ y $N \Rightarrow N$ (lema [Lema 6.13](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-refl)). `Abs`: de $M \Rightarrow M'$ sale $\lambda x.\,M \Rightarrow \lambda x.\,M'$. `App-I` y `App-D`: por `App` y la reflexividad del otro lado.
 
-Segunda parte, por inducción en la derivación de $M \Rightarrow N$. `Var` se cumple con cero pasos. Para `Abs` y `App` se juntan los pasos de las hipótesis dentro del contexto, lo que permiten las reglas `Abs`, `App-I` y `App-D`. Para `Beta-par`, de $M \to_\beta^* M'$ y $N \to_\beta^* N'$ se tiene $(\lambda x.\,M)\,N \to_\beta^* (\lambda x.\,M')\,N' \to_\beta M'[x := N']$. Entonces $\to_\beta \subseteq \Rightarrow \subseteq \to_\beta^*$, y al cerrar por transitividad, $\to_\beta^* = \Rightarrow^*$. $\blacksquare$
+Segunda parte, por inducción en la derivación de $M \Rightarrow N$. `Var` se cumple con cero pasos. Para `Abs` y `App` se juntan los pasos de las hipótesis dentro del contexto, lo que permiten las reglas `Abs`, `App-I` y `App-D`. Para `Beta-par`, de $M \to_\beta^* M'$ y $N \to_\beta^* N'$ se tiene $(\lambda x.\,M)\,N \to_\beta^* (\lambda x.\,M')\,N' \to_\beta M'[x := N']$. Entonces $\to_\beta \subseteq \Rightarrow \subseteq \to_\beta^*$, y al cerrar por transitividad, $\to_\beta^* = \Rightarrow^*$.
 
 ∎
 
@@ -400,7 +400,7 @@ $$
 M[x := N][y := L] = M[y := L][x := N[y := L]].
 $$
 
-**Demostración · [Lema 6.15](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-sust-sint).** Por inducción en $M$ (con la convención de las variables: una variable ligada es distinta de $x$, de $y$ y de las libres de $N$ y $L$). Si $M = x$: el lado izquierdo es $N[y := L]$ y el derecho, $x[x := N[y := L]] = N[y := L]$. Si $M = y$: el izquierdo es $y[y := L] = L$; el derecho, $L[x := N[y := L]] = L$, porque $x \notin \mathrm{FV}(L)$. Si $M = z$ distinta de las dos, ambos lados son $z$. Si $M = M_1\,M_2$, se aplica la hipótesis a cada parte. Si $M = \lambda z.\,P$, ambos lados son $\lambda z.\,(\cdots)$ con la hipótesis sobre $P$. $\blacksquare$
+**Demostración · [Lema 6.15](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-sust-sint).** Por inducción en $M$ (con la convención de las variables: una variable ligada es distinta de $x$, de $y$ y de las libres de $N$ y $L$). Si $M = x$: el lado izquierdo es $N[y := L]$ y el derecho, $x[x := N[y := L]] = N[y := L]$. Si $M = y$: el izquierdo es $y[y := L] = L$; el derecho, $L[x := N[y := L]] = L$, porque $x \notin \mathrm{FV}(L)$. Si $M = z$ distinta de las dos, ambos lados son $z$. Si $M = M_1\,M_2$, se aplica la hipótesis a cada parte. Si $M = \lambda z.\,P$, ambos lados son $\lambda z.\,(\cdots)$ con la hipótesis sobre $P$.
 
 ∎
 
@@ -420,7 +420,7 @@ $$
 M[x := N] \Rightarrow P'[x := N'][y := Q'[x := N']].
 $$
 
-Por el lema [Lema 6.15](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-sust-sint) (con los papeles de $x$ e $y$ cambiados: $y \neq x$ y $y \notin \mathrm{FV}(N')$) ese término es $P'[y := Q'][x := N'] = M'[x := N']$. $\blacksquare$
+Por el lema [Lema 6.15](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-sust-sint) (con los papeles de $x$ e $y$ cambiados: $y \neq x$ y $y \notin \mathrm{FV}(N')$) ese término es $P'[y := Q'][x := N'] = M'[x := N']$.
 
 ∎
 
@@ -447,7 +447,7 @@ Por ejemplo, $(\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)$ tiene desarrollo complet
 
 *`App`.* $M = P\,Q$, $M' = P'\,Q'$, con $P \Rightarrow P'$ y $Q \Rightarrow Q'$. Por hipótesis, $P' \Rightarrow P^*$ y $Q' \Rightarrow Q^*$. Hay dos casos según $P$. Si $P$ **no** es una abstracción, $M^* = P^*\,Q^*$ y por `App`, $P'\,Q' \Rightarrow P^*\,Q^*$. Si $P = \lambda y.\,R$, entonces $M^* = R^*[y := Q^*]$; como $P \Rightarrow P'$ y la única regla que puede tener una abstracción a la izquierda es `Abs`, es $P' = \lambda y.\,R'$ con $R \Rightarrow R'$, y por hipótesis $R' \Rightarrow R^*$. Entonces `Beta-par` da $(\lambda y.\,R')\,Q' \Rightarrow R^*[y := Q^*] = M^*$.
 
-*`Beta-par`.* $M = (\lambda y.\,R)\,Q$ y $M' = R'[y := Q']$ con $R \Rightarrow R'$ y $Q \Rightarrow Q'$. Por hipótesis, $R' \Rightarrow R^*$ y $Q' \Rightarrow Q^*$, y el lema [Lema 6.16](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-sust-par) da $R'[y := Q'] \Rightarrow R^*[y := Q^*] = M^*$. $\blacksquare$
+*`Beta-par`.* $M = (\lambda y.\,R)\,Q$ y $M' = R'[y := Q']$ con $R \Rightarrow R'$ y $Q \Rightarrow Q'$. Por hipótesis, $R' \Rightarrow R^*$ y $Q' \Rightarrow Q^*$, y el lema [Lema 6.16](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-sust-par) da $R'[y := Q'] \Rightarrow R^*[y := Q^*] = M^*$.
 
 ∎
 
@@ -457,13 +457,13 @@ Por ejemplo, $(\lambda x.\,x\,x)\,((\lambda y.\,y)\,z)$ tiene desarrollo complet
 
 **Lema 6.20** (el mosaico). Si una relación $\Rightarrow$ tiene la propiedad del diamante, también la tiene $\Rightarrow^*$: si $M \Rightarrow^* N_1$ y $M \Rightarrow^* N_2$, existe $P$ con $N_1 \Rightarrow^* P$ y $N_2 \Rightarrow^* P$.
 
-**Demostración · [Lema 6.20](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-mosaico).** Primero, un solo paso contra muchos: si $M \Rightarrow N_1$ y $M \Rightarrow^n N_2$, existe $P$ con $N_1 \Rightarrow^n P$ y $N_2 \Rightarrow P$. Por inducción en $n$. Con $n = 0$, $N_2 = M$ y $P = N_1$. Si $M \Rightarrow^{n} N_2' \Rightarrow N_2$: por la hipótesis hay $P'$ con $N_1 \Rightarrow^{n} P'$ y $N_2' \Rightarrow P'$; el diamante aplicado a $N_2' \Rightarrow N_2$ y $N_2' \Rightarrow P'$ da $P$ con $N_2 \Rightarrow P$ y $P' \Rightarrow P$; entonces $N_1 \Rightarrow^{n+1} P$. Ahora, muchos contra muchos, por inducción en $m$ en $M \Rightarrow^m N_1$. Con $m = 0$, $N_1 = M$ y $P = N_2$. Si $M \Rightarrow^{m} N_1' \Rightarrow N_1$: por la hipótesis hay $P'$ con $N_1' \Rightarrow^* P'$ y $N_2 \Rightarrow^* P'$. Por la parte anterior aplicada a $N_1' \Rightarrow N_1$ y $N_1' \Rightarrow^* P'$, hay $P$ con $N_1 \Rightarrow^* P$ y $P' \Rightarrow P$; entonces $N_2 \Rightarrow^* P$. $\blacksquare$
+**Demostración · [Lema 6.20](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-mosaico).** Primero, un solo paso contra muchos: si $M \Rightarrow N_1$ y $M \Rightarrow^n N_2$, existe $P$ con $N_1 \Rightarrow^n P$ y $N_2 \Rightarrow P$. Por inducción en $n$. Con $n = 0$, $N_2 = M$ y $P = N_1$. Si $M \Rightarrow^{n} N_2' \Rightarrow N_2$: por la hipótesis hay $P'$ con $N_1 \Rightarrow^{n} P'$ y $N_2' \Rightarrow P'$; el diamante aplicado a $N_2' \Rightarrow N_2$ y $N_2' \Rightarrow P'$ da $P$ con $N_2 \Rightarrow P$ y $P' \Rightarrow P$; entonces $N_1 \Rightarrow^{n+1} P$. Ahora, muchos contra muchos, por inducción en $m$ en $M \Rightarrow^m N_1$. Con $m = 0$, $N_1 = M$ y $P = N_2$. Si $M \Rightarrow^{m} N_1' \Rightarrow N_1$: por la hipótesis hay $P'$ con $N_1' \Rightarrow^* P'$ y $N_2 \Rightarrow^* P'$. Por la parte anterior aplicada a $N_1' \Rightarrow N_1$ y $N_1' \Rightarrow^* P'$, hay $P$ con $N_1 \Rightarrow^* P$ y $P' \Rightarrow P$; entonces $N_2 \Rightarrow^* P$.
 
 ∎
 
 Ya se tiene todo.
 
-**Demostración · [Teorema 6.10](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-teo-cr).** Sean $M \to_\beta^* N_1$ y $M \to_\beta^* N_2$. Por el lema [Lema 6.14](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-inclusion), $M \Rightarrow^* N_1$ y $M \Rightarrow^* N_2$. Por el corolario [Corolario 6.19](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-cor-diamante), $\Rightarrow$ tiene la propiedad del diamante, y por el lema [Lema 6.20](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-mosaico) la tiene $\Rightarrow^*$: existe $P$ con $N_1 \Rightarrow^* P$ y $N_2 \Rightarrow^* P$. Otra vez por el lema [Lema 6.14](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-inclusion), $\Rightarrow^*$ es $\to_\beta^*$, y se obtiene $N_1 \to_\beta^* P$ y $N_2 \to_\beta^* P$. $\blacksquare$
+**Demostración · [Teorema 6.10](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-teo-cr).** Sean $M \to_\beta^* N_1$ y $M \to_\beta^* N_2$. Por el lema [Lema 6.14](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-inclusion), $M \Rightarrow^* N_1$ y $M \Rightarrow^* N_2$. Por el corolario [Corolario 6.19](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-cor-diamante), $\Rightarrow$ tiene la propiedad del diamante, y por el lema [Lema 6.20](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-mosaico) la tiene $\Rightarrow^*$: existe $P$ con $N_1 \Rightarrow^* P$ y $N_2 \Rightarrow^* P$. Otra vez por el lema [Lema 6.14](https://aaramirez.github.io/lenguajes-de-programacion/06-calculo-lambda.html#c6-lema-inclusion), $\Rightarrow^*$ es $\to_\beta^*$, y se obtiene $N_1 \to_\beta^* P$ y $N_2 \to_\beta^* P$.
 
 ∎
 

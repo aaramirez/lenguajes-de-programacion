@@ -60,7 +60,7 @@ $$
 
 **Lema 7.3** (descomposición única). Toda expresión cerrada $e$ cumple una de tres cosas: es un valor, o existen un único contexto $E$ y un único redex $r$ (el lado izquierdo de una regla base) con $e = E[r]$, o está **atascada** (*stuck*), como `1 + true` o `3 4`.
 
-**Demostración · [Lema 7.3](https://aaramirez.github.io/lenguajes-de-programacion/07-semantica-formal.html#c7-lema-descomposicion).** Por inducción estructural en $e$. Un literal o una `fun` es valor. Para `e1 e2`: si $e_1$ no es valor, por hipótesis es $E_1[r]$ (o está atascada) y $E_1\,e_2$ es el contexto, único porque la gramática de $E$ exige $v\,E$ solo cuando la izquierda ya es valor. Si $e_1$ es valor y $e_2$ no, se usa $e_1\,E_2$. Si ambos son valores, la aplicación es un redex (`P-Beta`) o está atascada (la función no es una `fun`). Los demás operadores son idénticos. La unicidad viene de que, en cada forma, **exactamente un** caso de la gramática de $E$ aplica. $\square$
+**Demostración · [Lema 7.3](https://aaramirez.github.io/lenguajes-de-programacion/07-semantica-formal.html#c7-lema-descomposicion).** Por inducción estructural en $e$. Un literal o una `fun` es valor. Para `e1 e2`: si $e_1$ no es valor, por hipótesis es $E_1[r]$ (o está atascada) y $E_1\,e_2$ es el contexto, único porque la gramática de $E$ exige $v\,E$ solo cuando la izquierda ya es valor. Si $e_1$ es valor y $e_2$ no, se usa $e_1\,E_2$. Si ambos son valores, la aplicación es un redex (`P-Beta`) o está atascada (la función no es una `fun`). Los demás operadores son idénticos. La unicidad viene de que, en cada forma, **exactamente un** caso de la gramática de $E$ aplica.
 
 ∎
 
@@ -102,7 +102,7 @@ Un resultado $e \Downarrow v$ se justifica con un **árbol de derivación** (*de
 
 **Demostración · [Teorema 7.5](https://aaramirez.github.io/lenguajes-de-programacion/07-semantica-formal.html#c7-teo-equivalencia).** $(\Rightarrow)$ Por inducción en la derivación de $e \Downarrow v$. Hace falta un lema de **congruencia**: si $e \to^* e'$ entonces $E[e] \to^* E[e']$ (aplica `P-Ctx` paso a paso). `E-Val`: cero pasos. `E-Op`: por hipótesis $e_1 \to^* v_1$ y $e_2 \to^* v_2$; entonces $e_1 \oplus e_2 \to^* v_1 \oplus e_2 \to^* v_1 \oplus v_2 \to v$ usando los contextos $[\;] \oplus e_2$ y $v_1 \oplus [\;]$ y `P-Op`. `E-App`: $e_1\,e_2 \to^* (\texttt{fun}\;x\;\texttt{->}\;e)\,e_2 \to^* (\texttt{fun}\;x\;\texttt{->}\;e)\,v_2 \to e[x := v_2] \to^* v$, por congruencia, `P-Beta` y la tercera hipótesis. Los demás casos se hacen igual.
 
-$(\Leftarrow)$ Primero un lema: **si $e \to e'$ y $e' \Downarrow v$, entonces $e \Downarrow v$.** Se prueba por inducción en la derivación de $e \to e'$. Si es una regla base, se arma la derivación de $e$ con la regla grande correspondiente; por ejemplo, con `P-Beta`, $e = (\texttt{fun}\;x\;\texttt{->}\;b)\,w$ y $e' = b[x := w]$, y se usa `E-App` con `E-Val` para $\texttt{fun}\;x\;\texttt{->}\;b$ y para $w$. Si es `P-Ctx`, se hace inducción en el contexto $E$. Si $E = E_1\,e_2$, la derivación de $E_1[r']\,e_2 \Downarrow v$ termina en `E-App` y sus tres premisas dan, por hipótesis de inducción en la primera, $E_1[r] \Downarrow$ la misma función, y se rearma con `E-App`. Los demás contextos son iguales. Ahora, si $e \to^n v$, por inducción en $n$: $v \Downarrow v$ por `E-Val`, y cada paso hacia atrás conserva $\Downarrow$ por el lema. $\square$
+$(\Leftarrow)$ Primero un lema: **si $e \to e'$ y $e' \Downarrow v$, entonces $e \Downarrow v$.** Se prueba por inducción en la derivación de $e \to e'$. Si es una regla base, se arma la derivación de $e$ con la regla grande correspondiente; por ejemplo, con `P-Beta`, $e = (\texttt{fun}\;x\;\texttt{->}\;b)\,w$ y $e' = b[x := w]$, y se usa `E-App` con `E-Val` para $\texttt{fun}\;x\;\texttt{->}\;b$ y para $w$. Si es `P-Ctx`, se hace inducción en el contexto $E$. Si $E = E_1\,e_2$, la derivación de $E_1[r']\,e_2 \Downarrow v$ termina en `E-App` y sus tres premisas dan, por hipótesis de inducción en la primera, $E_1[r] \Downarrow$ la misma función, y se rearma con `E-App`. Los demás contextos son iguales. Ahora, si $e \to^n v$, por inducción en $n$: $v \Downarrow v$ por `E-Val`, y cada paso hacia atrás conserva $\Downarrow$ por el lema.
 
 ∎
 
@@ -331,7 +331,7 @@ Para convertir esta imagen en un teorema hacen falta tres definiciones, de las q
 
 *$s$ es punto fijo.* Por continuidad, $F(s) = F\bigl(\bigsqcup_n F^n(\bot)\bigr) = \bigsqcup_n F^{n+1}(\bot)$. Esta cadena es la misma que la de $s$ sin su primer elemento $\bot$, y quitar el mínimo no cambia el supremo. Entonces $F(s) = s$.
 
-*$s$ es el menor.* Sea $d$ con $F(d) = d$. Por inducción, $F^n(\bot) \sqsubseteq d$ para todo $n$: es verdad para $n = 0$ porque $\bot \sqsubseteq d$, y si $F^n(\bot) \sqsubseteq d$, aplicando $F$ queda $F^{n+1}(\bot) \sqsubseteq F(d) = d$. Así $d$ es cota superior de la cadena, y como $s$ es la menor, $s \sqsubseteq d$. $\square$
+*$s$ es el menor.* Sea $d$ con $F(d) = d$. Por inducción, $F^n(\bot) \sqsubseteq d$ para todo $n$: es verdad para $n = 0$ porque $\bot \sqsubseteq d$, y si $F^n(\bot) \sqsubseteq d$, aplicando $F$ queda $F^{n+1}(\bot) \sqsubseteq F(d) = d$. Así $d$ es cota superior de la cadena, y como $s$ es la menor, $s \sqsubseteq d$.
 
 ∎
 
